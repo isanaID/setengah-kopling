@@ -165,7 +165,7 @@ Buat modul baru `src/drivetrain.js` dan jalankan dengan fixed timestep sekitar 2
 
 ### Temuan terbuka dari sprint tanjakan
 - Jendela setengah kopling sempit di 18%: hanya 4 nilai pedal berurutan (p 0,57–0,60 pada gas 0,3). Di 8% ada 6 nilai, di 12% ada 5. Setel `PARAMS` sesudah uji G29, karena menurunkan `clutchMaxTorque` mengubah rasa kopling di jalan datar.
-- ~~Mesin mati di gigi di tanjakan membuat mobil merayap naik pelan.~~ Diperbaiki 2026-12-02 (branch `fix/mesin-mati-tanjakan`): mesin mati di gigi dengan kopling dilepas sekarang menahan mobil diam. Penyebabnya di spec tanjakan §9.
+- ~~Mesin mati di gigi di tanjakan membuat mobil merayap naik pelan.~~ Diperbaiki 2026-12-02 (PR #2): mesin mati di gigi dengan kopling dilepas sekarang menahan mobil diam. Penyebabnya di spec tanjakan §9.
 - ~~Peringatan "Mesin mati" terbawa ke skenario baru atau sesudah reset.~~ Diperbaiki 2026-12-02 di branch yang sama (`clearWarn()` di `startScenario` dan di reset dalam skenario).
 - Kosmetik:
   - celah 2 cm di tepi aspal
@@ -243,4 +243,4 @@ Hal yang hanya bisa diverifikasi di hardware (arah FFB, mapping asli, shifter) h
 
 ## 9. Prompt pertama yang disarankan
 
-> Baca HANDOFF.md dan handoff terbaru di `docs/handoffs/` (`2026-12-02-fix-mesin-mati-handoff.md`). Langkah 2 dan 3 selesai. Langkah 3 ada di PR #2, perbaikan temuannya di branch `fix/mesin-mati-tanjakan` (bertumpuk di atas `feat/tanjakan`). Mulai Langkah 4 (skenario belajar nyetir) dengan clarify-intent. Langkah 1 (shifter) menunggu saya menjalankan snippet Console di bagian 4 dengan shifter terpasang.
+> Baca HANDOFF.md dan handoff terbaru di `docs/handoffs/` (`2026-12-02-fix-mesin-mati-handoff.md`). Langkah 2 dan 3 selesai. Langkah 3 dan perbaikan dua temuannya ada di PR #2 (branch `feat/tanjakan`). Mulai Langkah 4 (skenario belajar nyetir) dengan clarify-intent. Langkah 1 (shifter) menunggu saya menjalankan snippet Console di bagian 4 dengan shifter terpasang.

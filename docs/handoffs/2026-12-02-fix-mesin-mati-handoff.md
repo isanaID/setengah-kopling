@@ -2,8 +2,8 @@
 
 **Tanggal:** 2026-12-02
 **Repo:** `/Users/isana/orca/projects/setengah-kopling`
-**Branch:** `fix/mesin-mati-tanjakan`, bertumpuk di atas `feat/tanjakan`. Belum di-push.
-**PR terbuka:** #2 `feat/tanjakan` ke `main` (latihan tanjakan), menunggu pemilik.
+**Branch:** dikerjakan di `fix/mesin-mati-tanjakan`, lalu di-fast-forward ke `feat/tanjakan` atas keputusan pemilik.
+**PR terbuka:** #2 `feat/tanjakan` ke `main` (latihan tanjakan beserta perbaikan ini), menunggu pemilik.
 **Handoff sebelumnya:** `docs/handoffs/2026-12-02-tanjakan-handoff.md`. Daftar "Temuan terbuka" di sana sudah usang untuk no. 1 dan 4.
 
 ---
@@ -27,7 +27,7 @@
 
 ## Langkah lanjut
 
-1. Pemilik memutuskan push branch ini dan buka PR (bertumpuk di atas PR #2, atau sesudah PR #2 di-merge).
+1. Pemilik me-review dan me-merge PR #2.
 2. Langkah 4 (skenario belajar nyetir, HANDOFF.md §6) di sesi baru, mulai dengan clarify-intent. Sprint besar dengan UI, jadi pakai alur harness penuh.
 3. Uji G29 lewat LAN untuk tanjakan masih menunggu pemilik.
 
