@@ -290,20 +290,33 @@ function toGeometry({ pos, idx }) {
 }
 
 // "8%" / "12%" / "18%" board at the foot of a lane, on the driver's left (west) when facing
-// up the slope, readable from the apron.
+// up the slope. Size and place were measured from HILL_START's cockpit camera at 1280x720:
+// a 2.8 m board at z = startZ + 2 is ~44 px wide and clear of both A-pillars; closer to the
+// start the right pillar covers the 18% board. The board stays 0.3 m off the shoulder edge
+// and its bottom (2.3 m) clears a car. Front and back faces carry the same texture, so it
+// reads correctly from the apron and from downhill.
+const SIGN_W = 2.8, SIGN_H = 1.4, SIGN_Y = 3.0, SIGN_GAP = 0.3, SIGN_POST_R = 0.06;
 function addGradeSign(scene, lane) {
-  const x = lane.x - ROAD_HALF - 0.8, z = HILL.startZ + 2;
-  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 6), new THREE.MeshLambertMaterial({ color: 0x888888 }));
-  post.position.set(x, 1.1, z); scene.add(post);
-  const canvas = document.createElement('canvas'); canvas.width = 128; canvas.height = 128;
+  const x = lane.x - ROAD_HALF - SIGN_GAP - SIGN_W / 2, z = HILL.startZ + 2;
+  const postH = SIGN_Y - SIGN_H / 2;
+  const postGeo = new THREE.CylinderGeometry(SIGN_POST_R, SIGN_POST_R, postH, 6);
+  const postMat = new THREE.MeshLambertMaterial({ color: 0x888888 });
+  for (const side of [-1, 1]) {
+    const post = new THREE.Mesh(postGeo, postMat);
+    post.position.set(x + side * (SIGN_W / 2 - 0.25), postH / 2, z); scene.add(post);
+  }
+  const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 128;
   const c = canvas.getContext('2d');
-  c.fillStyle = '#fff'; c.fillRect(0, 0, 128, 128);
-  c.strokeStyle = '#c00'; c.lineWidth = 10; c.strokeRect(5, 5, 118, 118);
-  c.font = 'bold 44px sans-serif'; c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.fillText(`${Math.round(lane.grade * 100)}%`, 64, 66);
-  const board = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas) }));
-  board.position.set(x, 2.5, z); // PlaneGeometry faces +z: toward drivers approaching from the apron
-  scene.add(board);
+  c.fillStyle = '#fff'; c.fillRect(0, 0, 256, 128);
+  c.strokeStyle = '#c00'; c.lineWidth = 12; c.strokeRect(6, 6, 244, 116);
+  c.font = 'bold 92px sans-serif'; c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(`${Math.round(lane.grade * 100)}%`, 128, 68);
+  const mat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas) });
+  const geo = new THREE.PlaneGeometry(SIGN_W, SIGN_H);
+  const front = new THREE.Mesh(geo, mat); // PlaneGeometry faces +z: toward the apron
+  front.position.set(x, SIGN_Y, z + 0.01); scene.add(front);
+  const back = new THREE.Mesh(geo, mat); // faces −z: readable from the ramp, not mirrored
+  back.rotation.y = Math.PI; back.position.set(x, SIGN_Y, z - 0.01); scene.add(back);
 }
 
 function addTree(scene, x, z, k) {
