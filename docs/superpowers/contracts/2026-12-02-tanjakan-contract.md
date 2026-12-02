@@ -24,7 +24,7 @@ Cara verifikasi di browser: server `http://localhost:8765` (sudah berjalan), Pla
   - **Verify:** test yang sama
   - **Expected:** lulus
   - **Playwright:** no
-- [ ] `MUST` **Setengah kopling + gas menahan**: gigi 1, gas 0,3 → ada jendela pedal ≥ 0,05 yang menahan mobil (`min v ≥ -0,05`) tanpa mesin mati, di ketiga tingkat
+- [ ] `MUST` **Setengah kopling + gas menahan**: gigi 1, gas 0,3 → ada ≥ 4 nilai pedal berurutan (lebar ≥ 0,03, spec §10.7) yang menahan mobil (`min v ≥ -0,05`) tanpa mesin mati, di ketiga tingkat
   - **Verify:** test yang sama
   - **Expected:** lulus; jendela tiap tingkat tercatat
   - **Playwright:** no

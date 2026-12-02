@@ -62,7 +62,7 @@ export class Examiner {
 
   instruction() {
     const s = this.scn;
-    if (s.area === 'hill') return 'Tiga tanjakan: 8%, 12%, 18%. Berhenti di tanjakan, tarik rem tangan (Space), lalu berangkat dengan setengah kopling dan gas.';
+    if (s.area === 'hill') return 'Tiga tanjakan: 8%, 12%, 18%. Berhenti di tanjakan, tahan rem tangan (Spasi), lalu berangkat dengan setengah kopling dan gas.';
     if (s.to === null) return 'Latihan bebas. Ingat: lajur kiri, beri jalan ke kanan, putar searah jarum jam.';
     const n = exitNumber(s.from, s.to);
     const dir = ['', 'belok kiri', 'lurus', 'belok kanan'][n] || '';
