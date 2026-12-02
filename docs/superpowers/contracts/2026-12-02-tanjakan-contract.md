@@ -45,7 +45,7 @@ Cara verifikasi di browser: server `http://localhost:8765` (sudah berjalan), Pla
 
 - [ ] `MUST` **Kartu menu**: pemain bisa memilih "Latihan tanjakan" dari menu
   - **Verify:** muat halaman, lihat daftar skenario, klik kartu terakhir
-  - **Expected:** kartu "Latihan tanjakan" ada sebagai kartu terakhir; sesudah diklik HUD tampil, mobil di apron di depan lajur 8% menghadap tanjakan, `traffic.cars.length === 0`, tanpa `pageerror`
+  - **Expected:** kartu "Latihan tanjakan" ada sebagai kartu terakhir; sesudah diklik HUD tampil, mobil di tengah belakang apron (HILL_START, spec §9) menghadap ketiga tanjakan, `traffic.cars.length === 0`, tanpa `pageerror`
   - **Playwright:** yes
 - [ ] `MUST` **Tanjakan terlihat**: tiga tanjakan dengan rambu 8%, 12%, 18% tampil di depan mobil
   - **Verify:** screenshot dari posisi start
