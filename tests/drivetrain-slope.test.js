@@ -2,13 +2,17 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Drivetrain } from '../src/drivetrain.js'
 
-// Karakterisasi perilaku Drivetrain.step() di kemiringan 8/12/18% (spec tanjakan §10).
-// Tidak ada kode baru: test ini mengunci perilaku yang sudah ada.
+// Perilaku Drivetrain.step() di kemiringan 8/12/18% (spec tanjakan §10), ditambah penahan
+// mesin mati di gigi (spec tanjakan §9, diperbaiki 2026-12-02).
 
 const FRAME = 1 / 60
 const GRADES = [0.08, 0.12, 0.18]
 const MIN_WINDOW_VALUES = 4 // 4 nilai p per 0,01 = lebar 0,03 (spec §10.7; terukur 6/5/4 di 8/12/18%)
 const HOLD_MIN_V = -0.05
+const STALL_SETTLE_S = 3 // sentakan mati mesin sudah reda di 8/12/18%
+const STALL_HOLD_S = 27 // sisa jendela 30 s tempat cacat lama diukur (spec tanjakan §9)
+const STALL_DRIFT_M = 0.01 // geser maksimum selama mesin mati menahan mobil
+const SLIPPING_PEDAL = 0.63 // engage ~0,03: kapasitas ~7 Nm, di bawah torsi tahan 8% (~18 Nm)
 
 /** Drivetrain baru di gigi N, mesin hidup di idle. */
 function neutralCar() {
@@ -110,4 +114,99 @@ for (const g of GRADES) {
     assert.ok(Number.isFinite(car.v), 'v akhir harus finite')
     assert.ok(Number.isFinite(car.rpm), 'rpm akhir harus finite')
   })
+
+  const stalledInp = (clutch, slope = up) => () => ({
+    throttle: 0, brake: 0, clutch, handbrake: false, slope,
+  })
+
+  /** Mesin mati di `gear` dengan kopling dilepas, lalu tunggu sentakannya reda. */
+  function stalledOnSlope(gear = 1, slope = up) {
+    const car = new Drivetrain()
+    assert.equal(car.requestGear(gear, 1), true)
+    run(car, STALL_SETTLE_S, stalledInp(0, slope))
+    assert.equal(car.engineOn, false, 'mesin harus sudah mati')
+    return car
+  }
+
+  const distance = (speeds) => speeds.reduce((sum, v) => sum + v * FRAME, 0)
+
+  test(`${pct}%: stalled in gear with clutch out holds the car`, () => {
+    const car = stalledOnSlope()
+    const drift = distance(run(car, STALL_HOLD_S, stalledInp(0)))
+    assert.ok(
+      Math.abs(drift) <= STALL_DRIFT_M,
+      `geser ${drift.toFixed(4)} m dalam ${STALL_HOLD_S} s, maksimum ${STALL_DRIFT_M} m`,
+    )
+    assert.ok(Math.abs(car.v) < 1e-3, `v akhir harus ~0, dapat ${car.v}`)
+  })
+
+  test(`${pct}%: stalled in gear rolls back once the clutch is pressed`, () => {
+    const car = stalledOnSlope()
+    const speeds = run(car, 1, stalledInp(1))
+    assert.ok(speeds.at(-1) < 0, `v harus < 0, dapat ${speeds.at(-1)}`)
+  })
+
+  test(`${pct}%: stalled in gear rolls back on a slipping clutch`, () => {
+    const car = stalledOnSlope()
+    const speeds = run(car, 1, stalledInp(SLIPPING_PEDAL))
+    assert.ok(car.engage > 0, `kopling harus masih menggigit di pedal ${SLIPPING_PEDAL}`)
+    assert.ok(speeds.at(-1) < 0, `v harus < 0, dapat ${speeds.at(-1)}`)
+  })
+
+  test(`${pct}%: stalled in reverse facing downhill holds the car`, () => {
+    const car = stalledOnSlope('R', -up)
+    const drift = distance(run(car, STALL_HOLD_S, stalledInp(0, -up)))
+    assert.ok(
+      Math.abs(drift) <= STALL_DRIFT_M,
+      `geser ${drift.toFixed(4)} m dalam ${STALL_HOLD_S} s, maksimum ${STALL_DRIFT_M} m`,
+    )
+  })
 }
+
+// Penahan mesin mati hanya untuk mobil yang berhenti sendiri. Mobil yang sudah bergerak
+// melawan arah gigi sejak awal sub-step (diubah dari luar) tidak boleh dihentikan mendadak.
+
+const LAUNCH_S = 4
+const LAUNCH_RAMP_S = 1.5 // pedal kopling 1 -> 0 dalam waktu ini, gas 0,4: tidak mati mesin
+
+/** Berangkat di jalan datar dengan gigi `gear` sampai kopling terkunci. */
+function launched(gear) {
+  const car = new Drivetrain()
+  assert.equal(car.requestGear(gear, 1), true)
+  run(car, LAUNCH_S, (t) => ({
+    throttle: 0.4, brake: 0, clutch: Math.max(0, 1 - t / LAUNCH_RAMP_S), handbrake: false, slope: 0,
+  }))
+  assert.ok(car.engineOn && car.locked, 'harus berjalan dengan kopling terkunci')
+  return car
+}
+
+const DRIVE_FLAT = () => ({ throttle: 0.4, brake: 0, clutch: 0, handbrake: false, slope: 0 })
+
+test('collision bounce in 1st gear does not stop the car or stall the engine', () => {
+  const car = launched(1)
+  car.v *= -0.2 // pantulan tabrakan, sama dengan src/main.js
+  const speeds = run(car, 1, DRIVE_FLAT)
+  assert.equal(car.engineOn, true, 'mesin harus tetap hidup')
+  assert.ok(speeds.at(-1) > 0, `mobil harus maju lagi, dapat v ${speeds.at(-1)}`)
+})
+
+// Di R mesin juga mati dalam 1 s sesudah pantulan, sama seperti kode lama, jadi yang diperiksa
+// hanya frame pertama: penahan tidak boleh menghentikan mobil dan mematikan mesin seketika.
+test('collision bounce in reverse does not stop the car at the bounce', () => {
+  const car = launched('R')
+  car.v *= -0.2 // pantulan tabrakan, sama dengan src/main.js
+  const speeds = run(car, FRAME, DRIVE_FLAT)
+  assert.equal(car.engineOn, true, 'mesin harus masih hidup di frame pertama')
+  assert.ok(speeds.at(-1) > 0.1, `mobil harus masih terpantul maju, dapat v ${speeds.at(-1)}`)
+})
+
+test('selecting 1st while reversing does not stop the car in one step', () => {
+  const car = launched('R')
+  assert.ok(car.v < -1, `harus mundur lebih dari 1 m/s, dapat ${car.v}`)
+  assert.equal(car.requestGear(1, SLIPPING_PEDAL), true)
+  const speeds = run(car, FRAME, () => ({
+    throttle: 0, brake: 0, clutch: SLIPPING_PEDAL, handbrake: false, slope: 0,
+  }))
+  assert.ok(speeds.at(-1) < -1, `mobil tidak boleh berhenti seketika, dapat v ${speeds.at(-1)}`)
+  assert.equal(car.engineOn, true, 'mesin harus tetap hidup')
+})

@@ -322,6 +322,7 @@ export class Drivetrain {
     const diss = (m * carDissipation(c, this.v) + engineLoss) / mEff
     const v = integrateDissipative(this.v, push, diss, h)
     const omega = v * q
+    if (omega < 0 && this.#holdAtRest(q, cap, c.slope)) return true
     // Torsi yang harus dilewatkan kopling supaya mesin ikut sinkron.
     const friction = engineFriction(this.omegaE) * Math.sign(this.omegaE)
     const needed = drive - friction - (je * (omega - this.omegaE)) / h
@@ -331,6 +332,26 @@ export class Drivetrain {
     }
     this.v = v
     this.omegaE = omega
+    return true
+  }
+
+  /**
+   * Mobil hendak bergerak melawan arah gigi, jadi mesin akan berputar mundur. Mesin tidak bisa
+   * berputar mundur (kompresi menahannya), jadi mesin dan mobil berhenti di 0, asal kopling
+   * cukup kuat menahan gravitasi. Tanpa ini kunci lepas dan #stepSlip memakai kapasitas penuh
+   * di selisih putaran 0, yang mendorong mobil naik tanjakan tiap kali kunci lepas.
+   * Hanya berlaku kalau mobil berhenti di dalam sub-step ini. Mobil yang sudah bergerak
+   * melawan gigi sejak awal (v diubah dari luar: pantulan tabrakan, atau gigi diganti sambil
+   * mundur) dibiarkan slip seperti biasa.
+   * @returns {boolean} true kalau mobil ditahan diam (kunci tetap terpasang)
+   */
+  #holdAtRest(q, cap, slope) {
+    if (this.v * q < 0) return false
+    // Selalu > 0 kalau sampai sini: hanya gravitasi yang bisa membalik arah mobil terkunci.
+    const holdTorque = (PARAMS.mass * PARAMS.gravity * Math.sin(slope)) / q
+    if (holdTorque < 0 || holdTorque > cap) return false
+    this.v = 0
+    this.omegaE = 0
     return true
   }
 

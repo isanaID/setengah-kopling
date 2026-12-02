@@ -40,6 +40,7 @@ function startScenario(s) {
   car.reset(p.x, p.z, p.h);
   traffic.setDensity(s.traffic, s.from ?? -1);
   indicator = null;
+  clearWarn();   // a stall / grind warning from the previous run is stale in the new one
   exam = new Examiner(s, { toast, warn, finish: showResult });
   running = true; paused = false;
   $('menu').classList.add('hidden'); $('result').classList.add('hidden'); $('hud').classList.remove('hidden');
@@ -300,7 +301,7 @@ function simulate(inp, dt) {
   const a = inp.actions;
   if (a.indLeft) { indicator = indicator === 'L' ? null : 'L'; indMaxSteer = 0; }
   if (a.indRight) { indicator = indicator === 'R' ? null : 'R'; indMaxSteer = 0; }
-  if (a.reset) { const p = startPose(scn); car.reset(p.x, p.z, p.h); }
+  if (a.reset) { const p = startPose(scn); car.reset(p.x, p.z, p.h); clearWarn(); }
   applyDriverActions(a, inp.clutch);
   // Self-cancelling indicator: turn in the signalled direction past ~110°, then unwind
   if (indicator) {

@@ -60,7 +60,7 @@ bunx serve .        # atau: python3 -m http.server 8000
 | `src/auto-clutch.js` | Kopling otomatis (pedal virtual) saat pedal kopling tidak dikalibrasi | Dipakai kalau `input.clutch === null` |
 | `src/traffic.js` | AI: ikut jalur, beri jalan di garis give-way, jaga jarak, sein | |
 | `src/input.js` | Keyboard dan Gamepad API, mapping di `localStorage`, `Calibrator` | Hanya membaca **satu** gamepad. Gigi: tombol 1–5/N/R, Shift = kopling, I = start; tombol G29 opsional `gearUp`/`gearDown`/`start` dari kalibrasi |
-| `tests/*.test.js` | Test unit Node (139 test) untuk drivetrain, input, dan tanjakan. File baru: `tests/hills.test.js`, `tests/drivetrain-slope.test.js` | Jalankan `npm test` atau `node --test 'tests/*.test.js'` (bentuk `node --test tests/` gagal di Node 22) |
+| `tests/*.test.js` | Test unit Node (154 test) untuk drivetrain, input, dan tanjakan. File baru: `tests/hills.test.js`, `tests/drivetrain-slope.test.js` | Jalankan `npm test` atau `node --test 'tests/*.test.js'` (bentuk `node --test tests/` gagal di Node 22) |
 | `src/ffb.js` | Protokol FFB G29 via WebHID, `computeForce()` | |
 | `src/scenario.js` | `SCENARIOS`, `Examiner` (penilaian), `startPose()` | Masih skenario bundaran UK, ditambah skenario `hill` (Latihan tanjakan, mulai dari `HILL_START`). Di skenario ini `Examiner` hanya mencatat tabrakan |
 
@@ -82,7 +82,7 @@ Kunci `localStorage`: `setengah-kopling.mapping.v1` (mapping input) dan `setenga
 - AI: 16 mobil selama 120 detik simulasi, tidak ada yang tumpang tindih, semua sampai tujuan, waktu tunggu terlama 6,7 detik.
 - Migrasi kunci `localStorage` (2026-12-01, Playwright): pengaturan dan mapping lama pindah utuh ke kunci baru, kunci lama terhapus.
 - Kopling manual (2026-12-01): 100/100 test Node lulus, dan semua 17 perilaku MUST di `docs/superpowers/contracts/2026-12-01-kopling-contract.md` lulus di Playwright (pedal disimulasikan lewat `window.__sim.input.override`). Rasa kopling di G29 asli **belum** diuji.
-- Latihan tanjakan (Langkah 3, 2026-12-02): 139/139 test Node lulus. QA akhir di browser (Playwright) 2026-12-02: 18/18 perilaku kontrak lulus, termasuk start tanjakan lewat klik menu sungguhan. Rasa menahan di tanjakan dengan pedal G29 asli belum diuji.
+- Latihan tanjakan (Langkah 3, 2026-12-02): 139/139 test Node lulus (154/154 sesudah perbaikan di PR #3). QA akhir di browser (Playwright) 2026-12-02: 18/18 perilaku kontrak lulus, termasuk start tanjakan lewat klik menu sungguhan. Rasa menahan di tanjakan dengan pedal G29 asli belum diuji.
 
 ### Belum pernah diuji dengan hardware
 Semua hal G29 belum dicoba dengan perangkat asli.
@@ -156,7 +156,7 @@ Buat modul baru `src/drivetrain.js` dan jalankan dengan fixed timestep sekitar 2
   - pindah ke gigi 3 di kecepatan 10 km/j membuat mesin "ngempos" atau mati
   - RPM di HUD dan LED G29 mengikuti mesin sungguhan, bukan pita kecepatan
 
-### Langkah 3: Tanjakan — SELESAI 2026-12-02 (branch feat/tanjakan, belum di-merge)
+### Langkah 3: Tanjakan — SELESAI 2026-12-02 (PR #2, sudah di-merge; perbaikan dua temuan di PR #3)
 > Desain akhir ada di `docs/superpowers/specs/2026-12-02-tanjakan-design.md` (§10, jendela setengah kopling terukur di §10.7). Hasilnya area latihan terpisah di (150, 150) dengan tiga tanjakan 8%, 12%, 18%, bukan satu lengan jalan. Teks di bawah adalah rencana awal, disimpan sebagai riwayat.
 
 - Tambah ketinggian jalan. Cara paling sederhana: lengan jalan khusus atau area latihan terpisah dengan kemiringan sekitar 10 sampai 15%, dengan `heightAt(x, z)` dan `slopeAt()`.
@@ -165,7 +165,8 @@ Buat modul baru `src/drivetrain.js` dan jalankan dengan fixed timestep sekitar 2
 
 ### Temuan terbuka dari sprint tanjakan
 - Jendela setengah kopling sempit di 18%: hanya 4 nilai pedal berurutan (p 0,57–0,60 pada gas 0,3). Di 8% ada 6 nilai, di 12% ada 5. Setel `PARAMS` sesudah uji G29, karena menurunkan `clutchMaxTorque` mengubah rasa kopling di jalan datar.
-- Mesin mati di gigi di tanjakan membuat mobil merayap naik pelan (sekitar 0,49 m dalam 30 detik di 12% dan 18%), bukan merosot. Kemungkinan sisa sentakan mati mesin yang sudah diketahui. Tiket sebelum Langkah 4.
+- ~~Mesin mati di gigi di tanjakan membuat mobil merayap naik pelan.~~ Diperbaiki 2026-12-02 (PR #3): mesin mati di gigi dengan kopling dilepas sekarang menahan mobil diam. Penyebabnya di spec tanjakan §9.
+- ~~Peringatan "Mesin mati" terbawa ke skenario baru atau sesudah reset.~~ Diperbaiki 2026-12-02 di PR #3 (`clearWarn()` di `startScenario` dan di reset dalam skenario).
 - Kosmetik:
   - celah 2 cm di tepi aspal
   - rumput tanggul memakai grid 1 m
@@ -242,4 +243,4 @@ Hal yang hanya bisa diverifikasi di hardware (arah FFB, mapping asli, shifter) h
 
 ## 9. Prompt pertama yang disarankan
 
-> Baca HANDOFF.md dan handoff terbaru di `docs/handoffs/`. Langkah 2 dan Langkah 3 sudah selesai (Langkah 3 ada di branch `feat/tanjakan`, belum di-merge). Baca juga `docs/handoffs/2026-12-02-tanjakan-handoff.md`. Berikutnya pilih salah satu: Langkah 1 (input multi-perangkat dan shifter) atau Langkah 4 (skenario belajar nyetir). Kalau Langkah 1, sebelum menulis kode minta saya menjalankan snippet Console di bagian 4 dan kirim hasilnya, lalu desain mapping shifter berdasarkan hasil itu.
+> Baca HANDOFF.md dan handoff terbaru di `docs/handoffs/` (`2026-12-02-fix-mesin-mati-handoff.md`). Langkah 2 dan 3 selesai. Langkah 3 sudah masuk `main` lewat PR #2. Perbaikan dua temuannya ada di PR #3 (branch `feat/tanjakan`); cek dulu apakah PR #3 sudah di-merge. Mulai Langkah 4 (skenario belajar nyetir) dengan clarify-intent. Langkah 1 (shifter) menunggu saya menjalankan snippet Console di bagian 4 dengan shifter terpasang.
