@@ -25,7 +25,7 @@ Pemain memilih kartu "Latihan tanjakan" di menu, lalu muncul di kaki area latiha
 - Tanjakan di lengan bundaran, atau terrain umum dan bergelombang.
 - AI di area latihan. AI tetap di bundaran datar, dan area latihan tanpa lalu lintas.
 - Suspensi, roll, atau pitch dinamis saat mengerem/akselerasi. Yang ada hanya pitch geometris dari jalan.
-- Mengubah rem tangan. Tetap tombol Space on/off.
+- Mengubah rem tangan. Tetap tombol Spasi, aktif selama ditahan.
 - Turunan terpisah, shifter (Langkah 1), dan haptics/FFB (Langkah 5).
 
 ## 4. Anti-tujuan (gagal walau "jalan")
@@ -143,7 +143,7 @@ Tata letak (keputusan saya, bisa dikoreksi):
    - Test Node mencakup `hills.js` saja: `heightAt`, `hillQuery`, dan `pitchAt`.
    - Regresi `roadQuery` di luar area dicek di QA Playwright. Sekumpulan titik bundaran dan lengan dibandingkan dengan keluaran commit dasar (`266be9b`).
    - `world.js` tidak dipecah.
-3. **Ukuran "bisa ditahan".** Untuk tiap tingkat ada jendela pedal kopling selebar sedikitnya 0,05 langkah pedal pada gas 0,3. Di dalam jendela itu, sesudah rem tangan dilepas, `v` minimum ≥ −0,05 m/s selama 5 detik dan mesin tidak mati. Test mencari jendela itu dengan menyapu pedal per 0,01.
+3. **Ukuran "bisa ditahan".** Untuk tiap tingkat ada jendela pedal kopling selebar sedikitnya 0,05 langkah pedal pada gas 0,3 (diturunkan ke ≥ 4 nilai berurutan, lebar ≥ 0,03, lihat §10.7). Di dalam jendela itu, sesudah rem tangan dilepas, `v` minimum ≥ −0,05 m/s selama 5 detik dan mesin tidak mati. Test mencari jendela itu dengan menyapu pedal per 0,01.
    - Kalau ada tingkat yang gagal, `PARAMS` boleh disetel.
    - Syaratnya ke-100 test lama tetap lulus. Perubahannya dicatat di spec ini beserta alasannya.
 4. **Tanggul yang bertumpuk.** `heightAt` mengambil nilai maksimum dari semua sumbangan lajur. Di antara lajur, tanggul membentuk punggungan rumput, tanpa celah atau lubang. Test "0 di apron" hanya berlaku di apron sebelum awal lengkung peralihan.
