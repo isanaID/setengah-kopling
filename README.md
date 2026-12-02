@@ -15,7 +15,9 @@ Buka `http://localhost:3000` (atau `:8000`) di **Chrome atau Edge desktop**. Saf
 
 Tidak ada build step. three.js sudah disertakan di `vendor/`, jadi bisa jalan offline.
 
-Kontrol keyboard: W/S gas-rem, A/D setir, Q/E sein, Shift kopling, 1–5/N/R gigi, I start mesin, Spasi rem tangan, Z/C lihat kiri/kanan, Esc jeda.
+Kontrol keyboard: W/S gas-rem, A/D setir, Q/E sein, Shift kopling, 1–5/N/R gigi, I start mesin, Spasi rem tangan, Z/C lihat kiri/kanan, Esc jeda, Backspace reset mobil ke posisi awal.
+
+Menu punya kartu **Latihan tanjakan**: area latihan terpisah dengan tiga tanjakan 8%, 12%, dan 18%. Berhenti di tanjakan, tahan rem tangan (Spasi), lalu berangkat dengan setengah kopling dan gas. Backspace mengembalikan mobil ke posisi awal.
 
 Sesudah kode berubah, muat ulang paksa: Windows/Linux Ctrl+F5 atau Ctrl+Shift+R, macOS Cmd+Shift+R. `python3 -m http.server` tidak mengirim Cache-Control, jadi Chrome bisa memakai modul lama dan game membeku. Kalau muat ulang paksa belum cukup: DevTools → Network → centang Disable cache, lalu reload.
 
@@ -37,8 +39,9 @@ Catatan per platform:
 
 | File | Isi |
 |---|---|
-| `src/world.js` | Geometri bundaran 4 lengan (lalu lintas kiri, putaran searah jarum jam), query posisi jalan, jalur AI |
-| `src/car.js` | Kokpit setir kanan, model sepeda kinematik dengan batas grip |
+| `src/world.js` | Geometri bundaran 4 lengan (lalu lintas kiri, putaran searah jarum jam), area latihan tanjakan di tenggara, query posisi jalan, jalur AI |
+| `src/car.js` | Kokpit setir kanan, model sepeda kinematik dengan batas grip, pitch dan tinggi mobil mengikuti tanjakan |
+| `src/hills.js` | Model tinggi area latihan tanjakan (tiga lajur 8/12/18%), modul murni |
 | `src/traffic.js` | AI: ikut jalur, beri jalan ke kanan di garis give-way, jaga jarak, sein ala UK |
 | `src/input.js` | Keyboard + Gamepad API, wizard kalibrasi |
 | `src/drivetrain.js` | Mesin, kopling, dan gigi manual: mesin mati, start, gigi bergesekan |

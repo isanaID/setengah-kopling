@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { buildScene, roadQuery, GEO, ARMS, leftOf } from './world.js';
+import { HILL } from './hills.js';
 import { PlayerCar, CAR } from './car.js';
 import { Traffic } from './traffic.js';
 import { Input, Calibrator, findPad, resetMapping, saveMapping, migrateKey } from './input.js';
@@ -37,7 +38,7 @@ function startScenario(s) {
   scn = s;
   const p = startPose(s);
   car.reset(p.x, p.z, p.h);
-  traffic.setDensity(s.traffic, s.from);
+  traffic.setDensity(s.traffic, s.from ?? -1);
   indicator = null;
   exam = new Examiner(s, { toast, warn, finish: showResult });
   running = true; paused = false;
@@ -186,6 +187,10 @@ function drawMinimap() {
   mm.lineWidth = (GEO.ringOuterR - GEO.islandR) * sc;
   mm.beginPath(); mm.arc(0, 0, (GEO.ringOuterR + GEO.islandR) / 2 * sc, 0, Math.PI * 2); mm.stroke();
   mm.fillStyle = '#4d7a3a'; mm.beginPath(); mm.arc(0, 0, GEO.islandR * sc, 0, Math.PI * 2); mm.fill();
+  // Hill practice area: apron and the three ramp lanes
+  mm.fillStyle = '#59616b';
+  mm.fillRect(HILL.apron.x0 * sc, HILL.apron.z0 * sc, (HILL.apron.x1 - HILL.apron.x0) * sc, (HILL.apron.z1 - HILL.apron.z0) * sc);
+  for (const l of HILL.lanes) mm.fillRect((l.x - HILL.laneW / 2) * sc, (HILL.startZ - HILL.laneLen) * sc, HILL.laneW * sc, HILL.laneLen * sc);
   // Target exit highlight
   if (scn?.to != null) { const a = ARMS[scn.to]; mm.strokeStyle = 'rgba(245,197,24,.55)'; mm.lineWidth = GEO.laneW * sc; const l = leftOf(a.d); mm.beginPath(); mm.moveTo((a.d.x * 24 + l.x * 1.8) * sc, (a.d.z * 24 + l.z * 1.8) * sc); mm.lineTo((a.d.x * 120 + l.x * 1.8) * sc, (a.d.z * 120 + l.z * 1.8) * sc); mm.stroke(); }
   mm.fillStyle = '#e8edf2';
@@ -290,6 +295,7 @@ function renderHud(inp, dt) {
 
 // ---------------------------------------------------------------- main loop
 // One simulation step while a scenario is running: controls, physics, collisions, exam, outputs
+const SURFACE_DRAG = { verge: 0.5, offroad: 1.0, 'hill-verge': 0.5, 'hill-grass': 1.0 };
 function simulate(inp, dt) {
   const a = inp.actions;
   if (a.indLeft) { indicator = indicator === 'L' ? null : 'L'; indMaxSteer = 0; }
@@ -304,7 +310,7 @@ function simulate(inp, dt) {
   }
 
   const q = roadQuery(car.x, car.z);
-  const drag = q.zone === 'verge' ? 0.5 : q.zone === 'offroad' ? 1.0 : 0;
+  const drag = SURFACE_DRAG[q.zone] ?? 0;
   car.update(dt, { ...inp, wheelRangeDeg: settings.range }, drag);
   showDrivetrainEvents();
 
@@ -324,7 +330,7 @@ function simulate(inp, dt) {
 
   // Force feedback + rev LEDs
   jolt = Math.max(0, jolt - dt * 5);
-  ffb.setForce(computeForce(car, inp, { rumble: q.zone === 'verge' || q.zone === 'offroad', kerb, jolt, joltDir }, t));
+  ffb.setForce(computeForce(car, inp, { rumble: SURFACE_DRAG[q.zone] > 0, kerb, jolt, joltDir }, t));
   updateEngineOutputs(inp.throttle);
   renderHud(inp, dt);
 }

@@ -2,6 +2,7 @@
 // Coordinates: x = east, z = south, y = up. Heading h: forward = (sin h, cos h) in (x, z).
 // Ring angle a: point = (r cos a, r sin a). UK circulation = increasing a.
 import * as THREE from 'three';
+import { HILL, heightAt, hillQuery } from './hills.js';
 
 export const GEO = {
   islandR: 10,
@@ -91,7 +92,11 @@ export function samplePath(path, s) {
 const headingOf = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
 
 // Where is a point? Used for keep-left, off-road and roundabout checks.
+// Inside HILL.box the hill practice area answers (zones 'hill' | 'hill-verge' | 'hill-grass');
+// everywhere else the roundabout result is unchanged.
 export function roadQuery(x, z) {
+  const hill = hillQuery(x, z);
+  if (hill) return hill;
   const r = Math.hypot(x, z);
   if (r < GEO.islandR) return { zone: 'island', r };
   if (r <= GEO.ringOuterR) return { zone: 'ring', r, a: wrapAngle(Math.atan2(z, x)) };
@@ -192,6 +197,126 @@ export function buildScene(scene) {
     }
     addSign(scene, arm, l);
   }
+
+  buildHillArea(scene, { grass, asphalt, white });
+}
+
+// ---------------------------------------------------------------- hill practice area
+// Every surface height comes from heightAt() in hills.js, the same function the car's
+// ride height and pitch use, so wheels and road cannot disagree.
+const HILL_STEP = 0.5;      // m between rows along a lane (brief: <= 0.5 m)
+const BANK_GRID = 1;        // m grass embankment grid (brief: <= 1 m)
+const ASPHALT_LIFT = 0.02;  // m above heightAt, same lift as the roundabout asphalt
+const LINE_LIFT = 0.04;     // m above heightAt for painted lines
+const EDGE_LINE_W = 0.12;   // m, matches the roundabout edge lines
+const ROAD_HALF = HILL.laneW / 2 + HILL.shoulder;
+
+function buildHillArea(scene, { grass, asphalt, white }) {
+  const { apron, lanes, startZ, laneLen } = HILL;
+  const apronMesh = new THREE.Mesh(new THREE.PlaneGeometry(apron.x1 - apron.x0, apron.z1 - apron.z0), asphalt);
+  apronMesh.rotation.x = -Math.PI / 2;
+  apronMesh.position.set((apron.x0 + apron.x1) / 2, ASPHALT_LIFT, (apron.z0 + apron.z1) / 2);
+  scene.add(apronMesh);
+
+  const zTop = startZ - laneLen;
+  const lines = { pos: [], idx: [] };
+  for (const lane of lanes) {
+    const road = { pos: [], idx: [] };
+    addLaneStrip(road, lane.x - ROAD_HALF, lane.x + ROAD_HALF, startZ, zTop, ASPHALT_LIFT);
+    scene.add(new THREE.Mesh(toGeometry(road), asphalt));
+    for (const side of [-1, 1]) {
+      const xc = lane.x + side * (HILL.laneW / 2 - EDGE_LINE_W / 2);
+      addLaneStrip(lines, xc - EDGE_LINE_W / 2, xc + EDGE_LINE_W / 2, startZ, zTop, LINE_LIFT);
+    }
+    addGradeSign(scene, lane);
+  }
+  scene.add(new THREE.Mesh(toGeometry(lines), white));
+  scene.add(new THREE.Mesh(toGeometry(bankGrid()), grass));
+}
+
+// Strip between z0 and z1 (any order) and between x0 < x1, rows every <= HILL_STEP m, each
+// vertex at heightAt + lift. Rows run toward +z so pushQuad's winding faces up. Appends to
+// { pos, idx } so several strips share one geometry.
+function addLaneStrip(buf, x0, x1, z0, z1, lift) {
+  const zA = Math.min(z0, z1), zB = Math.max(z0, z1);
+  const rows = Math.ceil((zB - zA) / HILL_STEP);
+  const base = buf.pos.length / 3;
+  for (let i = 0; i <= rows; i++) {
+    const z = zA + (zB - zA) * (i / rows);
+    buf.pos.push(x0, heightAt(x0, z) + lift, z, x1, heightAt(x1, z) + lift, z);
+  }
+  for (let i = 0; i < rows; i++) pushQuad(buf.idx, base + 2 * i, base + 2 * i + 1, base + 2 * i + 2, base + 2 * i + 3);
+}
+
+// Grass grid over HILL.box. Cells that are flat (all corners at 0) are left to the base
+// ground plane, and cells under a lane strip are skipped so grass never pokes through asphalt.
+function bankGrid() {
+  const { box } = HILL;
+  const x0 = Math.floor(box.x0), z0 = Math.floor(box.z0);
+  const nx = Math.ceil(box.x1) - x0, nz = Math.ceil(box.z1) - z0;
+  const pos = [], idx = [];
+  for (let j = 0; j <= nz; j++) {
+    for (let i = 0; i <= nx; i++) pos.push(x0 + i * BANK_GRID, heightAt(x0 + i * BANK_GRID, z0 + j * BANK_GRID), z0 + j * BANK_GRID);
+  }
+  const at = (i, j) => j * (nx + 1) + i;
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) {
+      const c = [at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1)];
+      if (c.every(k => pos[k * 3 + 1] === 0)) continue;
+      if (underRoad(x0 + (i + 0.5) * BANK_GRID, z0 + (j + 0.5) * BANK_GRID)) continue;
+      pushQuad(idx, c[0], c[1], c[2], c[3]);
+    }
+  }
+  return { pos, idx };
+}
+
+function underRoad(x, z) {
+  const s = HILL.startZ - z;
+  return s >= 0 && s <= HILL.laneLen && HILL.lanes.some(l => Math.abs(x - l.x) < ROAD_HALF);
+}
+
+// Quad with a -> b toward +x and a -> c toward +z: triangles (a, c, b) and (b, c, d) are
+// counter-clockwise seen from +y, so the face normals point up.
+function pushQuad(idx, a, b, c, d) {
+  idx.push(a, c, b, b, c, d);
+}
+
+function toGeometry({ pos, idx }) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+// "8%" / "12%" / "18%" board at the foot of a lane, on the driver's left (west) when facing
+// up the slope. Size and place were measured from HILL_START's cockpit camera at 1280x720:
+// a 2.8 m board at z = startZ + 2 is ~44 px wide and clear of both A-pillars; closer to the
+// start the right pillar covers the 18% board. The board stays 0.3 m off the shoulder edge
+// and its bottom (2.3 m) clears a car. Front and back faces carry the same texture, so it
+// reads correctly from the apron and from downhill.
+const SIGN_W = 2.8, SIGN_H = 1.4, SIGN_Y = 3.0, SIGN_GAP = 0.3, SIGN_POST_R = 0.06;
+function addGradeSign(scene, lane) {
+  const x = lane.x - ROAD_HALF - SIGN_GAP - SIGN_W / 2, z = HILL.startZ + 2;
+  const postH = SIGN_Y - SIGN_H / 2;
+  const postGeo = new THREE.CylinderGeometry(SIGN_POST_R, SIGN_POST_R, postH, 6);
+  const postMat = new THREE.MeshLambertMaterial({ color: 0x888888 });
+  for (const side of [-1, 1]) {
+    const post = new THREE.Mesh(postGeo, postMat);
+    post.position.set(x + side * (SIGN_W / 2 - 0.25), postH / 2, z); scene.add(post);
+  }
+  const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 128;
+  const c = canvas.getContext('2d');
+  c.fillStyle = '#fff'; c.fillRect(0, 0, 256, 128);
+  c.strokeStyle = '#c00'; c.lineWidth = 12; c.strokeRect(6, 6, 244, 116);
+  c.font = 'bold 92px sans-serif'; c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(`${Math.round(lane.grade * 100)}%`, 128, 68);
+  const mat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas) });
+  const geo = new THREE.PlaneGeometry(SIGN_W, SIGN_H);
+  const front = new THREE.Mesh(geo, mat); // PlaneGeometry faces +z: toward the apron
+  front.position.set(x, SIGN_Y, z + 0.01); scene.add(front);
+  const back = new THREE.Mesh(geo, mat); // faces −z: readable from the ramp, not mirrored
+  back.rotation.y = Math.PI; back.position.set(x, SIGN_Y, z - 0.01); scene.add(back);
 }
 
 function addTree(scene, x, z, k) {

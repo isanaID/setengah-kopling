@@ -1,6 +1,7 @@
 // Player car: right-hand-drive cockpit + kinematic bicycle model with a grip limit.
 import * as THREE from 'three';
 import { Drivetrain } from './drivetrain.js';
+import { heightAt, pitchAt } from './hills.js';
 
 export const CAR = {
   wheelbase: 2.65,
@@ -92,6 +93,10 @@ export class PlayerCar {
     this.mesh.children.forEach(c => { c.visible = false; }); // body hidden in cockpit view
     this.cockpit = makeCockpit(camera);
     this.mesh.add(this.cockpit);
+    // Yaw first, then pitch about the car's own lateral axis: rotation.y stays the heading and
+    // rotation.x = -pitch raises the nose (verdict KLAIM 9, measured with vendor three).
+    this.mesh.rotation.order = 'YXZ';
+    this.pitch = 0;          // rad, + = nose up; set in sync()
     scene.add(this.mesh);
     this.drivetrain = new Drivetrain();   // engine, clutch, gearbox, forward speed
     this.reset(0, 0, 0);
@@ -120,8 +125,9 @@ export class PlayerCar {
     this.wheelDeg = wheelDeg;
     this.roadWheel = THREE.MathUtils.degToRad(wheelDeg / CAR.steerRatio);
 
-    // Longitudinal speed comes from the drivetrain (engine, clutch, gears, brakes, drag)
-    this.v = this.drivetrain.step(dt, { ...input, v: this.v, surfaceDrag });
+    // Longitudinal speed comes from the drivetrain (engine, clutch, gears, brakes, drag, slope)
+    const slope = pitchAt(this.x, this.z, this.h, CAR.wheelbase);
+    this.v = this.drivetrain.step(dt, { ...input, v: this.v, surfaceDrag, slope });
 
     // Bicycle-model yaw rate, saturated by lateral grip
     let yaw = -(this.v / CAR.wheelbase) * Math.tan(this.roadWheel);
@@ -137,8 +143,14 @@ export class PlayerCar {
   }
 
   sync() {
-    this.mesh.position.set(this.x, 0, this.z);
+    // Ride height = mean road height under the front and rear axles; pitch from the same pair.
+    const half = CAR.wheelbase / 2;
+    const fx = Math.sin(this.h) * half, fz = Math.cos(this.h) * half;
+    const y = (heightAt(this.x + fx, this.z + fz) + heightAt(this.x - fx, this.z - fz)) / 2;
+    this.pitch = pitchAt(this.x, this.z, this.h, CAR.wheelbase);
+    this.mesh.position.set(this.x, y, this.z);
     this.mesh.rotation.y = this.h;
+    this.mesh.rotation.x = -this.pitch;
     const w = this.cockpit.userData.wheelSpin;
     // Rotate the rim: +steer (right) turns the wheel clockwise as seen by the driver
     if (w) w.rotation.z = THREE.MathUtils.degToRad(this.wheelDeg || 0);
