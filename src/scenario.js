@@ -1,5 +1,6 @@
 // Scenarios and the driving examiner (UK rules: keep left, give way to the right, circulate clockwise).
 import { ARMS, GEO, roadQuery, angDiff, wrapAngle, exitNumber } from './world.js';
+import { HILL_START } from './hills.js';
 
 export const SCENARIOS = [
   { id: 'rb-left', title: 'Bundaran: belok kiri', sub: 'Exit pertama. Sein kiri saat mendekat, tetap di lajur kiri.', from: 1, to: 2, traffic: 6 },
@@ -7,6 +8,7 @@ export const SCENARIOS = [
   { id: 'rb-right', title: 'Bundaran: belok kanan', sub: 'Exit ketiga. Titik rawan kebiasaan lajur kanan: putar SEARAH jarum jam.', from: 1, to: 0, traffic: 7 },
   { id: 'rb-busy', title: 'Bundaran ramai: belok kanan', sub: 'Lalu lintas padat dari kanan. Tunggu celah yang aman.', from: 0, to: 3, traffic: 16 },
   { id: 'free', title: 'Sunday Drive (bebas)', sub: 'Tanpa penilaian. Latihan bebas di bundaran.', from: 1, to: null, traffic: 9 },
+  { id: 'hill', title: 'Latihan tanjakan', sub: 'Tiga tanjakan 8%, 12%, 18%. Latih rem tangan dan setengah kopling.', area: 'hill', from: null, to: null, traffic: 0 },
 ];
 
 const MPH = 2.23694;
@@ -43,7 +45,7 @@ export class Examiner {
     this.exitTime = null;
     this.prevArmS = null;
     this.done = false;
-    this.entryA = ARMS[scn.from].a + GEO.entryJoin;
+    if (scn.from != null) this.entryA = ARMS[scn.from].a + GEO.entryJoin;
   }
 
   add(key, once = true) {
@@ -60,6 +62,7 @@ export class Examiner {
 
   instruction() {
     const s = this.scn;
+    if (s.area === 'hill') return 'Tiga tanjakan: 8%, 12%, 18%. Berhenti di tanjakan, tarik rem tangan (Space), lalu berangkat dengan setengah kopling dan gas.';
     if (s.to === null) return 'Latihan bebas. Ingat: lajur kiri, beri jalan ke kanan, putar searah jarum jam.';
     const n = exitNumber(s.from, s.to);
     const dir = ['', 'belok kiri', 'lurus', 'belok kanan'][n] || '';
@@ -79,6 +82,7 @@ export class Examiner {
     const travel = car.v >= 0 ? f : { x: -f.x, z: -f.z };
 
     if (collided) { this.add('collision'); if (this.graded) return this.finish('collision'); }
+    if (this.scn.area === 'hill') return;   // hill practice: only collisions are called out
 
     // ---- keep left on the arms
     if (q.zone === 'arm' && moving) {
@@ -93,8 +97,9 @@ export class Examiner {
         if (this.timers.rightSideOK > 2) this.timers.wrongSide = 0;
       }
     }
-    if (q.zone === 'verge' && moving) this.add('verge');
-    if (q.zone === 'offroad' && moving) this.add('offroad');
+    // The hill area can sit inside any scenario's world: its verge and grass count like the originals
+    if ((q.zone === 'verge' || q.zone === 'hill-verge') && moving) this.add('verge');
+    if ((q.zone === 'offroad' || q.zone === 'hill-grass') && moving) this.add('offroad');
     if (q.zone === 'island' || (q.zone === 'ring' && q.r < GEO.islandR + 0.95)) this.add('island');
 
     // ---- direction on the ring: UK = increasing angle (clockwise seen from above)
@@ -187,6 +192,7 @@ export const HABIT_TEXT = {
 };
 
 export function startPose(scn) {
+  if (scn.area === 'hill') return HILL_START;
   const arm = ARMS[scn.from];
   const s = 150, off = GEO.laneW / 2;
   // Inbound lane: left of travel direction (-d)
