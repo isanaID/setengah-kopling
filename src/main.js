@@ -10,7 +10,7 @@ import { SCENARIOS, Examiner, HABIT_TEXT, startPose, MPH } from './scenario.js';
 const $ = id => document.getElementById(id);
 const SETTINGS_KEY = 'setengah-kopling.settings.v1';
 migrateKey('leftlane-g29.settings.v1', SETTINGS_KEY);
-const settings = Object.assign({ ffbGain: 70, ffbInvert: false, range: 900, fov: 68, units: 'mph' }, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'));
+const settings = Object.assign({ ffbGain: 100, ffbInvert: false, range: 900, fov: 68, units: 'mph' }, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'));
 const saveSettings = () => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
 
 // ---------------------------------------------------------------- three.js setup
@@ -331,7 +331,8 @@ function simulate(inp, dt) {
 
   // Force feedback + rev LEDs
   jolt = Math.max(0, jolt - dt * 5);
-  ffb.setForce(computeForce(car, inp, { rumble: SURFACE_DRAG[q.zone] > 0, kerb, jolt, joltDir }, t));
+  // Keyboard steering: the wheel isn't being used, so don't push it around (inp.steer is kbSteer).
+  ffb.setForce(inp.source !== 'pad' ? 0 : computeForce(car, inp, { rumble: SURFACE_DRAG[q.zone] > 0, kerb, jolt, joltDir, rangeDeg: settings.range }, t));
   updateEngineOutputs(inp.throttle);
   renderHud(inp, dt);
 }

@@ -18,7 +18,7 @@ export class G29FFB {
   constructor() {
     this.dev = null;
     this.reportId = 0;
-    this.gain = 0.7;
+    this.gain = 1;
     this.invert = false;
     this.enabled = true;
     this.pending = 0; this.sent = null; this.busy = false; this.lastSendT = 0;
@@ -117,18 +117,42 @@ export class G29FFB {
   }
 }
 
-// Force model: speed-dependent self-centring (stand-in for self-aligning torque), lighter when
-// the front tyres saturate, low-speed damping, kerb / verge rumble, and collision jolts.
+// Self-centring tuning. The built-in G29 autocenter is off, so this is the only return-to-centre
+// force. The G29's geared drive swallows small forces, so the pull must be clear at small angles.
+// Like a real car there is no pull when parked: self-aligning torque needs rolling tyres.
+const CENTRE_FAST = 0.85;        // strength at CENTRE_FULL_SPEED and above (0..1 of full force)
+const CENTRE_FULL_SPEED = 40 / 3.6;   // m/s
+const CENTRE_RAMP_SPEED = 15 / 3.6;   // m/s; ramp ∝ 1 - e^(-v/this), normalised to 1 at CENTRE_FULL_SPEED (0.52 at 10 km/h)
+const CENTRE_ANGLE_DEG = 40;     // rim degrees where the curve reaches ~76% (tanh 1)
+const CENTRE_LINEAR = 0.15;      // share that keeps growing linearly up to CENTRE_LINEAR_DEG
+const CENTRE_LINEAR_DEG = 450;   // rim degrees, fixed so the force depends on rim angle only, not on range
+
+// Power-steering resistance: opposes turning the wheel (depends on rim speed, not position), so a
+// parked wheel feels a little heavy but stays where it is left. Lighter once the tyres roll.
+const RESIST_STILL = 0.15;       // parked
+const RESIST_ROLL = 0.03;        // from RESIST_FADE_SPEED up
+const RESIST_FADE_SPEED = 10 / 3.6;   // m/s
+const RESIST_VEL_DEG = 30;       // rim °/s where resistance reaches ~76% (tanh 1); smooth near 0 to avoid chatter
+
+// Force model: speed-dependent self-centring (stand-in for self-aligning torque) that is zero when
+// parked, rises fast at small rim angles then levels off, lighter when the front tyres saturate;
+// power-steering resistance to turning; kerb / verge rumble; collision jolts.
+// env.rangeDeg = wheel rotation range (default 900). input.steerVel is in steer units per second.
 export function computeForce(car, input, env, t) {
   const v = car.speed;
   const steer = input.steer;                         // -1..1, + = right
+  const halfRange = (env.rangeDeg ?? 900) / 2;
+  const rimDeg = steer * halfRange;                  // degrees from centre, + = right
   const grip = 1 - 0.65 * car.slip;                  // understeer → wheel goes light
-  const centring = (0.12 + 0.55 * Math.min(v / 16, 1)) * grip;
-  const damping = 0.05 + 0.25 * (1 - Math.min(v / 6, 1));     // heavy when parked
-  let f = -centring * steer - damping * input.steerVel * 0.08;
-  if (v < 0.3) f -= 0.08 * Math.sign(steer) * Math.min(1, Math.abs(steer) * 20); // static tyre scrub
+  const ramp = Math.min(1, (1 - Math.exp(-v / CENTRE_RAMP_SPEED)) / (1 - Math.exp(-CENTRE_FULL_SPEED / CENTRE_RAMP_SPEED)));
+  const strength = CENTRE_FAST * ramp * grip;
+  const shape = (1 - CENTRE_LINEAR) * Math.tanh(rimDeg / CENTRE_ANGLE_DEG)
+    + CENTRE_LINEAR * Math.max(-1, Math.min(1, rimDeg / CENTRE_LINEAR_DEG));
+  const rimVel = (input.steerVel ?? 0) * halfRange;  // rim °/s, + = turning right
+  const resist = RESIST_ROLL + (RESIST_STILL - RESIST_ROLL) * Math.max(0, 1 - v / RESIST_FADE_SPEED);
+  let f = -strength * shape - resist * Math.tanh(rimVel / RESIST_VEL_DEG);
   if (env.rumble) f += Math.sin(t * 90) * 0.12 * Math.min(1, v / 5);
   if (env.kerb) f += Math.sin(t * 140) * 0.25 * Math.min(1, v / 4);
   if (env.jolt > 0) f += env.jolt * env.joltDir;
-  return Math.max(-1, Math.min(1, f));
+  return Math.max(-1, Math.min(1, f)) || 0;          // || 0 turns -0 into 0
 }
