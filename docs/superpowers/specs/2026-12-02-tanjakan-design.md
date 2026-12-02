@@ -90,7 +90,7 @@ Tata letak (keputusan saya, bisa dikoreksi):
 ### 7.4 `scenario.js`
 
 - Tambah entri `SCENARIOS`: `{ id: 'hill', title: 'Latihan tanjakan', sub: '...', area: 'hill', from: null, to: null, traffic: 0 }`. Entri ini ditaruh di akhir, supaya indeks `data-i` kelima skenario lama tidak bergeser.
-- `startPose(scn)` untuk `area === 'hill'`: titik di apron, di depan lajur 8%, menghadap utara, dengan jarak beberapa meter dari awal lengkung peralihan.
+- `startPose(scn)` untuk `area === 'hill'`: `HILL_START` = (150, 202), di tengah belakang apron pada sumbu lajur 12%, menghadap utara ke ketiga tanjakan (lihat §9).
 - `Examiner`: kalau `scn.area === 'hill'`, `instruction()` memberi teks latihan tanjakan, misalnya "Tiga tanjakan: 8%, 12%, 18%. Berhenti di tanjakan, tarik rem tangan (Space), lalu berangkat dengan setengah kopling dan gas." `update()` tidak menjalankan pemeriksaan bundaran: tidak ada keep-left, arah putar, maupun batas kecepatan. Tabrakan tetap tercatat seperti mode bebas.
 
 ### 7.5 `main.js`
