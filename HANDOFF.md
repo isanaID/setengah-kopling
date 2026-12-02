@@ -88,8 +88,19 @@ Kunci `localStorage`: `setengah-kopling.mapping.v1` (mapping input) dan `setenga
 - Kopling manual (2026-12-01): 100/100 test Node lulus, dan semua 17 perilaku MUST di `docs/superpowers/contracts/2026-12-01-kopling-contract.md` lulus di Playwright (pedal disimulasikan lewat `window.__sim.input.override`). Rasa kopling di G29 asli **belum** diuji.
 - Latihan tanjakan (Langkah 3, 2026-12-02): 139/139 test Node lulus (154/154 sesudah perbaikan di PR #3). QA akhir di browser (Playwright) 2026-12-02: 18/18 perilaku kontrak lulus, termasuk start tanjakan lewat klik menu sungguhan. Rasa menahan di tanjakan dengan pedal G29 asli belum diuji.
 
+### Diuji di G29 asli (2026-12-02, PC Windows, Chrome, `http://localhost:8765`)
+- `isSecureContext` dan `!!navigator.hid` sama-sama `true` tanpa flag.
+- "Hubungkan G29" lewat WebHID berhasil dengan G HUB ditutup. PID `c24f` (mode native).
+- Laporan output (constant force `11 08 xx 80 ...` dan LED) diterima perangkat: tombol "Tes" menggerakkan setir.
+- **Arah FFB benar** dengan default: "Balik arah FFB" tidak perlu dicentang.
+- Wizard kalibrasi selesai. **Arah setir benar** dengan default: "Balik arah setir" tidak perlu dicentang.
+- **FFB terasa agak lemah, bahkan di slider 100%.** Penyebabnya di `computeForce()`: tarikan ke tengah sebanding linear dengan `steer` (±450°), jadi di 30° setir gayanya cuma ~4% dari maksimal. Usulan perbaikan: kurva yang naik cepat di sudut kecil, plus default slider 100%.
+
 ### Belum pernah diuji dengan hardware
-Semua hal G29 belum dicoba dengan perangkat asli.
+- Rasa kopling dan tanjakan dengan pedal G29.
+- Shifter di dalam game (menunggu Langkah 1).
+
+Riwayat, sebelum uji 2026-12-02:
 
 - **Arah tanda FFB:** constant force `11 08 xx 80 00 00 00` dengan `xx = 0x80 - level`. Kalau terbalik, ada toggle "Balik arah FFB" di menu, tapi defaultnya sebaiknya dikoreksi setelah dicoba.
 - **Mapping awal:** steer a0, gas a2, rem a5, kopling a1 adalah tebakan dari laporan umum di internet. Wizard kalibrasi dibuat justru karena mapping ini berbeda antar OS, browser, dan posisi saklar PS3/PS4.
