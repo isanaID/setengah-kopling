@@ -25,7 +25,7 @@ test('PARAMS memuat nilai awal dari rencana', () => {
   assert.equal(PARAMS.finalDrive, 4.1)
   assert.deepEqual(
     { ...PARAMS.ratios },
-    { 1: 3.5, 2: 1.9, 3: 1.3, 4: 1.0, 5: 0.8, R: 3.3 },
+    { 1: 3.5, 2: 1.9, 3: 1.3, 4: 1.0, 5: 0.8, 6: 0.68, R: 3.3 },
   )
   assert.equal(PARAMS.idleRpm, 800)
   assert.equal(PARAMS.stallRpm, 450)
@@ -226,7 +226,7 @@ test('requestGear: kopling otomatis tetap menolak R saat melaju, tanpa grind', (
 
 test('requestGear: gigi tidak dikenal melempar error', () => {
   const dt = carIn('N')
-  assert.throws(() => dt.requestGear(6, 1), RangeError)
+  assert.throws(() => dt.requestGear(7, 1), RangeError)
   assert.throws(() => dt.requestGear(0, 1), RangeError)
   assert.throws(() => dt.requestGear('X', 1), RangeError)
   assert.throws(() => dt.requestGear(undefined, 1), RangeError)
@@ -250,10 +250,35 @@ test('shiftUp: N -> 1 -> 2 dengan kopling terinjak', () => {
   assert.equal(dt.gear, 2)
 })
 
-test('shiftUp: dari 5 tetap 5 dan false', () => {
+test('shiftUp: 5 -> 6 dengan kopling terinjak', () => {
   const dt = carIn(5)
+  assert.equal(dt.shiftUp(1), true)
+  assert.equal(dt.gear, 6)
+})
+
+test('shiftUp: dari 6 tetap 6 dan false', () => {
+  const dt = carIn(6)
   assert.equal(dt.shiftUp(1), false)
+  assert.equal(dt.gear, 6)
+})
+
+test('shiftDown: 6 -> 5 dengan kopling terinjak', () => {
+  const dt = carIn(6)
+  assert.equal(dt.shiftDown(1), true)
   assert.equal(dt.gear, 5)
+})
+
+test('requestGear: gigi 6 masuk dengan kopling terinjak, gigi 7 ditolak', () => {
+  const dt = carIn('N')
+  assert.equal(dt.requestGear(6, 1), true)
+  assert.equal(dt.gear, 6)
+  assert.throws(() => dt.requestGear(7, 1), RangeError)
+  assert.equal(dt.gear, 6)
+})
+
+test('rasio gigi 6 di bawah rasio gigi 5 (overdrive)', () => {
+  const k5 = PARAMS.ratios[5], k6 = PARAMS.ratios[6]
+  assert.ok(k6 < k5, `rasio 6 (${k6}) harus di bawah rasio 5 (${k5})`)
 })
 
 test('shiftUp: dari R ke N selalu boleh, tanpa kopling', () => {
