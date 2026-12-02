@@ -331,7 +331,8 @@ function simulate(inp, dt) {
 
   // Force feedback + rev LEDs
   jolt = Math.max(0, jolt - dt * 5);
-  ffb.setForce(computeForce(car, inp, { rumble: SURFACE_DRAG[q.zone] > 0, kerb, jolt, joltDir, rangeDeg: settings.range }, t));
+  // Keyboard steering: the wheel isn't being used, so don't push it around (inp.steer is kbSteer).
+  ffb.setForce(inp.source !== 'pad' ? 0 : computeForce(car, inp, { rumble: SURFACE_DRAG[q.zone] > 0, kerb, jolt, joltDir, rangeDeg: settings.range }, t));
   updateEngineOutputs(inp.throttle);
   renderHud(inp, dt);
 }

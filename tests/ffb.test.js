@@ -5,10 +5,13 @@ import { computeForce } from '../src/ffb.js'
 const KMH = 1 / 3.6
 const RANGE = 900
 
-/** Gaya untuk setir diputar `deg` derajat rim (positif = kanan) di kecepatan `kmh`. */
-function force(deg, kmh, { range = RANGE, slip = 0, steerVel = 0 } = {}) {
+/**
+ * Gaya untuk setir di `deg` derajat rim (positif = kanan) di kecepatan `kmh`.
+ * `rimVel` = kecepatan putar setir dalam derajat rim per detik (positif = ke kanan).
+ */
+function force(deg, kmh, { range = RANGE, slip = 0, rimVel = 0 } = {}) {
   const car = { speed: kmh * KMH, slip }
-  const input = { steer: deg / (range / 2), steerVel }
+  const input = { steer: deg / (range / 2), steerVel: rimVel / (range / 2) }
   const env = { rumble: false, kerb: false, jolt: 0, joltDir: 0, rangeDeg: range }
   return computeForce(car, input, env, 0)
 }
@@ -18,8 +21,8 @@ test('setir lurus dan diam: tidak ada gaya', () => {
   assert.equal(force(0, 60), 0)
 })
 
-test('gaya selalu menarik ke tengah (berlawanan arah setir)', () => {
-  for (const kmh of [0, 10, 60]) {
+test('saat melaju, gaya selalu menarik ke tengah (berlawanan arah setir)', () => {
+  for (const kmh of [5, 10, 60]) {
     assert.ok(force(30, kmh) < 0, `kanan 30° di ${kmh} km/j harus mendorong ke kiri`)
     assert.ok(force(-30, kmh) > 0, `kiri 30° di ${kmh} km/j harus mendorong ke kanan`)
   }
@@ -35,11 +38,54 @@ test('belok ringan 10° di 60 km/j tetap terasa (>= 15%, di atas gesekan G29)', 
   assert.ok(f >= 0.15, `10° di 60 km/j: ${f.toFixed(3)}`)
 })
 
-test('saat diam, 30° tetap ada tarikan ke tengah (>= 15%) tapi lebih ringan dari saat cepat', () => {
-  const still = Math.abs(force(30, 0))
-  const fast = Math.abs(force(30, 60))
-  assert.ok(still >= 0.15, `30° diam: ${still.toFixed(3)}`)
-  assert.ok(still < fast, `diam ${still.toFixed(3)} harus < 60 km/j ${fast.toFixed(3)}`)
+// --- mobil diam: power steering, tanpa tarikan ke tengah ---------------
+
+test('diam: setir yang dilepas di posisi mana pun tidak ditarik ke tengah', () => {
+  for (const deg of [10, 30, 90, 270, -90]) {
+    assert.equal(force(deg, 0), 0, `${deg}° diam, setir diam`)
+  }
+})
+
+test('diam: getaran kecil sensor (1°/s) hampir tidak menghasilkan gaya (anti-dengung)', () => {
+  const f = Math.abs(force(30, 0, { rimVel: 1 }))
+  assert.ok(f < 0.01, `1°/s: ${f.toFixed(4)}`)
+})
+
+test('saat melaju, hambatan putar tetap melawan arah putaran', () => {
+  const still = force(0, 20), right = force(0, 20, { rimVel: 90 }), left = force(0, 20, { rimVel: -90 })
+  assert.ok(right < still && left > still, `kanan ${right}, kiri ${left}`)
+})
+
+test('tanpa steerVel di input, dianggap setir tidak bergerak', () => {
+  const f = computeForce({ speed: 0, slip: 0 }, { steer: 0.2 }, { rangeDeg: 900 }, 0)
+  assert.equal(f, 0)
+})
+
+test('diam: memutar setir terasa seret, melawan arah putaran', () => {
+  const right = force(30, 0, { rimVel: 90 }), left = force(30, 0, { rimVel: -90 })
+  assert.ok(right <= -0.1, `putar kanan 90°/s: ${right.toFixed(3)}`)
+  assert.ok(left >= 0.1, `putar kiri 90°/s: ${left.toFixed(3)}`)
+})
+
+test('diam: hambatan tidak bergantung pada posisi setir', () => {
+  const a = force(0, 0, { rimVel: 90 }), b = force(180, 0, { rimVel: 90 })
+  assert.ok(Math.abs(a - b) < 0.02, `0°: ${a.toFixed(3)}, 180°: ${b.toFixed(3)}`)
+})
+
+test('diam: hambatan power steering tidak terlalu berat (<= 25%)', () => {
+  const f = Math.abs(force(0, 0, { rimVel: 360 }))
+  assert.ok(f <= 0.25, `putar cepat 360°/s: ${f.toFixed(3)}`)
+})
+
+test('hambatan putar makin ringan begitu mobil bergerak', () => {
+  const still = Math.abs(force(0, 0, { rimVel: 90 })), rolling = Math.abs(force(0, 20, { rimVel: 90 }))
+  assert.ok(rolling < still * 0.5, `0 km/j: ${still.toFixed(3)}, 20 km/j: ${rolling.toFixed(3)}`)
+})
+
+test('merayap 10 km/j: setir kembali ke tengah pelan, lebih ringan dari saat cepat', () => {
+  const crawl = Math.abs(force(30, 10)), fast = Math.abs(force(30, 60))
+  assert.ok(crawl >= 0.1, `30° di 10 km/j: ${crawl.toFixed(3)}`)
+  assert.ok(crawl < fast * 0.75, `10 km/j ${crawl.toFixed(3)} vs 60 km/j ${fast.toFixed(3)}`)
 })
 
 test('tarikan naik dengan kecepatan', () => {
@@ -60,10 +106,10 @@ test('gaya mengikuti derajat rim, bukan nilai steer: sama di rentang 900 dan 540
   assert.ok(Math.abs(a - b) < 1e-9, `900: ${a}, 540: ${b}`)
 })
 
-test('saat diam, gaya (termasuk gesekan ban) mengikuti derajat rim di rentang 900 dan 540', () => {
-  for (const deg of [10, 30, 270]) {
-    const a = force(deg, 0, { range: 900 }), b = force(deg, 0, { range: 540 })
-    assert.ok(Math.abs(a - b) < 1e-9, `${deg}° diam — 900: ${a}, 540: ${b}`)
+test('hambatan putar mengikuti derajat rim per detik: sama di rentang 900 dan 540', () => {
+  for (const kmh of [0, 20]) {
+    const a = force(30, kmh, { range: 900, rimVel: 90 }), b = force(30, kmh, { range: 540, rimVel: 90 })
+    assert.ok(Math.abs(a - b) < 1e-9, `${kmh} km/j — 900: ${a}, 540: ${b}`)
   }
 })
 
