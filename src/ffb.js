@@ -18,7 +18,7 @@ export class G29FFB {
   constructor() {
     this.dev = null;
     this.reportId = 0;
-    this.gain = 0.7;
+    this.gain = 1;
     this.invert = false;
     this.enabled = true;
     this.pending = 0; this.sent = null; this.busy = false; this.lastSendT = 0;
@@ -117,18 +117,32 @@ export class G29FFB {
   }
 }
 
-// Force model: speed-dependent self-centring (stand-in for self-aligning torque), lighter when
-// the front tyres saturate, low-speed damping, kerb / verge rumble, and collision jolts.
+// Self-centring tuning. The built-in G29 autocenter is off, so this is the only return-to-centre
+// force. The G29's geared drive swallows small forces, so the pull must be clear at small angles.
+const CENTRE_STILL = 0.3;        // strength when parked (0..1 of full force)
+const CENTRE_FAST = 0.85;        // strength at CENTRE_FULL_SPEED and above
+const CENTRE_FULL_SPEED = 40 / 3.6;   // m/s
+const CENTRE_ANGLE_DEG = 40;     // rim degrees where the curve reaches ~76% (tanh 1)
+const CENTRE_LINEAR = 0.15;      // share that keeps growing linearly up to CENTRE_LINEAR_DEG
+const CENTRE_LINEAR_DEG = 450;   // rim degrees, fixed so the force depends on rim angle only, not on range
+
+// Force model: speed-dependent self-centring (stand-in for self-aligning torque) that rises fast
+// at small rim angles then levels off, lighter when the front tyres saturate, low-speed damping,
+// kerb / verge rumble, and collision jolts. env.rangeDeg = wheel rotation range (default 900).
 export function computeForce(car, input, env, t) {
   const v = car.speed;
   const steer = input.steer;                         // -1..1, + = right
+  const halfRange = (env.rangeDeg ?? 900) / 2;
+  const rimDeg = steer * halfRange;                  // degrees from centre, + = right
   const grip = 1 - 0.65 * car.slip;                  // understeer → wheel goes light
-  const centring = (0.12 + 0.55 * Math.min(v / 16, 1)) * grip;
+  const strength = (CENTRE_STILL + (CENTRE_FAST - CENTRE_STILL) * Math.min(v / CENTRE_FULL_SPEED, 1)) * grip;
+  const shape = (1 - CENTRE_LINEAR) * Math.tanh(rimDeg / CENTRE_ANGLE_DEG)
+    + CENTRE_LINEAR * Math.max(-1, Math.min(1, rimDeg / CENTRE_LINEAR_DEG));
   const damping = 0.05 + 0.25 * (1 - Math.min(v / 6, 1));     // heavy when parked
-  let f = -centring * steer - damping * input.steerVel * 0.08;
-  if (v < 0.3) f -= 0.08 * Math.sign(steer) * Math.min(1, Math.abs(steer) * 20); // static tyre scrub
+  let f = -strength * shape - damping * input.steerVel * 0.08;
+  if (v < 0.3) f -= 0.08 * Math.sign(steer) * Math.min(1, Math.abs(rimDeg) / 22.5); // static tyre scrub, full at 22.5° rim
   if (env.rumble) f += Math.sin(t * 90) * 0.12 * Math.min(1, v / 5);
   if (env.kerb) f += Math.sin(t * 140) * 0.25 * Math.min(1, v / 4);
   if (env.jolt > 0) f += env.jolt * env.joltDir;
-  return Math.max(-1, Math.min(1, f));
+  return Math.max(-1, Math.min(1, f)) || 0;          // || 0 turns -0 into 0
 }
