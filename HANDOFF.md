@@ -33,6 +33,10 @@ bunx serve .        # atau: python3 -m http.server 8000
 - Tidak ada build step. three.js r187 disertakan di `vendor/` (`three.module.js` mengimpor `three.core.js`) dan dipetakan lewat import map di `index.html`.
 - Handle debug ada di `window.__sim`: `{ car, traffic, input, ffb, startScenario, SCENARIOS, exam }`.
 
+### Kerja langsung di PC Windows (sejak 2026-12-02)
+
+Sejak 2026-12-02 pemilik melanjutkan di PC Windows tempat G29 terpasang. Repo di-clone di sana dan disajikan dari `http://localhost:8765`, yang dianggap secure context, jadi WebHID jalan tanpa flag. Langkah persiapannya ada di `docs/handoffs/2026-12-02-windows-handoff.md`. Server LAN dari Mac (`sk-lan`) sudah dihentikan. Cara LAN di bawah tetap berlaku kalau kelak kode disajikan dari Mac lagi.
+
 ### Uji hardware dari PC Windows lewat LAN
 
 - Di Mac: `python3 -m http.server 8765 --bind 0.0.0.0` dari folder proyek. Port 8000 di Mac sudah dipakai aplikasi lain.
@@ -243,4 +247,4 @@ Hal yang hanya bisa diverifikasi di hardware (arah FFB, mapping asli, shifter) h
 
 ## 9. Prompt pertama yang disarankan
 
-> Baca HANDOFF.md dan handoff terbaru di `docs/handoffs/` (`2026-12-02-fix-mesin-mati-handoff.md`). Langkah 2 dan 3 selesai. Langkah 3 sudah masuk `main` lewat PR #2. Perbaikan dua temuannya ada di PR #3 (branch `feat/tanjakan`); cek dulu apakah PR #3 sudah di-merge. Mulai Langkah 4 (skenario belajar nyetir) dengan clarify-intent. Langkah 1 (shifter) menunggu saya menjalankan snippet Console di bagian 4 dengan shifter terpasang.
+> Baca handoff terbaru di `docs/handoffs/` (`2026-12-02-windows-handoff.md`), lalu HANDOFF.md. Langkah 2 dan 3 selesai dan sudah masuk `main` (PR #1 sampai #4). Aku sekarang kerja di PC Windows dengan G29 terpasang. Mulai dari uji tanjakan di G29 dan snippet shifter di bagian 4, lalu Langkah 1. Ikuti bagian "Cara kerja proyek ini" di handoff Windows.
