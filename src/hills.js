@@ -72,8 +72,12 @@ export const HILL = Object.freeze({
   box: computeBox(),
 })
 
-/** Pose start: apron, depan lajur 8%, menghadap utara, 8 m sebelum lengkung bawah. */
-export const HILL_START = Object.freeze({ x: LANES[0].x, z: START_Z + 8, h: Math.PI })
+/**
+ * Pose start: tengah belakang apron, di sumbu lajur 12%, menghadap utara, 4 m dari tepi
+ * belakang apron (badan mobil 4,3 m tetap di apron). Dari sini ketiga tanjakan dan ketiga
+ * rambu masuk pandangan kokpit; z 191–201 membuat pilar A kanan menutup rambu 18%.
+ */
+export const HILL_START = Object.freeze({ x: LANES[1].x, z: APRON.z1 - 4, h: Math.PI })
 
 /** @param {number} x @param {number} z */
 function inBox(x, z) {

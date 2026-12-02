@@ -63,14 +63,36 @@ test('apron dan landasan berada di dalam box', () => {
   assert.ok(box.z0 < zAt(S_END), 'ujung landasan atas di dalam box')
 })
 
-test('HILL_START di apron, depan lajur 8%, menghadap utara, sekitar 8 m sebelum lengkung', () => {
-  assert.equal(HILL_START.x, HILL.lanes[0].x)
-  assert.equal(HILL_START.h, Math.PI)
-  const sStart = HILL.startZ - HILL_START.z
-  assert.ok(sStart >= -9 && sStart <= -7, `s start = ${sStart}`)
+// Disalin dari src/car.js (CAR.length, CAR.width); car.js mengimpor 'three'.
+const CAR_LEN = 4.3
+const CAR_W = 1.8
+const onApron = (x, z) => {
   const { apron } = HILL
-  assert.ok(HILL_START.x >= apron.x0 && HILL_START.x <= apron.x1)
-  assert.ok(HILL_START.z >= apron.z0 && HILL_START.z <= apron.z1)
+  return x >= apron.x0 && x <= apron.x1 && z >= apron.z0 && z <= apron.z1
+}
+
+test('HILL_START di tengah belakang apron, di sumbu lajur 12%, menghadap utara', () => {
+  assert.equal(HILL_START.x, HILL.lanes[1].x)
+  assert.equal(HILL.lanes[1].grade, 0.12)
+  assert.equal(HILL_START.h, Math.PI)
+  assert.ok(onApron(HILL_START.x, HILL_START.z))
+})
+
+test('HILL_START: as depan, as belakang, dan seluruh badan mobil di apron', () => {
+  const { x, z, h } = HILL_START
+  const fx = Math.sin(h), fz = Math.cos(h) // maju
+  const lx = fz, lz = -fx // samping
+  for (const k of [1, -1]) {
+    const ax = x + k * fx * WHEELBASE / 2, az = z + k * fz * WHEELBASE / 2
+    assert.ok(onApron(ax, az), `as ${k > 0 ? 'depan' : 'belakang'} (${ax}, ${az})`)
+    assert.deepEqual(hillQuery(ax, az), { zone: 'hill', lane: null, s: null })
+    assert.equal(heightAt(ax, az), 0)
+    for (const m of [1, -1]) {
+      const cx = x + k * fx * CAR_LEN / 2 + m * lx * CAR_W / 2
+      const cz = z + k * fz * CAR_LEN / 2 + m * lz * CAR_W / 2
+      assert.ok(onApron(cx, cz), `sudut badan (${cx}, ${cz})`)
+    }
+  }
 })
 
 // --- heightAt --------------------------------------------------------------
