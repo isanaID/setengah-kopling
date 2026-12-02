@@ -60,7 +60,7 @@ bunx serve .        # atau: python3 -m http.server 8000
 | `src/auto-clutch.js` | Kopling otomatis (pedal virtual) saat pedal kopling tidak dikalibrasi | Dipakai kalau `input.clutch === null` |
 | `src/traffic.js` | AI: ikut jalur, beri jalan di garis give-way, jaga jarak, sein | |
 | `src/input.js` | Keyboard dan Gamepad API, mapping di `localStorage`, `Calibrator` | Hanya membaca **satu** gamepad. Gigi: tombol 1–5/N/R, Shift = kopling, I = start; tombol G29 opsional `gearUp`/`gearDown`/`start` dari kalibrasi |
-| `tests/*.test.js` | Test unit Node (154 test) untuk drivetrain, input, dan tanjakan. File baru: `tests/hills.test.js`, `tests/drivetrain-slope.test.js` | Jalankan `npm test` atau `node --test 'tests/*.test.js'` (bentuk `node --test tests/` gagal di Node 22) |
+| `tests/*.test.js` | Test unit Node (154 test) untuk drivetrain, input, dan tanjakan. File baru: `tests/hills.test.js`, `tests/drivetrain-slope.test.js` | Jalankan `npm test` atau `node --test "tests/*.test.js"` (Node 22 ke atas; bentuk `node --test tests/` gagal di Node 22). Pakai kutip ganda: cmd.exe di Windows tidak membuang kutip tunggal, sehingga node mencari nama berkas yang memuat kutip, menemukan 0 test, dan tetap keluar dengan kode 0 |
 | `src/ffb.js` | Protokol FFB G29 via WebHID, `computeForce()` | |
 | `src/scenario.js` | `SCENARIOS`, `Examiner` (penilaian), `startPose()` | Masih skenario bundaran UK, ditambah skenario `hill` (Latihan tanjakan, mulai dari `HILL_START`). Di skenario ini `Examiner` hanya mencatat tabrakan |
 
