@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setengah Kopling: latihan lajur kiri</title>
+<link rel="stylesheet" href="src/style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="topCenter">
+    <div id="instr"></div>
+    <div id="engineOff" role="status" aria-live="polite" aria-hidden="true"></div>
+  </div>
+  <div id="warn"></div>
+  <div id="toasts"></div>
+  <canvas id="minimap" width="220" height="220"></canvas>
+  <div id="dash">
+    <div id="ind"><span id="indL">◀</span><span id="gear">N</span><span id="indR">▶</span></div>
+    <div id="spd">0</div><div id="unit">mph</div>
+    <div id="rpmLine"><span id="rpm">800</span> <span id="rpmUnit">rpm</span></div>
+    <div id="pedals">
+      <div class="pd"><div class="pt"><i id="pC"></i></div><span>K</span></div>
+      <div class="pd"><div class="pt"><i id="pB"></i></div><span>R</span></div>
+      <div class="pd"><div class="pt"><i id="pT"></i></div><span>G</span></div>
+    </div>
+    <div id="src"></div>
+  </div>
+</div>
+
+<div id="menu" class="overlay">
+  <div class="panel">
+    <h1>Setengah <b>Kopling</b></h1>
+    <p class="lede">Latihan mengemudi di lajur kiri dari kursi setir kanan, dengan lalu lintas hidup. Mendukung keyboard, gamepad, dan Logitech G29 lengkap dengan force feedback.</p>
+    <div class="cols">
+      <section>
+        <h2>Skenario</h2>
+        <div id="scnList"></div>
+      </section>
+      <section>
+        <h2>Setir &amp; pedal</h2>
+        <div id="padStatus" class="status">Mencari setir… tekan tombol apa pun di G29.</div>
+        <div id="axes"></div>
+        <div class="row">
+          <button id="btnCalib">Kalibrasi setir</button>
+          <button id="btnResetMap" class="ghost">Reset mapping</button>
+        </div>
+        <h2>Force feedback (WebHID)</h2>
+        <div id="ffbStatus" class="status">Belum terhubung.</div>
+        <div class="row"><button id="btnFFB">Hubungkan G29</button><button id="btnFFBTest" class="ghost">Tes</button></div>
+        <label>Kekuatan FFB <input id="ffbGain" type="range" min="0" max="100" value="70"><span id="ffbGainV">70%</span></label>
+        <label class="chk"><input id="ffbInvert" type="checkbox"> Balik arah FFB</label>
+        <label class="chk"><input id="steerInvert" type="checkbox"> Balik arah setir</label>
+        <label>Rentang putar <select id="range"><option>900</option><option>720</option><option>540</option><option>450</option></select>°</label>
+        <label>FOV <input id="fov" type="range" min="50" max="95" value="68"><span id="fovV">68°</span></label>
+        <label>Satuan <select id="units"><option value="mph">mph</option><option value="kmh">km/j</option></select></label>
+      </section>
+    </div>
+    <p class="keys">Keyboard: W/S gas-rem, A/D setir, Q/E sein, Shift kopling, 1–5/N/R gigi, I start mesin, Spasi rem tangan, Z/C lihat kiri/kanan, Esc jeda.</p>
+  </div>
+</div>
+
+<div id="calib" class="overlay hidden">
+  <div class="panel small">
+    <h2>Kalibrasi <span id="calibN"></span></h2>
+    <p id="calibText"></p>
+    <p id="calibMsg" class="status"></p>
+    <div class="row"><button id="calibNext">Lanjut</button><button id="calibSkip" class="ghost">Lewati</button><button id="calibCancel" class="ghost">Batal</button></div>
+  </div>
+</div>
+
+<div id="result" class="overlay hidden">
+  <div class="panel small">
+    <h2 id="resTitle"></h2>
+    <div id="resScore"></div>
+    <div id="resHabit"></div>
+    <ul id="resFaults"></ul>
+    <div class="row"><button id="resRetry">Ulangi</button><button id="resMenu" class="ghost">Menu</button></div>
+  </div>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
