@@ -13,7 +13,7 @@ export const DT_SUB = 1 / 240
 export const PARAMS = Object.freeze({
   mass: 1100, // kg
   wheelRadius: 0.3, // m
-  ratios: Object.freeze({ 1: 3.5, 2: 1.9, 3: 1.3, 4: 1.0, 5: 0.8, R: 3.3 }),
+  ratios: Object.freeze({ 1: 3.5, 2: 1.9, 3: 1.3, 4: 1.0, 5: 0.8, 6: 0.68, R: 3.3 }),
   finalDrive: 4.1,
   idleRpm: 800,
   stallRpm: 450,
@@ -47,7 +47,7 @@ export const PARAMS = Object.freeze({
   autoLookaheadS: 0.15, // s; rpm yang sedang turun diproyeksikan sejauh ini sebelum dibandingkan ke ambang
 })
 
-const GEAR_ORDER = Object.freeze(['R', 'N', 1, 2, 3, 4, 5])
+const GEAR_ORDER = Object.freeze(['R', 'N', 1, 2, 3, 4, 5, 6])
 const RAD_S_PER_RPM = (2 * Math.PI) / 60
 
 /**
@@ -183,7 +183,7 @@ const ACC_EPS = 1e-9
  * Field publik (boleh dibaca dan di-set dari luar, mis. tabrakan mengubah `v`):
  * @property {boolean} engineOn mesin hidup?
  * @property {number} omegaE kecepatan sudut mesin, rad/s (rpm = omegaE * 60 / 2pi)
- * @property {'N'|1|2|3|4|5|'R'} gear gigi terpasang
+ * @property {'N'|1|2|3|4|5|6|'R'} gear gigi terpasang
  * @property {number} v kecepatan mobil, m/s; positif = maju, negatif = mundur
  * @property {boolean} locked kopling terkunci (mesin dan roda satu inersia)?
  * @property {string[]} events antrean event: 'grind' | 'stall' | 'started' | 'startRefused';
@@ -397,7 +397,7 @@ export class Drivetrain {
 
   /**
    * Minta pindah gigi.
-   * @param {'N'|1|2|3|4|5|'R'} g
+   * @param {'N'|1|2|3|4|5|6|'R'} g
    * @param {number|null} pedal posisi pedal kopling, null = kopling otomatis (tidak pernah grind)
    * @returns {boolean} true kalau gigi berpindah (atau sudah di gigi itu)
    */
@@ -410,12 +410,12 @@ export class Drivetrain {
     return this.#engage(g, pedal)
   }
 
-  /** Naik satu gigi dalam urutan R, N, 1..5. @returns {boolean} */
+  /** Naik satu gigi dalam urutan R, N, 1..6. @returns {boolean} */
   shiftUp(pedal) {
     return this.#shiftBy(1, pedal)
   }
 
-  /** Turun satu gigi dalam urutan R, N, 1..5. @returns {boolean} */
+  /** Turun satu gigi dalam urutan R, N, 1..6. @returns {boolean} */
   shiftDown(pedal) {
     return this.#shiftBy(-1, pedal)
   }

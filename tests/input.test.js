@@ -90,6 +90,13 @@ test('keyboard mode: Shift ramps up within 0.3 s and falls about half way 1 s af
   assert.ok(released > 0.3 && released < 0.7, `released 1 s → ${released}`)
 })
 
+test('keyboard Digit6 gives actions.gear 6', () => {
+  const input = freshInput()
+  send('keydown', 'Digit6')
+  assert.equal(input.poll(FRAME).actions.gear, 6)
+  send('keyup', 'Digit6')
+})
+
 test('keyboard Digit3 gives actions.gear 3', () => {
   const input = freshInput()
   send('keydown', 'Digit3')

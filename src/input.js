@@ -59,14 +59,14 @@ const clamp01 = v => Math.min(1, Math.max(0, v));
 
 const CLUTCH_PRESS_S = 0.15;    // Shift held: keyboard clutch 0 → 1 in this time
 const CLUTCH_RELEASE_S = 2.0;   // Shift released: keyboard clutch 1 → 0 in this time
-const KEY_GEARS = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Digit5: 5, KeyN: 'N', KeyR: 'R' };
+const KEY_GEARS = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Digit5: 5, Digit6: 6, KeyN: 'N', KeyR: 'R' };
 const PAD_EDGE_ACTIONS = ['indLeft', 'indRight', 'reset', 'start'];   // old buttons.reverse is ignored
 const OVERRIDE_KEYS = ['throttle', 'brake', 'clutch'];
 
 /**
  * Keyboard actions from this frame's keydown edges.
  * @param {Record<string, boolean>} ev keyboard edges since the last poll
- * @returns {{indLeft: boolean, indRight: boolean, reset: boolean, start: boolean, gear: ('N'|1|2|3|4|5|'R'|'up'|'down'|null)}}
+ * @returns {{indLeft: boolean, indRight: boolean, reset: boolean, start: boolean, gear: ('N'|1|2|3|4|5|6|'R'|'up'|'down'|null)}}
  */
 function keyboardActions(ev) {
   let gear = null;

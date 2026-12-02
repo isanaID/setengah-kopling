@@ -58,12 +58,12 @@ Sejak 2026-12-02 pemilik melanjutkan di PC Windows tempat G29 terpasang. Repo di
 | `src/main.js` | Loop utama, wiring menu, HUD, minimap, audio, tabrakan, rev LED | RPM, LED, dan suara memakai rpm dari drivetrain. Event drivetrain jadi peringatan (`showDrivetrainEvents`) dan banner MESIN MATI |
 | `src/world.js` | Geometri bundaran 4 lengan, `roadQuery()`, jalur AI `buildPath()`, pembangunan scene | Bundaran datar (y = 0) ditambah area latihan tanjakan di tenggara, pusatnya (150, 150). `roadQuery()` memanggil `hillQuery()` dan mengembalikan zona `hill`, `hill-verge`, `hill-grass` |
 | `src/car.js` | Mesh mobil, kokpit setir kanan, `PlayerCar` (model sepeda kinematik dengan batas grip) | Kecepatan memanjang (`v`) dimiliki `Drivetrain`; `PlayerCar.update()` memanggil `drivetrain.step()`. Pitch dan tinggi mobil dari `pitchAt()`/`heightAt()`, dan kemiringan jalan diteruskan ke drivetrain sebagai `slope` |
-| `src/drivetrain.js` | Mesin, kopling slip/kunci, gigi N/1–5/R, mesin mati, rem, sub-step 1/240 s | Modul murni tanpa DOM. `PARAMS` berisi semua konstanta. Event: `grind`, `stall`, `started`, `startRefused` |
+| `src/drivetrain.js` | Mesin, kopling slip/kunci, gigi N/1–6/R, mesin mati, rem, sub-step 1/240 s | Modul murni tanpa DOM. `PARAMS` berisi semua konstanta. Event: `grind`, `stall`, `started`, `startRefused` |
 | `src/hills.js` | Model tinggi area latihan tanjakan: `heightAt()`, `hillQuery()`, `pitchAt()`, konstanta `HILL` dan `HILL_START` | Modul murni tanpa DOM dan tanpa three.js, diuji di Node. Tiga lajur 8%, 12%, 18% |
 | `src/engine-curve.js` | Kurva torsi `torqueAt(rpm)` | Plateau lemah di 450–560 rpm supaya mesin bisa mati |
 | `src/auto-clutch.js` | Kopling otomatis (pedal virtual) saat pedal kopling tidak dikalibrasi | Dipakai kalau `input.clutch === null` |
 | `src/traffic.js` | AI: ikut jalur, beri jalan di garis give-way, jaga jarak, sein | |
-| `src/input.js` | Keyboard dan Gamepad API, mapping di `localStorage`, `Calibrator` | Hanya membaca **satu** gamepad. Gigi: tombol 1–5/N/R, Shift = kopling, I = start; tombol G29 opsional `gearUp`/`gearDown`/`start` dari kalibrasi |
+| `src/input.js` | Keyboard dan Gamepad API, mapping di `localStorage`, `Calibrator` | Hanya membaca **satu** gamepad. Gigi: tombol 1–6/N/R, Shift = kopling, I = start; tombol G29 opsional `gearUp`/`gearDown`/`start` dari kalibrasi |
 | `tests/*.test.js` | Test unit Node (154 test) untuk drivetrain, input, dan tanjakan. File baru: `tests/hills.test.js`, `tests/drivetrain-slope.test.js` | Jalankan `npm test` atau `node --test "tests/*.test.js"` (Node 22 ke atas; bentuk `node --test tests/` gagal di Node 22). Pakai kutip ganda: cmd.exe di Windows tidak membuang kutip tunggal, sehingga node mencari nama berkas yang memuat kutip, menemukan 0 test, dan tetap keluar dengan kode 0 |
 | `src/ffb.js` | Protokol FFB G29 via WebHID, `computeForce()` | |
 | `src/scenario.js` | `SCENARIOS`, `Examiner` (penilaian), `startPose()` | Masih skenario bundaran UK, ditambah skenario `hill` (Latihan tanjakan, mulai dari `HILL_START`). Di skenario ini `Examiner` hanya mencatat tabrakan |
@@ -98,7 +98,24 @@ Semua hal G29 belum dicoba dengan perangkat asli.
 - **Logitech G HUB (macOS dan Windows):** G HUB mungkin memegang perangkat dan membuat WebHID bentrok. Tutup G HUB saat menguji.
 - **Pedal:** di beberapa browser, pedal G29 terbaca `0` sampai diinjak pertama kali. Ada penanganannya di `Input.pedal()` dan `Calibrator.confirm()`.
 
-### Shifter pihak ketiga: belum diketahui
+### Shifter pihak ketiga: terukur 2026-12-02 di PC Windows (Chrome)
+Hasil snippet di bawah dengan shifter dan G29 terpasang:
+- G29 terbaca `G29 Driving Force Racing Wheel (Vendor: 046d Product: c24f)`, 10 axis, 25 tombol. PID `c24f` = mode native, jadi perintah ganti mode untuk `0xc294` kemungkinan tidak terpakai.
+- Shifter terbaca sebagai gamepad kedua: `A7 Gear Shift (Vendor: 11ff Product: b772)`, 2 axis, 10 tombol. **Mode game controller.** Kedua axis tetap `0.00`, tidak dipakai.
+- Tombol aktif selama tuas ada di posisi gigi itu. Saat tuas di netral, tidak ada tombol yang aktif. Jadi netral bisa dibaca langsung dari shifter.
+
+| Posisi | Tombol |
+|---|---|
+| 1 / 2 / 3 / 4 / 5 / 6 | 0 / 1 / 2 / 3 / 4 / 5 |
+| R (tuas ditekan ke bawah, lalu ke posisi 6) | 7 |
+| P (rem tangan) | 8 |
+| Low/Hi | 9 |
+| netral | tidak ada |
+
+Tombol 6 tidak muncul. Karena shifter punya 6 gigi maju, drivetrain diberi gigi 6 (rasio 0,68, overdrive) di branch `feat/gigi-6`. Tombol 8 bisa dipakai untuk rem tangan di Langkah 1. Belum dicek apakah P dan Low/Hi berupa saklar yang tetap di posisinya atau tombol yang kembali sendiri.
+
+Catatan asli sebelum pengukuran:
+
 Kemungkinan cara kerjanya:
 - **mode game controller:** tiap gigi satu tombol, paling umum
 - **mode keyboard:** tiap gigi satu tombol keyboard

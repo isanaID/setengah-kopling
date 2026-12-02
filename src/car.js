@@ -113,7 +113,7 @@ export class PlayerCar {
     this.sync();
   }
 
-  /** Selected gear: 'N' | 1..5 | 'R' (owned by the drivetrain). */
+  /** Selected gear: 'N' | 1..6 | 'R' (owned by the drivetrain). */
   get gear() { return this.drivetrain.gear; }
 
   get forward() { return { x: Math.sin(this.h), z: Math.cos(this.h) }; }
