@@ -133,7 +133,7 @@ Tata letak (keputusan saya, bisa dikoreksi):
 
 - Lokasi di `(150, 150)`, tanjakan menghadap utara, urutan lajur 8 → 12 → 18 dari barat ke timur.
 - Panjang tanjakan sama untuk ketiga lajur (30 m), sehingga tinggi puncaknya berbeda. Pilihan lainnya adalah tinggi yang sama dengan panjang berbeda.
-- Mobil mulai di depan lajur 8%, yang paling mudah.
+- Mobil mulai di tengah apron bagian belakang, menghadap ketiga tanjakan, supaya ketiganya dan rambunya terlihat dari posisi start (diubah 2026-12-02 sesudah QA Task 3; semula di depan lajur 8%, tetapi rambu 12% dan 18% jatuh di luar pandangan kokpit).
 - Mesin mati di gigi saat di tanjakan: model sekarang hanya punya friksi mesin, jadi mobil akan merosot pelan walau masih masuk gigi. Mobil sungguhan lebih tertahan oleh kompresi mesin. Ini dibiarkan, karena pelajar memang harus langsung menginjak rem saat mesin mati. Test hanya memastikan tidak ada NaN, `v` dan rpm tetap hingga, dan mesin tetap mati.
 
 ## 10. Keputusan sesudah pemeriksaan pembaca (keputusan saya, bisa dikoreksi pemilik)
