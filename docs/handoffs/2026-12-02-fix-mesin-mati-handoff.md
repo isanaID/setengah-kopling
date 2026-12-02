@@ -6,6 +6,8 @@
 **Branch utama:** `main` (di remote `origin/main` = `d536ae2`). Branch lokal `master` (`9bf21bc`) usang, jangan dipakai.
 **Handoff sebelumnya:** `docs/handoffs/2026-12-02-tanjakan-handoff.md`. Temuan no. 1 dan 4 di sana sudah diperbaiki (lihat di bawah).
 
+> **Pembaruan 2026-12-02, 10:55 WIB:** langkah 1 sampai 3 di bawah sudah dikerjakan. PR #3 (https://github.com/isanaID/setengah-kopling/pull/3) membawa kelima commit perbaikan ke `main`. Deskripsi PR #2 sudah dibetulkan (139/139, catatan yang menunjuk ke #3). Rujukan dokumen sudah menunjuk PR #3. Jangan membuka PR baru lagi. Yang tersisa: pemilik me-merge PR #3, lalu langkah 4 dan 5.
+
 ---
 
 ## Hal terpenting: perbaikan belum masuk `main`
