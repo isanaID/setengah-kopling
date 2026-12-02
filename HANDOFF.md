@@ -156,7 +156,7 @@ Buat modul baru `src/drivetrain.js` dan jalankan dengan fixed timestep sekitar 2
   - pindah ke gigi 3 di kecepatan 10 km/j membuat mesin "ngempos" atau mati
   - RPM di HUD dan LED G29 mengikuti mesin sungguhan, bukan pita kecepatan
 
-### Langkah 3: Tanjakan — SELESAI 2026-12-02 (branch feat/tanjakan, belum di-merge)
+### Langkah 3: Tanjakan — SELESAI 2026-12-02 (PR #2, branch feat/tanjakan, belum di-merge)
 > Desain akhir ada di `docs/superpowers/specs/2026-12-02-tanjakan-design.md` (§10, jendela setengah kopling terukur di §10.7). Hasilnya area latihan terpisah di (150, 150) dengan tiga tanjakan 8%, 12%, 18%, bukan satu lengan jalan. Teks di bawah adalah rencana awal, disimpan sebagai riwayat.
 
 - Tambah ketinggian jalan. Cara paling sederhana: lengan jalan khusus atau area latihan terpisah dengan kemiringan sekitar 10 sampai 15%, dengan `heightAt(x, z)` dan `slopeAt()`.
@@ -243,4 +243,4 @@ Hal yang hanya bisa diverifikasi di hardware (arah FFB, mapping asli, shifter) h
 
 ## 9. Prompt pertama yang disarankan
 
-> Baca HANDOFF.md dan handoff terbaru di `docs/handoffs/`. Langkah 2 dan Langkah 3 sudah selesai (Langkah 3 ada di branch `feat/tanjakan`, belum di-merge). Baca juga `docs/handoffs/2026-12-02-tanjakan-handoff.md`. Berikutnya pilih salah satu: Langkah 1 (input multi-perangkat dan shifter) atau Langkah 4 (skenario belajar nyetir). Kalau Langkah 1, sebelum menulis kode minta saya menjalankan snippet Console di bagian 4 dan kirim hasilnya, lalu desain mapping shifter berdasarkan hasil itu.
+> Baca HANDOFF.md dan handoff terbaru di `docs/handoffs/` (`2026-12-02-fix-mesin-mati-handoff.md`). Langkah 2 dan 3 selesai. Langkah 3 ada di PR #2, perbaikan temuannya di branch `fix/mesin-mati-tanjakan` (bertumpuk di atas `feat/tanjakan`). Mulai Langkah 4 (skenario belajar nyetir) dengan clarify-intent. Langkah 1 (shifter) menunggu saya menjalankan snippet Console di bagian 4 dengan shifter terpasang.
