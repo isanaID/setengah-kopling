@@ -165,7 +165,8 @@ Buat modul baru `src/drivetrain.js` dan jalankan dengan fixed timestep sekitar 2
 
 ### Temuan terbuka dari sprint tanjakan
 - Jendela setengah kopling sempit di 18%: hanya 4 nilai pedal berurutan (p 0,57–0,60 pada gas 0,3). Di 8% ada 6 nilai, di 12% ada 5. Setel `PARAMS` sesudah uji G29, karena menurunkan `clutchMaxTorque` mengubah rasa kopling di jalan datar.
-- Mesin mati di gigi di tanjakan membuat mobil merayap naik pelan (sekitar 0,49 m dalam 30 detik di 12% dan 18%), bukan merosot. Kemungkinan sisa sentakan mati mesin yang sudah diketahui. Tiket sebelum Langkah 4.
+- ~~Mesin mati di gigi di tanjakan membuat mobil merayap naik pelan.~~ Diperbaiki 2026-12-02 (branch `fix/mesin-mati-tanjakan`): mesin mati di gigi dengan kopling dilepas sekarang menahan mobil diam. Penyebabnya di spec tanjakan §9.
+- ~~Peringatan "Mesin mati" terbawa ke skenario baru atau sesudah reset.~~ Diperbaiki 2026-12-02 di branch yang sama (`clearWarn()` di `startScenario` dan di reset dalam skenario).
 - Kosmetik:
   - celah 2 cm di tepi aspal
   - rumput tanggul memakai grid 1 m
