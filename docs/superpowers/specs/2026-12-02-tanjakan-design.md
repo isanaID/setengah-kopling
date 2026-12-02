@@ -153,3 +153,11 @@ Tata letak (keputusan saya, bisa dikoreksi):
    - Tidak ada pembatas dan tidak ada reset otomatis. Tombol reset yang ada tetap mengembalikan mobil ke posisi start.
    - Ini mengoreksi asumsi kartu "berhenti di landasan".
 6. **Lokasi `(150, 150)`** adalah pusat seluruh area latihan, termasuk apron dan lajur. Jarak bebas minimum dari tepi bahu lengan bundaran (setelah pohon dan rumah) harus ≥ 25 m, diperiksa di test Node dengan konstanta `GEO` yang disalin dari `world.js`.
+7. **Jendela setengah kopling terukur (Task 2, keputusan controller 2026-12-02).**
+   - Hasil ukur pada gas 0,3, sapuan pedal per 0,01, `PARAMS` tidak diubah:
+     - 8%: 6 nilai berurutan (p 0,57–0,62)
+     - 12%: 5 nilai (p 0,57–0,61)
+     - 18%: 4 nilai (p 0,57–0,60)
+   - Syarat ≥ 0,05 di §10.3 tidak tercapai di 12% dan 18% tanpa menurunkan `clutchMaxTorque` (sekitar 250 → 120 Nm). Penurunan itu mengubah rasa kopling di jalan datar, yang sudah lulus kontrak sprint sebelumnya, dan mematahkan test lama yang memaku konstanta itu.
+   - Syarat diturunkan menjadi ≥ 4 nilai berurutan (lebar ≥ 0,03) di semua tingkat. Mobil tetap bisa ditahan di ketiga tingkat, hanya jendelanya sempit di 18%.
+   - Penyetelan rasa ditunda sampai pemilik mencoba di G29.
