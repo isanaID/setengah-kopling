@@ -215,3 +215,53 @@ test('needsGearButtonsHint is false for corrupt storage', () => {
   store.set(V2, '{not json')
   assert.equal(needsGearButtonsHint(), false)
 })
+
+// --- r1: hint and validity rules, failed write during migration ---
+
+test('needsGearButtonsHint is true for a v1 mapping with only steer (no buttons object)', () => {
+  store.clear()
+  store.set(V1, JSON.stringify({ steer: { axis: 0 } }))
+  assert.equal(needsGearButtonsHint(), true)
+  assert.equal(store.has(V2), false)
+})
+
+test('needsGearButtonsHint ignores a .v2 value whose v is not 2 and reads .v1 instead', () => {
+  store.clear()
+  store.set(V2, JSON.stringify({ steer: { axis: 0 }, buttons: { gearUp: null } }))
+  store.set(V1, JSON.stringify({ steer: { axis: 0 }, buttons: { indLeft: 5 } }))
+  assert.equal(needsGearButtonsHint(), true)
+})
+
+test('needsGearButtonsHint ignores a .v2 value whose v is not 2 and is false with no .v1', () => {
+  store.clear()
+  store.set(V2, JSON.stringify({ v: 3, steer: { axis: 0 } }))
+  assert.equal(needsGearButtonsHint(), false)
+})
+
+test('loadMapping ignores a .v2 value without steer', () => {
+  store.clear()
+  store.set(V2, JSON.stringify({ v: 2 }))
+  assert.deepEqual(loadMapping(), defaultMapping())
+})
+
+test('loadMapping ignores a .v1 value without steer', () => {
+  store.clear()
+  store.set(V1, JSON.stringify({ buttons: { gearUp: 12 } }))
+  assert.deepEqual(loadMapping(), defaultMapping())
+  assert.equal(store.has(V2), false)
+})
+
+test('loadMapping still returns the migrated mapping when writing .v2 fails', (t) => {
+  store.clear()
+  store.set(V1, JSON.stringify(G29_V1))
+  t.mock.method(globalThis.localStorage, 'setItem', () => {
+    throw Object.assign(new Error('quota'), { name: 'QuotaExceededError' })
+  })
+  const warn = t.mock.method(console, 'warn', () => {})
+  let m
+  assert.doesNotThrow(() => { m = loadMapping() })
+  assert.deepEqual(m, migrateV1(G29_V1))
+  assert.equal(store.has(V2), false)
+  assert.equal(warn.mock.callCount(), 1)
+  assert.match(String(warn.mock.calls[0].arguments[0]), /setengah-kopling\.mapping\.v2/)
+})

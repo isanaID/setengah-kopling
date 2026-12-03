@@ -97,32 +97,41 @@ function readJson(key) {
   try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
 }
 
+/** A stored value counts as a v2 mapping only with `v: 2` and a steering role. */
+const isV2 = m => m?.v === 2 && !!m.steer;
+/** A stored value counts as a v1 mapping only with a steering role. */
+const isV1 = m => !!m?.steer;
+
 /**
  * The saved mapping without writing anything: the v2 mapping, else the v1 mapping migrated in
- * memory, else null.
- * @returns {MappingV2 | null}
+ * memory (`fromV1: true`), else null.
+ * @returns {{ mapping: MappingV2, fromV1: boolean } | null}
  */
 function savedMapping() {
   const v2 = readJson(STORE_KEY);
-  if (v2?.v === 2 && v2.steer) return v2;
+  if (isV2(v2)) return { mapping: v2, fromV1: false };
   const v1 = readJson(STORE_KEY_V1);
-  if (v1?.steer) return migrateV1(v1);
+  if (isV1(v1)) return { mapping: migrateV1(v1), fromV1: true };
   return null;
 }
 
 /**
  * The saved mapping. A v1 mapping (no v2 saved yet) is migrated and written to the v2 key on
- * every call that finds one; the v1 key is left in place.
+ * every call that finds one; the v1 key is left in place. A failed write (e.g. storage quota)
+ * only warns: the migrated mapping is still returned and the write is tried again next load.
  * @returns {MappingV2}
  */
 export function loadMapping() {
-  const v2 = readJson(STORE_KEY);
-  if (v2?.v === 2 && v2.steer) return v2;
-  const v1 = readJson(STORE_KEY_V1);
-  if (!v1?.steer) return defaultMapping();
-  const m = migrateV1(v1);
-  saveMapping(m);
-  return m;
+  const saved = savedMapping();
+  if (!saved) return defaultMapping();
+  if (saved.fromV1) {
+    try {
+      saveMapping(saved.mapping);
+    } catch (err) {
+      console.warn(`Could not write the migrated mapping to ${STORE_KEY}; it will be migrated again next load.`, err);
+    }
+  }
+  return saved.mapping;
 }
 
 /** @param {MappingV2} m */
@@ -151,6 +160,6 @@ const GEAR_BUTTON_KEYS = ['gearUp', 'gearDown', 'start'];
 export function needsGearButtonsHint() {
   const saved = savedMapping();
   if (!saved) return false;
-  const buttons = saved.buttons ?? {};
+  const buttons = saved.mapping.buttons ?? {};
   return GEAR_BUTTON_KEYS.every(k => !(k in buttons));
 }
