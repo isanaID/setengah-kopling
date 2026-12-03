@@ -51,7 +51,7 @@ label.chk { gap: 8px; }
 #engineOff b { display: block; color: #ff453a; font-size: 20px; font-weight: 800; letter-spacing: 1px; }
 #engineOff span { display: block; color: #8b98a8; font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { #engineOff, #engineOff.on { transform: none; } }
-#toasts { position: absolute; top: 72px; right: 16px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+#toasts { position: fixed; top: 72px; right: 16px; z-index: 20; pointer-events: none; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
 .toast { background: rgba(10,14,20,.85); border-left: 4px solid #f5c518; padding: 8px 12px; border-radius: 6px; font-weight: 600; animation: fade 5s forwards; }
 .toast.serious { border-left-color: #ff453a; }
 @keyframes fade { 0%{opacity:0;transform:translateX(20px)} 6%{opacity:1;transform:none} 85%{opacity:1} 100%{opacity:0} }
