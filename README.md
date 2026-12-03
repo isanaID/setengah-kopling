@@ -43,7 +43,7 @@ Shifter dibaca lewat Gamepad API atau keyboard. Tiga bentuk didukung: shifter ya
 2. Buka menu. Bagian "Setir & pedal" menampilkan satu blok per gamepad: "Terdeteksi: <nama perangkat>", peran yang dipetakan ke perangkat itu, axis, dan tombol yang aktif. Shifter yang belum dipetakan menampilkan "Shifter belum dikalibrasi. Hubungkan shifter lalu klik Kalibrasi shifter."
 3. Klik **Kalibrasi shifter**. Langkahnya:
    - "Biarkan tuas di NETRAL, lalu klik Lanjut."
-   - "Masukkan tuas ke GIGI 1." sampai GIGI 6, lalu R. Gigi 1 wajib. Gigi 2 sampai 6 dan R boleh dilewati (klik Lewati), misalnya untuk shifter 5 percepatan. Mode shifter (tombol, keyboard, atau axis) ditentukan dari langkah gigi 1. Tombol atau kode yang sudah dipakai gigi lain ditolak dengan pesan "Tombol #n sudah dipakai gigi m, menunggu yang lain".
+   - "Masukkan tuas ke GIGI 1." sampai GIGI 6, lalu R. Gigi 1 wajib. Gigi 2 sampai 6 dan R boleh dilewati (klik Lewati), misalnya untuk shifter 5 percepatan. Mode shifter (tombol, keyboard, atau axis) ditentukan dari langkah gigi 1. Tombol atau kode yang sudah dipakai gigi lain ditolak dengan pesan, misalnya di mode tombol "Tombol #n sudah dipakai gigi m, menunggu yang lain" (teks persisnya berbeda untuk keyboard dan axis).
    - "Opsional: pasang REM TANGAN (posisi P di shifter), atau klik Lewati."
    - Selesai: toast "Kalibrasi shifter tersimpan". **Batal** tidak mengubah kalibrasi lama.
 4. Kalibrasi shifter tidak menghapus kalibrasi setir, dan sebaliknya. Kalibrasi setir lama (`setengah-kopling.mapping.v1`) dibaca dan dipindah ke bentuk baru otomatis, jadi tidak perlu diulang.
