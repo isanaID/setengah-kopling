@@ -32,6 +32,7 @@ Object.defineProperty(globalThis, 'navigator', {
 const { Input } = await import('../src/input.js')
 const { ShifterCalibrator } = await import('../src/shifter-calib.js')
 const { LeverReader } = await import('../src/shifter.js')
+const { defaultMapping } = await import('../src/mapping.js')
 
 const TEXT = {
   neutral: 'Biarkan tuas di NETRAL, lalu klik Lanjut.',
@@ -81,11 +82,11 @@ const V2_BASE = {
   shifter: null,
 }
 
-/** Records every ui call. */
+/** Records every ui call; `log` keeps steps (as numbers) and messages in call order. */
 function wizardUi() {
-  const ui = { steps: [], msgs: [], done: null }
-  ui.calibStep = (n, total, text, optional) => { ui.steps.push({ n, total, text, optional }) }
-  ui.calibMsg = (m) => { ui.msgs.push(m) }
+  const ui = { steps: [], msgs: [], done: null, log: [] }
+  ui.calibStep = (n, total, text, optional) => { ui.steps.push({ n, total, text, optional }); ui.log.push(n) }
+  ui.calibMsg = (m) => { ui.msgs.push(m); ui.log.push(m) }
   ui.calibDone = (map) => { ui.done = map }
   return ui
 }
@@ -94,9 +95,9 @@ function wizardUi() {
  * Fresh Input with a saved v2 mapping, the given pads and a started wizard.
  * `frame()` is one game frame: poll, then the wizard tick. `pause()` runs out the 350 ms pause.
  */
-function setup({ padList = [], shifter = null } = {}) {
+function setup({ padList = [], shifter = null, map = V2_BASE } = {}) {
   store.clear()
-  store.set(STORE_KEY_V2, JSON.stringify({ ...V2_BASE, shifter }))
+  store.set(STORE_KEY_V2, JSON.stringify({ ...map, shifter }))
   pads = padList
   const input = new Input()
   const ui = wizardUi()
@@ -510,6 +511,7 @@ test('start after cancel during a pause: the old timer does not advance the new 
   w.cal.cancel()
   w.cal.start()
   w.pause()
+  assert.deepEqual(w.ui.steps.map(s => s.n), [1, 2, 1], 'the old timer shows no step in the new run')
   assert.equal(w.ui.steps.at(-1).text, TEXT.neutral, 'the restarted wizard is still on neutral')
   assert.deepEqual(w.cal.gears, {})
 }))
@@ -526,7 +528,9 @@ test('A7 button 0 held for ten ticks on gear 1, through the pause: gear 1 = 0, g
   assert.deepEqual(w.cal.gears, { 1: 0 })
   assert.equal(w.ui.steps.at(-1).text, TEXT.gear(2))
   assert.equal(w.ui.steps.filter(s => s.text === TEXT.gear(2)).length, 1, 'gear 2 shown once')
-  assert.ok(w.ui.msgs.includes('Tombol #0 sudah dipakai gigi 1, menunggu yang lain'))
+  const taken = w.ui.log.indexOf('Tombol #0 sudah dipakai gigi 1, menunggu yang lain')
+  assert.ok(taken >= 0, 'the refusal is shown')
+  assert.ok(taken > w.ui.log.indexOf(3), 'the refusal comes only after the gear 2 step is shown')
   assert.equal(w.ui.msgs.filter(m => m === 'Tombol #0 dipilih.').length, 1, 'recorded once')
 }))
 
@@ -594,4 +598,186 @@ test('double Lanjut on the neutral step shows gear 1 and does not skip it', with
   w.cal.confirm()
   w.pause()
   assert.deepEqual(w.ui.steps.map(s => s.n), [1, 2])
+}))
+
+// ---- Fix round 1, item 1: refusals in the handbrake step and the grid device lock
+
+/** Runs `n` Lewati clicks, each followed by its pause. */
+function skipSteps(w, n) { for (let k = 0; k < n; k++) { w.cal.skip(); w.pause() } }
+
+test('A7 lever left in R when the handbrake step shows: button 7 is refused, not the handbrake', withTimers(() => {
+  const a7 = a7Pad()
+  const w = setup({ padList: [a7] })
+  w.cal.start(); passNeutral(w)
+  shiftA7(w, a7, ['1', '2', '3', '4', '5', '6'])
+  w.frame(); press(a7, 7); w.frame(); w.pause()   // R recorded, lever stays in R
+  assert.equal(w.ui.steps.at(-1).text, TEXT.handbrake)
+  w.frame()
+  assert.ok(w.ui.msgs.includes('Tombol #7 sudah dipakai gigi R, menunggu yang lain'))
+  assert.equal(w.ui.done, null, 'button 7 did not finish the wizard as the handbrake')
+  press(a7, 8); w.frame()
+  assert.deepEqual(w.ui.done.shifter.handbrake, { kind: 'button', device: A7_ID, index: 8 })
+}))
+
+test('keys mode: the R key released and pressed again in the handbrake step is refused', withTimers(() => {
+  const w = setup()
+  w.cal.start(); passNeutral(w)
+  holdKey(w, 'Digit1')
+  skipSteps(w, 5)   // gears 2-6
+  holdKey(w, 'KeyR')
+  assert.equal(w.ui.steps.at(-1).text, TEXT.handbrake)
+  send('keydown', 'KeyR'); w.frame(); send('keyup', 'KeyR')
+  assert.ok(w.ui.msgs.includes('Tombol KeyR sudah dipakai gigi R, menunggu yang lain'))
+  assert.equal(w.ui.done, null, 'KeyR did not finish the wizard as the handbrake')
+  send('keydown', 'KeyP'); w.frame(); send('keyup', 'KeyP')
+  assert.deepEqual(w.ui.done.shifter.handbrake, { kind: 'key', code: 'KeyP' })
+}))
+
+test('grid mode locked on pad A: an axis moved on pad B (no role on it) is not the next gear', withTimers(() => {
+  const gridA = gridPad()
+  const gridB = { id: 'Second Grid Shifter (fake)', axes: [0, 0, 0], buttons: [] }
+  const w = setup({ padList: [gridB, gridA] })
+  w.cal.start(); passNeutral(w)
+  gridPoint(w, gridA, [-1, -1])
+  gridA.axes[1] = 0; gridA.axes[2] = 0
+  gridB.axes[1] = 1; gridB.axes[2] = 1
+  w.frame(); w.cal.confirm(); w.pause()
+  assert.deepEqual(Object.keys(w.cal.gears), ['1'], 'pad B gave no gear 2')
+  assert.equal(w.ui.steps.at(-1).text, TEXT.gear(2))
+  gridB.axes[1] = 0; gridB.axes[2] = 0
+  gridPoint(w, gridA, [-1, 1])
+  assert.deepEqual(w.cal.gears['2'], [0.1, -1, 1])
+}))
+
+// ---- Fix round 1, item 2: the wizard checks its result before saving
+
+test('grid pad with a NaN axis: the NaN axis is never x or y and the result builds a LeverReader', withTimers(() => {
+  const grid = { id: GRID_ID, axes: [NaN, 0, 0], buttons: [] }
+  const w = setup({ padList: [grid] })
+  w.cal.start(); passNeutral(w)
+  gridPoint(w, grid, [0, -1])
+  grid.axes[1] = 0; grid.axes[2] = 0
+  skipSteps(w, 7)   // gears 2-6, R, handbrake
+  assert.ok(w.ui.done, 'calibDone was called')
+  const { shifter } = w.ui.done
+  assert.deepEqual([shifter.axes.x, shifter.axes.y], [1, 2])
+  assert.ok(Math.abs(shifter.axes.radius - 0.4) < 1e-9, `got ${shifter.axes.radius}`)
+  assert.ok(w.input.lever, 'input built the lever reader')
+  assert.equal(new LeverReader(shifter).read({ axes: [NaN, 0, -0.95] }), 1)
+}))
+
+test('a result LeverReader refuses: nothing saved, map kept, no calibDone, a failure message', withTimers(() => {
+  const a7 = a7Pad()
+  const w = setup({ padList: [a7] })
+  const saved = store.get(STORE_KEY_V2)
+  const mapBefore = w.input.map
+  w.cal.start(); passNeutral(w)
+  w.cal.buildShifter = () => ({
+    mode: 'axes', device: GRID_ID, gears: { 1: [0, -1] },
+    axes: { x: 1, y: 2, neutral: [0, 0], radius: Infinity }, handbrake: null,
+  })
+  shiftA7(w, a7, ['1'])
+  skipSteps(w, 7)   // gears 2-6, R, handbrake
+  assert.equal(w.ui.done, null, 'calibDone not called')
+  assert.equal(w.cal.active, false, 'the wizard stopped')
+  assert.equal(store.get(STORE_KEY_V2), saved, 'nothing saved')
+  assert.equal(w.input.map, mapBefore, 'input.map not replaced')
+  assert.equal(w.ui.msgs.at(-1),
+    'Kalibrasi shifter gagal: shifter.axes.radius must be a positive number. Klik Batal lalu coba lagi.')
+}))
+
+// ---- Fix round 1, item 3: inputs owned by wheel, pedal and button roles (defaultMapping)
+
+/** G29 at rest under defaultMapping(): clutch axis 1 released at 1. */
+function restingG29() {
+  const g29 = g29Pad()
+  g29.axes[1] = 1
+  return g29
+}
+
+test('default mapping: the G29 clutch (axis 1) pressed in the handbrake step is not recorded', withTimers(() => {
+  const a7 = a7Pad()
+  const g29 = restingG29()
+  const w = setup({ padList: [g29, a7], map: defaultMapping() })
+  w.cal.start(); passNeutral(w)
+  shiftA7(w, a7, ['1'])
+  skipSteps(w, 6)   // gears 2-6, R
+  g29.axes[1] = -1; w.frame()
+  w.cal.confirm()
+  assert.equal(w.ui.done, null, 'the clutch is not the handbrake')
+  assert.ok(w.ui.msgs.includes('Axis 1 dipakai kopling, menunggu yang lain'))
+  w.cal.skip()
+  assert.equal(w.ui.done.shifter.handbrake, null)
+}))
+
+test('default mapping: G29 button 5 (indLeft) is not recorded as the handbrake', withTimers(() => {
+  const a7 = a7Pad()
+  const g29 = restingG29()
+  const w = setup({ padList: [g29, a7], map: defaultMapping() })
+  w.cal.start(); passNeutral(w)
+  shiftA7(w, a7, ['1'])
+  skipSteps(w, 6)   // gears 2-6, R
+  press(g29, 5); w.frame()
+  assert.equal(w.ui.done, null, 'the indicator button is not the handbrake')
+  assert.ok(w.ui.msgs.includes('Tombol #5 dipakai sein kiri, menunggu yang lain'))
+  press(g29, 5, false); press(g29, 20); w.frame()
+  assert.deepEqual(w.ui.done.shifter.handbrake, { kind: 'button', device: G29_ID, index: 20 })
+}))
+
+test('default mapping: the G29 steering axis turned on gear 1 is not a grid candidate', withTimers(() => {
+  const g29 = restingG29()
+  const grid = gridPad()
+  const w = setup({ padList: [g29, grid], map: defaultMapping() })
+  w.cal.start(); passNeutral(w)
+  g29.axes[0] = 0.9; w.frame()
+  w.cal.confirm(); w.pause()
+  assert.deepEqual(w.cal.gears, {}, 'no gear from the steering axis')
+  assert.equal(w.cal.mode, null, 'not locked to the wheel')
+  assert.ok(w.ui.msgs.includes('Axis 0 dipakai setir, menunggu yang lain'))
+  g29.axes[0] = 0
+  gridPoint(w, grid, [0, -1])
+  assert.equal(w.cal.device, GRID_ID)
+}))
+
+test('default mapping: a grid pad (not a wheel id) connected alone calibrates to the end', withTimers(() => {
+  const grid = gridPad()
+  const w = setup({ padList: [grid], map: defaultMapping() })
+  w.cal.start(); passNeutral(w)
+  for (const p of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) gridPoint(w, grid, p)
+  grid.axes[1] = 0; grid.axes[2] = 0
+  skipSteps(w, 4)   // gears 5, 6, R, handbrake
+  const { shifter } = w.ui.done
+  assert.deepEqual([shifter.mode, shifter.device, shifter.axes.x, shifter.axes.y], ['axes', GRID_ID, 1, 2])
+  assert.equal(new LeverReader(shifter).read({ axes: [0.1, 0.95, 0.9] }), 4)
+}))
+
+test('default mapping: an A7 connected alone records buttons 4 and 5 as gears 5 and 6', withTimers(() => {
+  const a7 = a7Pad()
+  const w = setup({ padList: [a7], map: defaultMapping() })
+  w.cal.start(); passNeutral(w)
+  shiftA7(w, a7, ['1', '2', '3', '4', '5', '6', 'R'])
+  press(a7, 8); w.frame()
+  assert.deepEqual(w.ui.done.shifter.gears, { 1: 0, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, R: 7 })
+}))
+
+test('default mapping: G29 button 4 (indRight) pressed on gear 1 is refused, not a gear', withTimers(() => {
+  const a7 = a7Pad()
+  const g29 = restingG29()
+  const w = setup({ padList: [g29, a7], map: defaultMapping() })
+  w.cal.start(); passNeutral(w)
+  press(g29, 4); w.frame(); press(g29, 4, false); w.pause()
+  assert.deepEqual(w.cal.gears, {})
+  assert.ok(w.ui.msgs.includes('Tombol #4 dipakai sein kanan, menunggu yang lain'))
+}))
+
+test('grid lever on the wheel pad (axes 6, 7): the clutch pressed while shifting is never x or y', withTimers(() => {
+  const g29 = restingG29()
+  const w = setup({ padList: [g29], map: defaultMapping() })
+  w.cal.start(); passNeutral(w)
+  for (const [x, y, clutch] of [[-1, -1, -1], [-1, 1, 1], [1, -1, -1], [1, 1, 1]]) {
+    g29.axes[6] = x; g29.axes[7] = y; g29.axes[1] = clutch
+    w.frame(); w.cal.confirm(); w.pause()
+  }
+  skipSteps(w, 4)   // gears 5, 6, R, handbrake
+  assert.deepEqual([w.ui.done.shifter.axes.x, w.ui.done.shifter.axes.y], [6, 7])
 }))

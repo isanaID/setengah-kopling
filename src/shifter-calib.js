@@ -2,8 +2,9 @@
 // analog grid) to the `shifter` object of the v2 mapping. No DOM: the overlay talks to it through
 // `ui` ({ calibStep, calibMsg, calibDone }), the same shape as the wheel wizard in input.js.
 
-import { listPads } from './devices.js';
+import { listPads, isWheelId } from './devices.js';
 import { saveMapping } from './mapping.js';
+import { LeverReader } from './shifter.js';
 
 const PAUSE_MS = 350;        // pause after each step; tick(), confirm() and skip() are idle meanwhile
 const AXIS_MOVED = 0.5;      // an axis this far from its neutral value counts as moved
@@ -20,21 +21,39 @@ const STEPS = [
   { key: 'handbrake', optional: true, text: 'Opsional: pasang REM TANGAN (posisi P di shifter), atau klik Lewati.' },
 ];
 
+// Wheel roles whose inputs are never a gear or the handbrake, with their names for the player.
+const AXIS_ROLE_NAMES = { steer: 'setir', throttle: 'gas', brake: 'rem', clutch: 'kopling' };
+const BUTTON_ROLE_NAMES = {
+  indLeft: 'sein kiri', indRight: 'sein kanan', reset: 'reset',
+  gearUp: 'gigi naik', gearDown: 'gigi turun', start: 'start',
+};
+
 const pressedButtons = pad => pad.buttons.map(b => b.pressed);
-const distance = (a, b) => Math.hypot(...a.map((v, i) => v - (b[i] ?? 0)));
+/** Euclidean distance; components that are not finite numbers (NaN axes) are left out. */
+const distance = (a, b) => Math.hypot(...a.map((v, i) => {
+  const d = v - (b[i] ?? 0);
+  return Number.isFinite(d) ? d : 0;
+}));
 const takenMsg = (what, gear) => `${what} sudah dipakai gigi ${gear}, menunggu yang lain`;
+const roleMsg = (what, role) => `${what} dipakai ${role}, menunggu yang lain`;
+const axisKey = (padId, axis) => `${padId}#a${axis}`;
+const buttonKey = (padId, index) => `${padId}#b${index}`;
 
 /**
  * The two axes with the biggest spread among the gear points, lowest index first. Ties go to
  * the spread with the neutral point included, so a single gear point still picks the axis it moved.
+ * An axis with a value that is not a finite number, or one `skip(k)` names, is never picked.
  * @param {number[][]} points full axis vectors of the gears
  * @param {number[]} neutral full axis vector at neutral
+ * @param {(k: number) => boolean} [skip] axes left out (those a wheel role owns)
  * @returns {[number, number]}
  */
-function pickGridAxes(points, neutral) {
+function pickGridAxes(points, neutral, skip = () => false) {
   const spread = (list, k) => Math.max(...list.map(p => p[k])) - Math.min(...list.map(p => p[k]));
   const withNeutral = [...points, neutral];
-  const ranked = neutral.map((_, k) => ({ k, gears: spread(points, k), all: spread(withNeutral, k) }))
+  const usable = k => !skip(k) && withNeutral.every(p => Number.isFinite(p[k]));
+  const ranked = neutral.map((_, k) => k).filter(usable)
+    .map(k => ({ k, gears: spread(points, k), all: spread(withNeutral, k) }))
     .sort((a, b) => b.gears - a.gears || b.all - a.all || a.k - b.k);
   const [a, b = a] = ranked.map(r => r.k);
   return a < b ? [a, b] : [b, a];
@@ -67,6 +86,7 @@ export class ShifterCalibrator {
     this.ui = ui;
     this.active = false;
     this.pauseTimer = null;
+    this.roles = new Map();
   }
 
   /** Starts (or restarts) at the neutral step. A keyboard shifter needs no gamepad, so always true. */
@@ -81,6 +101,7 @@ export class ShifterCalibrator {
     this.baseButtons = new Map();
     this.baseAxes = new Map();
     this.baseKeys = new Set();
+    this.roles = this.roleInputs();
     this.active = true;
     this.begin();
     return true;
@@ -171,6 +192,39 @@ export class ShifterCalibrator {
     pad.axes.forEach((v, k) => { lo[k] = Math.min(lo[k] ?? v, v); hi[k] = Math.max(hi[k] ?? v, v); });
   }
 
+  /**
+   * Inputs the wheel roles of input.map own, as `${pad.id}#a${axis}` / `${pad.id}#b${index}` → the
+   * role's name. A null or missing role, an axis or index that is not a number (automatic clutch)
+   * and a `device: null` role with no wheel-looking pad are left out.
+   * @returns {Map<string, string>}
+   */
+  roleInputs() {
+    const { map } = this.input;
+    const owned = new Map();
+    for (const [role, name] of Object.entries(AXIS_ROLE_NAMES)) {
+      const r = map[role];
+      const id = r && typeof r.axis === 'number' && this.roleDevice(r);
+      if (id) owned.set(axisKey(id, r.axis), name);
+    }
+    for (const [role, name] of Object.entries(BUTTON_ROLE_NAMES)) {
+      const r = map.buttons?.[role];
+      const id = r && typeof r.index === 'number' && this.roleDevice(r);
+      if (id) owned.set(buttonKey(id, r.index), name);
+    }
+    return owned;
+  }
+
+  /**
+   * Gamepad id a role reads: its saved id, or for `device: null` the findWheel() pad, but only
+   * when that pad looks like a wheel (without one, findWheel() falls back to the first pad,
+   * which may be the shifter being calibrated).
+   */
+  roleDevice(role) {
+    if (role.device != null) return role.device;
+    const pad = this.input.padFor(role);
+    return pad && isWheelId(pad.id) ? pad.id : null;
+  }
+
   lock(mode, device) {
     if (this.mode) return;
     this.mode = mode;
@@ -210,6 +264,8 @@ export class ShifterCalibrator {
     for (const pad of pads) {
       if (this.device && pad.id !== this.device) continue;
       for (const k of this.newButtons(pad)) {
+        const role = this.roles.get(buttonKey(pad.id, k));
+        if (role) { refused ??= roleMsg(`Tombol #${k}`, role); continue; }
         const owner = this.ownerOf(k);
         if (owner) { refused ??= takenMsg(`Tombol #${k}`, owner); continue; }
         this.lock('buttons', pad.id);
@@ -242,11 +298,11 @@ export class ShifterCalibrator {
     return refused !== null;
   }
 
-  /** Grid: a pad with an axis moved past AXIS_MOVED is the candidate point until Lanjut. */
+  /** Grid: a pad with a free axis moved past AXIS_MOVED is the candidate point until Lanjut. */
   tickGearAxes(pads) {
     this.candidate = null;
-    const pad = pads.find(p => (!this.device || p.id === this.device) && this.movedAxes(p).length);
-    if (!pad) return;
+    const pad = pads.find(p => (!this.device || p.id === this.device) && this.freeMovedAxes(p).length);
+    if (!pad) { this.refuseRoleAxis(pads); return; }
     const point = [...pad.axes];
     const owner = this.ownerOfPoint(point);
     if (owner) { this.ui.calibMsg(takenMsg('Titik ini', owner)); return; }
@@ -254,10 +310,29 @@ export class ShifterCalibrator {
     this.ui.calibMsg('Tuas terdeteksi. Klik Lanjut selagi tuas di gigi ini.');
   }
 
-  /** Axis indices of a pad now farther than AXIS_MOVED from neutral. */
+  /** Axis indices of a pad now farther than AXIS_MOVED from neutral (finite values only). */
   movedAxes(pad) {
     const base = this.baseAxes.get(pad.id);
-    return pad.axes.flatMap((v, k) => (Math.abs(v - base[k]) > AXIS_MOVED ? [k] : []));
+    return pad.axes.flatMap((v, k) => {
+      const d = v - base[k];
+      return Number.isFinite(d) && Math.abs(d) > AXIS_MOVED ? [k] : [];
+    });
+  }
+
+  /** Moved axes of a pad that no wheel role owns. */
+  freeMovedAxes(pad) {
+    return this.movedAxes(pad).filter(k => !this.roles.has(axisKey(pad.id, k)));
+  }
+
+  /** Grid step with no free axis moved: names the role of a moved axis it owns, if any. */
+  refuseRoleAxis(pads) {
+    for (const pad of pads) {
+      if (this.device && pad.id !== this.device) continue;
+      const k = this.movedAxes(pad).find(a => this.roles.has(axisKey(pad.id, a)));
+      if (k === undefined) continue;
+      this.ui.calibMsg(roleMsg(`Axis ${k}`, this.roles.get(axisKey(pad.id, k))));
+      return;
+    }
   }
 
   // ---------------------------------------------------------------- handbrake step
@@ -274,6 +349,8 @@ export class ShifterCalibrator {
     for (const pad of pads) {
       const shifterPad = this.mode === 'buttons' && pad.id === this.device;
       for (const k of this.newButtons(pad)) {
+        const role = this.roles.get(buttonKey(pad.id, k));
+        if (role) { refused ??= roleMsg(`Tombol #${k}`, role); continue; }
         const owner = shifterPad && this.ownerOf(k);
         if (owner) { refused ??= takenMsg(`Tombol #${k}`, owner); continue; }
         this.handbrake = { kind: 'button', device: pad.id, index: k };
@@ -300,10 +377,14 @@ export class ShifterCalibrator {
     return refused !== null;
   }
 
-  /** The axis with the biggest travel from neutral this step, pedal-style; the grid lever's axes are left out. */
+  /**
+   * The axis with the biggest travel from neutral this step, pedal-style. The grid lever's axes
+   * are left out, and an axis a wheel role owns is refused with the role's name.
+   */
   tickHandbrakeAxis(pads) {
     const lever = this.mode === 'axes' ? this.leverAxes() : new Set();
     let best = null;
+    let refused = null;
     for (const pad of pads) {
       const base = this.baseAxes.get(pad.id);
       const lo = this.min.get(pad.id), hi = this.max.get(pad.id);
@@ -312,11 +393,16 @@ export class ShifterCalibrator {
         const released = base[k];
         const pressed = Math.abs(hi[k] - released) >= Math.abs(lo[k] - released) ? hi[k] : lo[k];
         const travel = Math.abs(pressed - released);
-        if (travel > AXIS_MOVED && (!best || travel > best.travel)) best = { travel, handbrake: { kind: 'axis', device: pad.id, axis: k, released, pressed } };
+        if (!(travel > AXIS_MOVED)) return;
+        const role = this.roles.get(axisKey(pad.id, k));
+        if (role) { refused ??= roleMsg(`Axis ${k}`, role); return; }
+        if (best && travel <= best.travel) return;
+        best = { travel, handbrake: { kind: 'axis', device: pad.id, axis: k, released, pressed } };
       });
     }
     this.candidate = best && { handbrake: best.handbrake };
     if (best) this.ui.calibMsg(`Axis #${best.handbrake.axis} terdeteksi. Klik Lanjut.`);
+    else if (refused) this.ui.calibMsg(refused);
   }
 
   /** Axes of the grid pad that some gear point moved past AXIS_MOVED. */
@@ -331,10 +417,19 @@ export class ShifterCalibrator {
 
   // ---------------------------------------------------------------- finish
 
-  /** New shifter through input.setMap (every wheel role kept), then save and report. */
+  /**
+   * New shifter through input.setMap (every wheel role kept), then save and report. A result
+   * LeverReader refuses stops the wizard with a message instead: nothing is set, saved or reported.
+   */
   finish() {
     this.active = false;
     const shifter = this.buildShifter();
+    try {
+      new LeverReader(shifter);
+    } catch (err) {
+      this.ui.calibMsg(`Kalibrasi shifter gagal: ${err.message}. Klik Batal lalu coba lagi.`);
+      return;
+    }
     this.input.setMap({ ...this.input.map, shifter });
     saveMapping(this.input.map);
     this.ui.calibDone(this.input.map);
@@ -342,7 +437,9 @@ export class ShifterCalibrator {
 
   buildShifter() {
     const { mode, device, gears, handbrake } = this;
-    if (mode === 'keys') return { mode, device: null, gears: { ...gears }, momentary: this.momentary ?? false, handbrake };
+    if (mode === 'keys') {
+      return { mode, device: null, gears: { ...gears }, momentary: this.momentary ?? false, handbrake };
+    }
     if (mode === 'axes') return this.gridShifter();
     return { mode, device, gears: { ...gears }, handbrake };
   }
@@ -351,7 +448,8 @@ export class ShifterCalibrator {
   gridShifter() {
     const { device, handbrake } = this;
     const neutralFull = this.baseAxes.get(device);
-    const [x, y] = pickGridAxes(Object.values(this.gears), neutralFull);
+    const roleAxis = k => this.roles.has(axisKey(device, k));
+    const [x, y] = pickGridAxes(Object.values(this.gears), neutralFull, roleAxis);
     const project = p => [p[x], p[y]];
     const gears = Object.fromEntries(Object.entries(this.gears).map(([k, p]) => [k, project(p)]));
     const neutral = project(neutralFull);

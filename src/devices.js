@@ -22,6 +22,15 @@ export function padById(id) {
 }
 
 /**
+ * True when a gamepad id looks like a Logitech wheel (the pads findWheel() prefers).
+ * @param {string} id
+ * @returns {boolean}
+ */
+export function isWheelId(id) {
+  return WHEEL_ID.test(id);
+}
+
+/**
  * The steering wheel for roles saved with `device: null`: the first pad that looks like a
  * Logitech wheel, else the first pad, skipping any pad in `excludeIds` (e.g. the mapped shifter).
  * @param {Set<string>} [excludeIds]
