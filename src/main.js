@@ -408,7 +408,9 @@ function simulate(inp, dt) {
 let last = performance.now();
 let tickPhase = false;
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt;
+  // The first frame's timestamp can be earlier than `last` (taken when the module loaded), and a
+  // negative dt would run the keyboard clutch ramp backwards, so dt never goes below 0.
+  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now; t += dt;
   const inp = input.poll(dt);
   if (wizard?.active) wizard.tick();
   if (!$('menu').classList.contains('hidden')) renderDevicesMonitor();
