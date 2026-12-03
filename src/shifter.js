@@ -189,3 +189,39 @@ export class LeverGate {
     this.blocked = lever;
   }
 }
+
+/** Seconds of simulation time the gate is synced (not updated) after the shifter comes back. */
+export const SHIFTER_RESYNC_S = 0.25;
+const RESYNC_EPS = 1e-9;   // float slack, so 0.25 s at 60 Hz is 15 frames, not 16
+
+/**
+ * Tells, frame by frame, whether the gate should be synced instead of updated because the shifter
+ * was plugged back in (spec §10 no. 4). Right after a reconnect a lever in R can report the 6th gear
+ * button too for a moment, so a single sync frame would let R arrive later as a new movement and
+ * grind; the sync lasts SHIFTER_RESYNC_S of `dt` time instead. A real lever move inside that window
+ * only ends up blocked, and the player goes to neutral first.
+ */
+export class ReconnectSync {
+  #wasConnected = null;   // null: no frame seen since construction or reset()
+  #left = 0;
+
+  /**
+   * @param {boolean} connected the shifter's device is connected this frame
+   * @param {number} dt seconds of this frame
+   * @returns {boolean} true while this frame should call gate.sync() instead of gate.update()
+   */
+  step(connected, dt) {
+    if (connected && this.#wasConnected === false) this.#left = SHIFTER_RESYNC_S;
+    if (!connected) this.#left = 0;
+    this.#wasConnected = connected;
+    if (this.#left <= RESYNC_EPS) return false;
+    this.#left -= dt;
+    return true;
+  }
+
+  /** Forgets the connection state and any running window (a new scenario). */
+  reset() {
+    this.#wasConnected = null;
+    this.#left = 0;
+  }
+}

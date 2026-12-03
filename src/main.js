@@ -3,7 +3,11 @@ import { buildScene, roadQuery, GEO, ARMS, leftOf } from './world.js';
 import { HILL } from './hills.js';
 import { PlayerCar, CAR } from './car.js';
 import { Traffic } from './traffic.js';
-import { Input, Calibrator, findPad, resetMapping, saveMapping, migrateKey } from './input.js';
+import { Input, Calibrator, resetMapping, saveMapping, migrateKey } from './input.js';
+import { listPads } from './devices.js';
+import { LeverGate, ReconnectSync } from './shifter.js';
+import { ShifterCalibrator } from './shifter-calib.js';
+import { roleOwners, describeDevices, devicesHtml, NO_PAD_TEXT } from './device-panel.js';
 import { G29FFB, computeForce } from './ffb.js';
 import { SCENARIOS, Examiner, HABIT_TEXT, startPose, MPH } from './scenario.js';
 
@@ -34,10 +38,21 @@ let indicator = null, indMaxSteer = 0;
 let jolt = 0, joltDir = 0, warnT = 0, t = 0, look = 0;
 let gearHintShown = false, bannerEngineOn = true;
 
+// Shifter lever rules (spec §7.4): one gate for the whole page, synced on every car reset
+const gate = new LeverGate();
+const leverResync = new ReconnectSync();
+const LEVER_WARN = 'Tuas ke netral, injak kopling, masukkan lagi';
+
+/** Every in-scenario reset goes through here: car back to the pose in N, gate re-aligned with the lever. */
+function resetCar(p) {
+  car.reset(p.x, p.z, p.h);
+  gate.sync(input.state.lever ?? null);
+}
+
 function startScenario(s) {
   scn = s;
-  const p = startPose(s);
-  car.reset(p.x, p.z, p.h);
+  resetCar(startPose(s));
+  leverResync.reset();
   traffic.setDensity(s.traffic, s.from ?? -1);
   indicator = null;
   clearWarn();   // a stall / grind warning from the previous run is stale in the new one
@@ -81,7 +96,9 @@ $('resRetry').onclick = () => startScenario(scn);
 $('resMenu').onclick = () => openMenu();
 function openMenu() { paused = true; ffb.setForce(0); ffb.setRevLeds(0); $('result').classList.add('hidden'); $('menu').classList.remove('hidden'); }
 addEventListener('keydown', e => {
-  if (e.code === 'Escape') { if ($('menu').classList.contains('hidden')) openMenu(); else if (running) { $('menu').classList.add('hidden'); paused = false; } }
+  if (e.code !== 'Escape') return;
+  if (wizard) { cancelWizard(); return; }   // Esc in a wizard = Batal; the menu stays open
+  if ($('menu').classList.contains('hidden')) openMenu(); else if (running) { $('menu').classList.add('hidden'); paused = false; }
 });
 
 const bindRange = (id, key, fmt, apply) => {
@@ -94,12 +111,12 @@ camera.fov = settings.fov; camera.updateProjectionMatrix();
 $('ffbInvert').checked = settings.ffbInvert;
 $('ffbInvert').onchange = e => { settings.ffbInvert = ffb.invert = e.target.checked; saveSettings(); };
 $('steerInvert').checked = !!input.map.steer.invert;
-$('steerInvert').onchange = e => { input.map.steer.invert = e.target.checked; saveMapping(input.map); };
+$('steerInvert').onchange = e => { input.setMap({ ...input.map, steer: { ...input.map.steer, invert: e.target.checked } }); saveMapping(input.map); };
 $('range').value = settings.range;
 $('range').onchange = e => { settings.range = +e.target.value; saveSettings(); ffb.setRange(settings.range); };
 $('units').value = settings.units;
 $('units').onchange = e => { settings.units = e.target.value; saveSettings(); };
-$('btnResetMap').onclick = () => { input.map = resetMapping(); $('steerInvert').checked = false; toast('Mapping dikembalikan ke default'); };
+$('btnResetMap').onclick = () => { input.setMap(resetMapping()); $('steerInvert').checked = false; toast('Mapping dikembalikan ke default'); };
 
 // Force feedback
 ffb.onStatus = () => { $('ffbStatus').textContent = ffb.connected ? 'Terhubung: ' + ffb.status : ffb.status; $('ffbStatus').classList.toggle('ok', ffb.connected); if (ffb.connected) ffb.setRange(settings.range); };
@@ -116,13 +133,37 @@ $('btnFFBTest').onclick = async () => {
 };
 ffb.autoConnect();
 
-// Calibration
-const calibUI = {
-  calibStep(n, total, text, optional) { $('calibN').textContent = `${n}/${total}`; $('calibText').textContent = text; $('calibMsg').textContent = 'Menunggu gerakan…'; $('calibSkip').classList.toggle('hidden', !optional); },
-  calibMsg(m) { $('calibMsg').textContent = m; },
-  calibDone(map) { $('calib').classList.add('hidden'); $('steerInvert').checked = !!map.steer.invert; toast('Kalibrasi tersimpan'); },
+// Calibration: the wheel or the shifter wizard, one at a time, in the #calib overlay
+const calibPanel = $('calib').querySelector('.panel');
+/** #calibMsg is aria-live: write only when the text changes, or the same message is read again. */
+function setCalibMsg(m) { if ($('calibMsg').textContent !== m) $('calibMsg').textContent = m; }
+const calibSteps = {
+  calibStep(n, total, text, optional) { $('calibN').textContent = `${n}/${total}`; $('calibText').textContent = text; setCalibMsg('Menunggu gerakan…'); $('calibSkip').classList.toggle('hidden', !optional); },
+  calibMsg: setCalibMsg,
 };
-const calib = new Calibrator(input, calibUI);
+const calib = new Calibrator(input, { ...calibSteps, calibDone(map) { closeWizard(); $('steerInvert').checked = !!map.steer.invert; toast('Kalibrasi tersimpan'); } });
+const shifterCalib = new ShifterCalibrator(input, { ...calibSteps, calibDone() { closeWizard(); toast('Kalibrasi shifter tersimpan'); } });
+let wizard = null;         // the wizard whose overlay is open (it may have stopped, e.g. a failed shifter result)
+let wizardOpener = null;   // the button that opened it; focus goes back there
+// Focus goes to the panel, not a button: a keyboard shifter can record Space, which would click a focused button.
+function openWizard(w, title, opener) {
+  wizard = w; wizardOpener = opener;
+  $('calibTitle').textContent = title;
+  $('calib').classList.remove('hidden');
+  calibPanel.focus();
+}
+function closeWizard() {
+  wizard = null;
+  $('calib').classList.add('hidden');
+  wizardOpener?.focus(); wizardOpener = null;
+}
+function cancelWizard() {
+  if (wizard === shifterCalib) shifterCalib.cancel();   // also drops a pending step pause
+  else calib.active = false;
+  closeWizard();
+}
+/** After Lanjut / Lewati the shifter wizard takes the focus back for the same reason as openWizard. */
+function refocusShifterWizard() { if (wizard === shifterCalib) calibPanel.focus(); }
 const PAD_ALERT_S = 2.5;   // how long #padStatus stays red after Kalibrasi setir finds no pad
 let padAlertTimer = 0;
 function flagPadStatus() {
@@ -131,24 +172,36 @@ function flagPadStatus() {
   padAlertTimer = setTimeout(() => $('padStatus').classList.remove('alert'), PAD_ALERT_S * 1000);
 }
 $('btnCalib').onclick = () => {
-  if (calib.start()) { $('calib').classList.remove('hidden'); return; }
+  if (wizard) return;
+  if (calib.start()) { openWizard(calib, 'Kalibrasi setir', $('btnCalib')); return; }
   toast('Setir tidak terdeteksi');
   flagPadStatus();
 };
-$('calibNext').onclick = () => calib.confirm();
-$('calibSkip').onclick = () => calib.skip();
-$('calibCancel').onclick = () => { calib.active = false; $('calib').classList.add('hidden'); };
+$('btnCalibShifter').onclick = () => {
+  if (wizard) return;
+  shifterCalib.start();   // always true: a keyboard shifter needs no gamepad
+  openWizard(shifterCalib, 'Kalibrasi shifter', $('btnCalibShifter'));
+};
+$('calibNext').onclick = () => { wizard?.confirm(); refocusShifterWizard(); };
+$('calibSkip').onclick = () => { wizard?.skip(); refocusShifterWizard(); };
+$('calibCancel').onclick = () => cancelWizard();
 
-function renderAxesMonitor() {
-  const pad = findPad();
-  if (!pad) { $('padStatus').textContent = 'Setir/gamepad belum terdeteksi. Tekan tombol apa pun di G29 (browser baru melihat gamepad setelah ada input).'; $('padStatus').classList.remove('ok'); $('axes').innerHTML = ''; return; }
-  $('padStatus').textContent = 'Terdeteksi: ' + pad.id; $('padStatus').classList.add('ok');
-  const m = input.map;
-  const role = k => k === m.steer.axis ? ' setir' : k === m.throttle?.axis ? ' gas' : k === m.brake?.axis ? ' rem' : k === m.clutch?.axis ? ' kopling' : '';
-  $('axes').innerHTML = pad.axes.map((v, k) => {
-    const w = Math.abs(v) * 50, left = v < 0 ? 50 - w : 50;
-    return `<div class="ax">a${k}${role(k)}<div class="bar"><i style="left:${left}%;width:${w}%"></i></div>${v.toFixed(2)}</div>`;
-  }).join('') + `<div class="btns">tombol aktif: ${pad.buttons.map((b, k) => b.pressed ? k : null).filter(x => x !== null).join(', ') || '-'}</div>`;
+// Device panel: one block per pad. Rewritten only when its HTML changes; it holds no buttons.
+let devicesShown = null;
+function renderDevicesMonitor() {
+  const pads = listPads();
+  const { noPad, blocks } = describeDevices({
+    pads,
+    map: input.map,
+    owners: roleOwners(input.map, role => input.padFor(role)),
+    lever: input.state.lever,
+    handbrake: input.shifterHandbrake(),
+  });
+  const status = $('padStatus');
+  if (noPad && status.textContent !== NO_PAD_TEXT) status.textContent = NO_PAD_TEXT;
+  status.classList.toggle('hidden', !noPad);
+  const html = devicesHtml(blocks);
+  if (html !== devicesShown) { $('devices').innerHTML = html; devicesShown = html; }
 }
 
 // ---------------------------------------------------------------- audio (engine + indicator tick)
@@ -223,12 +276,17 @@ const EVENT_WARN = {
   stall: 'Mesin mati',
 };
 
-// Gear keys / G29 gear buttons and the start key, using this frame's clutch (null = auto clutch)
-function applyDriverActions(a, clutch) {
+// Gear keys / G29 gear buttons, then the shifter lever (it wins in the same frame), then the start
+// key, using this frame's clutch (null = auto clutch)
+function applyDriverActions(a, clutch, inp, dt) {
   const d = car.drivetrain;
   if (a.gear === 'up') d.shiftUp(clutch);
   else if (a.gear === 'down') d.shiftDown(clutch);
   else if (a.gear != null) d.requestGear(a.gear, clutch);
+  const resyncing = leverResync.step(inp.shifterConnected, dt);
+  if (inp.lever === undefined) gate.sync(null);   // no shifter mapped (or its mapping was reset)
+  else if (resyncing) gate.sync(inp.lever);   // shifter just plugged back in (spec §10 no. 4)
+  else gate.update(inp.lever, g => d.requestGear(g, clutch), inp.leverTapped);
   if (a.start) d.start(clutch);
 }
 
@@ -237,6 +295,7 @@ function clearWarn() { warnT = 0; $('warn').classList.remove('on'); }
 function showDrivetrainEvents() {
   for (const ev of car.drivetrain.drainEvents()) {
     if (ev === 'started') clearWarn();   // engine is running again, the stall / refused hint is stale
+    else if (ev === 'grind' && gate.isBlocked) continue;   // the lever warning says how to fix it
     else if (EVENT_WARN[ev]) warn(EVENT_WARN[ev], EVENT_WARN_HOLD_S);
   }
 }
@@ -301,8 +360,8 @@ function simulate(inp, dt) {
   const a = inp.actions;
   if (a.indLeft) { indicator = indicator === 'L' ? null : 'L'; indMaxSteer = 0; }
   if (a.indRight) { indicator = indicator === 'R' ? null : 'R'; indMaxSteer = 0; }
-  if (a.reset) { const p = startPose(scn); car.reset(p.x, p.z, p.h); clearWarn(); }
-  applyDriverActions(a, inp.clutch);
+  if (a.reset) { resetCar(startPose(scn)); clearWarn(); }
+  applyDriverActions(a, inp.clutch, inp, dt);
   // Self-cancelling indicator: turn in the signalled direction past ~110°, then unwind
   if (indicator) {
     const inDir = indicator === 'R' ? inp.steer : -inp.steer;
@@ -314,6 +373,7 @@ function simulate(inp, dt) {
   const drag = SURFACE_DRAG[q.zone] ?? 0;
   car.update(dt, { ...inp, wheelRangeDeg: settings.range }, drag);
   showDrivetrainEvents();
+  if (gate.isBlocked) warn(LEVER_WARN);   // re-armed every frame while the lever sits in a refused gear
 
   // Central island: push the car back out
   const r = Math.hypot(car.x, car.z);
@@ -342,8 +402,8 @@ let tickPhase = false;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt;
   const inp = input.poll(dt);
-  if (calib.active) calib.tick();
-  if (!$('menu').classList.contains('hidden')) renderAxesMonitor();
+  if (wizard?.active) wizard.tick();
+  if (!$('menu').classList.contains('hidden')) renderDevicesMonitor();
 
   if (running && !paused) simulate(inp, dt);
 
@@ -363,4 +423,4 @@ requestAnimationFrame(frame);
 // Keep the idle scene alive behind the menu
 setInterval(() => { if (!running) traffic.update(1 / 30, car); }, 1000 / 30);
 
-window.__sim = { car, traffic, input, ffb, startScenario, SCENARIOS, get exam() { return exam; } };
+window.__sim = { car, traffic, input, ffb, gate, startScenario, SCENARIOS, get exam() { return exam; } };

@@ -29,11 +29,15 @@ label.chk { gap: 8px; }
 .status.ok { color: #7ee2a8; border-color: #245c3f; }
 .status.alert { color: #ff453a; border-color: #ff453a; }
 .keys { color: #7d8a9a; font-size: 12.5px; margin: 18px 0 0; }
-#axes { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 4px 10px; margin-top: 8px; font: 11.5px ui-monospace, monospace; color: #8b98a8; }
-#axes .ax { display: flex; align-items: center; gap: 6px; }
-#axes .bar { flex: 1; height: 6px; background: #222b36; border-radius: 3px; position: relative; overflow: hidden; }
-#axes .bar i { position: absolute; top: 0; bottom: 0; left: 50%; background: #f5c518; }
-#axes .btns { grid-column: 1 / -1; }
+#padStatus:not(.hidden) + #devices { margin-top: 10px; }
+#devices .dev + .dev { margin-top: 10px; }
+#devices .status { overflow-wrap: anywhere; }   /* pad ids come from USB descriptors, maybe without spaces */
+#devices .axes { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 4px 10px; margin-top: 8px; font: 11.5px ui-monospace, monospace; color: #8b98a8; }
+#devices .axes .ax { display: flex; align-items: center; gap: 6px; }
+#devices .axes .bar { flex: 1; height: 6px; background: #222b36; border-radius: 3px; position: relative; overflow: hidden; }
+#devices .axes .bar i { position: absolute; top: 0; bottom: 0; left: 50%; background: #f5c518; }
+#devices .axes .v { min-width: 5ch; text-align: right; }   /* fixed width: the row does not shift when the sign flips */
+#devices .axes .btns { grid-column: 1 / -1; }
 
 #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
 /* Instruction + engine-off banner stack: the banner always sits below the (possibly wrapped) instruction */
