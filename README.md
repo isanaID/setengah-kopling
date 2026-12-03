@@ -35,6 +35,31 @@ Catatan per platform:
 - **Saklar PS3/PS4 di G29**: kalau wheel muncul dengan PID `0xc294` (mode kompatibilitas), kode mengirim perintah ganti ke mode native lalu menyambung ulang otomatis.
 - Pedal G29 di beberapa browser terbaca `0` sampai diinjak pertama kali. Injak tiap pedal sekali setelah mencolok.
 
+## Shifter
+
+Shifter dibaca lewat Gamepad API atau keyboard. Tiga bentuk didukung: shifter yang muncul sebagai gamepad kedua dengan satu tombol per gigi (mode game controller), shifter yang mengetik tombol keyboard, dan shifter dengan dua axis analog. Tanpa shifter, gigi tetap bisa diganti dari keyboard (1–6/N/R) atau tombol gigi naik/turun di setir. Semuanya baru teruji dengan simulasi; uji di shifter sungguhan belum dilakukan (lihat `HANDOFF.md` §6, Langkah 1).
+
+1. Colok shifter. Tekan satu tombol atau gerakkan tuas supaya browser mendaftarkannya.
+2. Buka menu. Bagian "Setir & pedal" menampilkan satu blok per gamepad: "Terdeteksi: <nama perangkat>", peran yang dipetakan ke perangkat itu, axis, dan tombol yang aktif. Shifter yang belum dipetakan menampilkan "Shifter belum dikalibrasi. Hubungkan shifter lalu klik Kalibrasi shifter."
+3. Klik **Kalibrasi shifter**. Langkahnya:
+   - "Biarkan tuas di NETRAL, lalu klik Lanjut."
+   - "Masukkan tuas ke GIGI 1." sampai GIGI 6, lalu R. Gigi 1 wajib. Gigi 2 sampai 6 dan R boleh dilewati (klik Lewati), misalnya untuk shifter 5 percepatan. Mode shifter (tombol, keyboard, atau axis) ditentukan dari langkah gigi 1. Tombol atau kode yang sudah dipakai gigi lain ditolak dengan pesan "Tombol #n sudah dipakai gigi m, menunggu yang lain".
+   - "Opsional: pasang REM TANGAN (posisi P di shifter), atau klik Lewati."
+   - Selesai: toast "Kalibrasi shifter tersimpan". **Batal** tidak mengubah kalibrasi lama.
+4. Kalibrasi shifter tidak menghapus kalibrasi setir, dan sebaliknya. Kalibrasi setir lama (`setengah-kopling.mapping.v1`) dibaca dan dipindah ke bentuk baru otomatis, jadi tidak perlu diulang.
+
+Aturan tuas di game (meniru mobil manual):
+- Injak kopling penuh dulu, baru masukkan tuas ke gigi. Kalau tuas masuk gigi tanpa kopling, mobil tetap di N dan layar menampilkan "Tuas ke netral, injak kopling, masukkan lagi". Bawa tuas ke netral, injak kopling, lalu masukkan lagi. Menginjak kopling saja, dengan tuas tetap di gigi, tidak memasukkan gigi.
+- Pindah dari gigi ke gigi lain langsung tanpa melewati netral dihitung sebagai gerakan tuas baru, jadi aturan yang sama berlaku.
+- Tuas ke netral selalu diterima.
+- Gigi R hanya masuk saat mobil hampir diam.
+- Awal skenario dan reset (Backspace) selalu mulai di N. Kalau tuas sedang di gigi saat itu, bawa ke netral dulu.
+- Selama tuas diam, tombol keyboard 1–6/N/R dan tombol gigi naik/turun di setir tetap bisa mengganti gigi.
+
+Rem tangan dari posisi P: selama posisi P di shifter aktif, rem tangan menyala, sama seperti menahan Spasi. Kode memperlakukan P sebagai saklar yang tetap di posisinya. Kalau shifter-mu mengembalikan P sendiri, rem tangan hanya menyala selama ditahan (belum ada mode "tekan sekali = ganti status").
+
+**Reset mapping** (di menu) menghapus semua kalibrasi tersimpan, setir dan shifter, lalu kembali ke bawaan. Panel kembali menampilkan "Shifter belum dikalibrasi...".
+
 ## Struktur
 
 | File | Isi |
@@ -43,7 +68,12 @@ Catatan per platform:
 | `src/car.js` | Kokpit setir kanan, model sepeda kinematik dengan batas grip, pitch dan tinggi mobil mengikuti tanjakan |
 | `src/hills.js` | Model tinggi area latihan tanjakan (tiga lajur 8/12/18%), modul murni |
 | `src/traffic.js` | AI: ikut jalur, beri jalan ke kanan di garis give-way, jaga jarak, sein ala UK |
-| `src/input.js` | Keyboard + Gamepad API, wizard kalibrasi |
+| `src/devices.js` | Daftar gamepad: cari lewat `id`, pilih setir untuk peran tanpa perangkat eksplisit |
+| `src/mapping.js` | Mapping input di `localStorage` (kunci `.v2`), migrasi dari `.v1`, reset |
+| `src/shifter.js` | Posisi tuas dari tombol, keyboard, atau axis; aturan "netral dulu" tanpa kopling |
+| `src/shifter-calib.js` | Wizard "Kalibrasi shifter" |
+| `src/device-panel.js` | Isi panel perangkat di menu |
+| `src/input.js` | Keyboard + semua gamepad (tiap peran membaca perangkatnya sendiri), wizard kalibrasi setir |
 | `src/drivetrain.js` | Mesin, kopling, dan gigi manual: mesin mati, start, gigi bergesekan |
 | `src/engine-curve.js` | Kurva torsi mesin |
 | `src/auto-clutch.js` | Kopling otomatis saat pedal kopling tidak dipakai |
