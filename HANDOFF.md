@@ -179,7 +179,7 @@ Kalau tidak ada baris kedua dan memindah gigi mengetik karakter di editor teks, 
 Kerjakan berurutan. Setiap langkah punya kriteria selesai.
 
 ### Langkah 1: Input multi-perangkat dan shifter: CODE-COMPLETE 2026-12-03 (belum `complete`)
-> Kode dan test selesai di branch `feat/shifter` (17 commit di atas `main`, belum di-merge). Belum `complete`, karena uji di hardware asli belum dilakukan. Desain akhir ada di `docs/superpowers/specs/2026-12-02-shifter-design.md` (§7 desain, §9 risiko, §10 keputusan), kontraknya di `docs/superpowers/contracts/2026-12-02-shifter-contract.md`. Hasil uji di simulasi ada di §4. Teks rencana di bawah daftar uji adalah rencana awal, disimpan sebagai riwayat: bentuk akhirnya beda (peran `gear` jadi blok `shifter` di mapping `.v2`, ada aturan "netral dulu", wizard shifter terpisah).
+> Kode dan test selesai di branch `feat/shifter` (belum di-merge; daftar commit-nya: `git log --oneline main..feat/shifter`). Belum `complete`, karena uji di hardware asli belum dilakukan. Desain akhir ada di `docs/superpowers/specs/2026-12-02-shifter-design.md` (§7 desain, §9 risiko, §10 keputusan), kontraknya di `docs/superpowers/contracts/2026-12-02-shifter-contract.md`. Hasil uji di simulasi ada di §4. Teks rencana di bawah daftar uji adalah rencana awal, disimpan sebagai riwayat: bentuk akhirnya beda (peran `gear` jadi blok `shifter` di mapping `.v2`, ada aturan "netral dulu", wizard shifter terpisah).
 
 **Yang dikerjakan:** mapping `.v2` per perangkat dengan migrasi dari `.v1`, registry gamepad, posisi tuas untuk tiga mode (tombol, keyboard, grid), aturan tuas, wizard "Kalibrasi shifter", rem tangan dari posisi P, dan panel `#devices` di menu.
 
@@ -234,7 +234,7 @@ Rencana awal Langkah 1, disimpan sebagai riwayat:
 - Fallback untuk yang tidak punya shifter: paddle G29 atau tombol keyboard untuk naik/turun gigi (sekuensial).
 - **Selesai jika:** panel menu menampilkan setir dan pedal dari G29 serta gigi aktif dari shifter secara bersamaan, dan mapping bertahan setelah reload.
 
-### Langkah 2: Model mesin, kopling, dan gigi (inti produk) — SELESAI 2026-12-01 (belum di-commit)
+### Langkah 2: Model mesin, kopling, dan gigi (inti produk) — SELESAI 2026-12-01 (sudah di-merge lewat PR #1)
 > Dikerjakan lebih dulu dari Langkah 1. Desain akhir dan perubahan modelnya ada di `docs/superpowers/specs/2026-12-01-kopling-design.md` (§10). Ganti gigi sementara lewat keyboard dan tombol G29 (`gearUp`/`gearDown`); shifter menyusul di Langkah 1. Teks di bawah adalah rencana awal, disimpan sebagai riwayat.
 
 Buat modul baru `src/drivetrain.js` dan jalankan dengan fixed timestep sekitar 240 Hz (sub-step di dalam frame), supaya slip kopling stabil.
