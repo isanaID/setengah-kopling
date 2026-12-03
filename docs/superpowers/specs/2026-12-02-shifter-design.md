@@ -305,6 +305,9 @@ bisa dikoreksi pemilik.
    ada di daftar gamepad tidak membaca apa-apa (setir/pedal: keyboard yang dipakai; tombol: mati).
    Hanya `device: null` (hasil migrasi) yang memakai `findWheel()`, dan `findWheel()` melewati
    perangkat yang dipetakan sebagai shifter. Jadi A7 tidak pernah dianggap setir.
+   Diubah 2026-12-03 (review Task 5): `findWheel()` hanya melewati perangkat shifter yang
+   namanya tidak terlihat seperti setir. Shifter yang tampil sebagai tombol di gamepad setir
+   (misalnya shifter Logitech yang dicolok ke basis G29) tidak membuat setir dan pedal hilang.
 3. **R dan gigi 6 di A7.** Data terukur mencatat R = tombol 7 saja, tapi tombol 5 yang menyala
    sesaat saat tuas melewati posisi 6 belum bisa disingkirkan. Karena itu wizard mengabaikan
    tombol yang sudah dipakai gigi lain dan terus menunggu (§7.6), dan saat bermain gigi yang

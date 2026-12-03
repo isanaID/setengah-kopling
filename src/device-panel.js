@@ -88,7 +88,7 @@ function axisRoleNames(pad, k, owners, shifter) {
 /** One grid cell: label, value text and the bar, anchored at the centre, half width per unit. */
 function axisCell(pad, v, k, owners, shifter) {
   const x = Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0;
-  const width = Math.round(Math.abs(x) * 500) / 10;
+  const width = Math.round(Math.abs(x) * 100) / 2;   // 0.5 % steps: one step per 0.01 of the value text
   return {
     label: [`a${k}`, ...axisRoleNames(pad, k, owners, shifter)].join(' '),
     value: axisText(v),

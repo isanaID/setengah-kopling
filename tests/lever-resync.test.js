@@ -71,6 +71,14 @@ test('reset() forgets the previous state, so the next connected frame is not a r
   assert.equal(win.step(true, FRAME), false);
 });
 
+test('reset() closes a window that is still open', () => {
+  const win = new ReconnectSync();
+  win.step(false, FRAME);
+  assert.equal(win.step(true, FRAME), true);
+  win.reset();
+  assert.equal(win.step(true, FRAME), false);
+});
+
 // ---------------------------------------------------------------- with the real reader and gate
 
 const CFG = { mode: 'buttons', device: 'mock', gears: { 1: 0, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, R: 7 }, handbrake: null };

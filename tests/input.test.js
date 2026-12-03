@@ -306,6 +306,19 @@ test('G29 unplugged: roles saved with device null never use the A7 as the wheel'
   assert.equal(s.steer, 0)
 })
 
+test('a button shifter on the G29 itself keeps the G29 as the wheel for device null roles', () => {
+  store.clear()
+  pads = [g29Pad()]
+  const input = new Input()
+  input.setMap({ ...input.map, shifter: { mode: 'buttons', device: G29_ID, gears: { 1: 12 }, handbrake: null } })
+  assert.equal(input.padFor(input.map.steer)?.id, G29_ID)
+  pads[0].axes[0] = 0.5
+  const s = input.poll(FRAME)
+  assert.equal(s.steer, 0.5)
+  assert.equal(s.source, 'pad')
+  assert.equal(s.padId, G29_ID)
+})
+
 test('A7 unplugged: lever is null and shifterConnected is false; plugged in it is true', () => {
   const a7 = a7Pad()
   const input = v2Input({ padList: [g29Pad()] })
@@ -453,16 +466,9 @@ test('setMap swaps the mapping and rebuilds the shifter reader', () => {
 })
 
 test('input.js keeps the exports main.js imports', () => {
-  for (const name of ['Input', 'Calibrator', 'findPad', 'resetMapping', 'saveMapping', 'migrateKey', 'loadMapping']) {
+  for (const name of ['Input', 'Calibrator', 'resetMapping', 'saveMapping', 'migrateKey', 'loadMapping']) {
     assert.equal(typeof inputModule[name], 'function', name)
   }
-})
-
-test('findPad skips the mapped shifter', () => {
-  v2Input({ padList: [a7Pad(), g29Pad()] })
-  assert.equal(inputModule.findPad().id, G29_ID)
-  pads = [a7Pad()]
-  assert.equal(inputModule.findPad(), null)
 })
 
 // ---- wizard setir, multi-device

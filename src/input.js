@@ -2,25 +2,21 @@
 // Axis/button indices for the G29 differ by OS, browser and the PS3/PS4 switch, so a calibration
 // wizard captures the real indices and pedal ranges instead of trusting a hard-coded map.
 
-import { listPads, padById, findWheel } from './devices.js';
+import { listPads, padById, findWheel, isWheelId } from './devices.js';
 import { loadMapping, saveMapping, resetMapping, migrateKey, needsGearButtonsHint } from './mapping.js';
 import { LeverReader, shifterKeyCodes } from './shifter.js';
 
 // main.js imports these from here; mapping.js owns them (and the old-key migration) now.
 export { loadMapping, saveMapping, resetMapping, migrateKey };
 
-/** Gamepad ids the mapping gives to the shifter, so findWheel() never picks them as the wheel. */
+/**
+ * Gamepad ids findWheel() skips: the mapped shifter's pad, unless its id looks like a wheel. A
+ * shifter that reports as buttons on the wheel's own gamepad (spec §10 no. 2) keeps that pad the
+ * wheel; a separate shifter pad such as the A7 is never picked as the wheel.
+ */
 function shifterIds(map) {
   const id = map?.shifter?.device;
-  return new Set(id ? [id] : []);
-}
-
-/**
- * The wheel for roles saved with `device: null`, skipping the saved shifter.
- * @returns {Gamepad|null}
- */
-export function findPad() {
-  return findWheel(shifterIds(loadMapping()));
+  return new Set(id && !isWheelId(id) ? [id] : []);
 }
 
 const clamp01 = v => Math.min(1, Math.max(0, v));

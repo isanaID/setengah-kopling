@@ -96,7 +96,7 @@ $('resRetry').onclick = () => startScenario(scn);
 $('resMenu').onclick = () => openMenu();
 function openMenu() { paused = true; ffb.setForce(0); ffb.setRevLeds(0); $('result').classList.add('hidden'); $('menu').classList.remove('hidden'); }
 addEventListener('keydown', e => {
-  if (e.code !== 'Escape') return;
+  if (e.code !== 'Escape' || e.repeat) return;   // a held Esc acts once, like the keys in input.js
   if (wizard) { cancelWizard(); return; }   // Esc in a wizard = Batal; the menu stays open
   if ($('menu').classList.contains('hidden')) openMenu(); else if (running) { $('menu').classList.add('hidden'); paused = false; }
 });
@@ -137,12 +137,20 @@ ffb.autoConnect();
 const calibPanel = $('calib').querySelector('.panel');
 /** #calibMsg is aria-live: write only when the text changes, or the same message is read again. */
 function setCalibMsg(m) { if ($('calibMsg').textContent !== m) $('calibMsg').textContent = m; }
+/** Step header of either wizard; `msg` goes to #calibMsg. */
+function showCalibStep(n, total, text, optional, msg) { $('calibN').textContent = `${n}/${total}`; $('calibText').textContent = text; setCalibMsg(msg); $('calibSkip').classList.toggle('hidden', !optional); }
 const calibSteps = {
-  calibStep(n, total, text, optional) { $('calibN').textContent = `${n}/${total}`; $('calibText').textContent = text; setCalibMsg('Menunggu gerakan…'); $('calibSkip').classList.toggle('hidden', !optional); },
+  calibStep(n, total, text, optional) { showCalibStep(n, total, text, optional, 'Menunggu gerakan…'); },
   calibMsg: setCalibMsg,
 };
+// Step 1 of the shifter wizard is neutral (the first entry of STEPS in shifter-calib.js): the lever
+// stays still there, so #calibMsg is cleared instead of asking for a move.
+const shifterSteps = {
+  ...calibSteps,
+  calibStep(n, total, text, optional) { showCalibStep(n, total, text, optional, n === 1 ? '' : 'Menunggu gerakan…'); },
+};
 const calib = new Calibrator(input, { ...calibSteps, calibDone(map) { closeWizard(); $('steerInvert').checked = !!map.steer.invert; toast('Kalibrasi tersimpan'); } });
-const shifterCalib = new ShifterCalibrator(input, { ...calibSteps, calibDone() { closeWizard(); toast('Kalibrasi shifter tersimpan'); } });
+const shifterCalib = new ShifterCalibrator(input, { ...shifterSteps, calibDone() { closeWizard(); toast('Kalibrasi shifter tersimpan'); } });
 let wizard = null;         // the wizard whose overlay is open (it may have stopped, e.g. a failed shifter result)
 let wizardOpener = null;   // the button that opened it; focus goes back there
 // Focus goes to the panel, not a button: a keyboard shifter can record Space, which would click a focused button.

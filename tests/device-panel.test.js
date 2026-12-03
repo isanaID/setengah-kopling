@@ -181,10 +181,22 @@ test('axisText: two decimals, and nothing below 0.005 shows a minus sign', () =>
   assert.equal(axisText(0), '0.00');
 });
 
+test('axisText: from 0.005 up a value shows its own two decimals', () => {
+  assert.equal(axisText(0.005), '0.01');
+  assert.equal(axisText(-0.006), '-0.01');
+});
+
 test('axis bar: centre-anchored, half width per unit, clamped to the track', () => {
   const pads = [pad('Pad X', [-0.5, 0.5, 2, Number.NaN], 0)];
   const [blk] = describe(pads, wheelMap()).blocks;
   assert.deepEqual(blk.axes.map(a => [a.left, a.width]), [[25, 25], [50, 25], [50, 50], [50, 0]]);
+});
+
+test('axis bar: two values with the same text give the same panel HTML', () => {
+  const html = v => devicesHtml(describe([pad('Pad X', [v], 0)], wheelMap()).blocks);
+  assert.equal(axisText(0.0209), axisText(0.0211));
+  assert.equal(html(0.0209), html(0.0211));
+  assert.equal(html(-0.0209), html(-0.0211));
 });
 
 test('active buttons line', () => {
