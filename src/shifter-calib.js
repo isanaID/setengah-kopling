@@ -87,6 +87,7 @@ export class ShifterCalibrator {
     this.active = false;
     this.pauseTimer = null;
     this.roles = new Map();
+    this.roleIds = new Set();  // pad ids seen when this.roles was last computed
   }
 
   /** Starts (or restarts) at the neutral step. A keyboard shifter needs no gamepad, so always true. */
@@ -101,7 +102,8 @@ export class ShifterCalibrator {
     this.baseButtons = new Map();
     this.baseAxes = new Map();
     this.baseKeys = new Set();
-    this.roles = this.roleInputs();
+    this.roleIds = new Set();
+    this.refreshRoles(listPads());
     this.active = true;
     this.begin();
     return true;
@@ -119,6 +121,7 @@ export class ShifterCalibrator {
     const { key } = STEPS[this.i];
     if (key === 'neutral') return;
     const pads = listPads();
+    if (pads.some(pad => !this.roleIds.has(pad.id))) this.refreshRoles(pads);
     pads.forEach(pad => this.trackPad(pad));
     if (key === 'handbrake') this.tickHandbrake(pads);
     else this.tickGear(pads, key);
@@ -193,6 +196,17 @@ export class ShifterCalibrator {
   }
 
   /**
+   * Recomputes the role inputs and remembers the pad ids seen, so a wheel pad that shows up after
+   * start() (a `device: null` role finds it only once it is listed) gets its roles. Runs once per
+   * new id: ids already seen stay in the set, even after their pad goes away.
+   * @param {Gamepad[]} pads the pads listed now
+   */
+  refreshRoles(pads) {
+    this.roleIds = new Set([...this.roleIds, ...pads.map(pad => pad.id)]);
+    this.roles = this.roleInputs();
+  }
+
+  /**
    * Inputs the wheel roles of input.map own, as `${pad.id}#a${axis}` / `${pad.id}#b${index}` → the
    * role's name. A null or missing role, an axis or index that is not a number (automatic clutch)
    * and a `device: null` role with no wheel-looking pad are left out.
@@ -241,8 +255,14 @@ export class ShifterCalibrator {
   /** Gear whose button index or key code is `value` (buttons and keys mode). */
   ownerOf(value) { return Object.keys(this.gears).find(k => this.gears[k] === value); }
 
-  /** Gear whose grid point is closer than POINT_TAKEN to `point`. */
-  ownerOfPoint(point) { return Object.keys(this.gears).find(k => distance(this.gears[k], point) < POINT_TAKEN); }
+  /**
+   * Gear whose grid point is closer than POINT_TAKEN to `point`. Axes a wheel role owns on the
+   * locked pad are left out, so a clutch or steering move alone never makes a new point.
+   */
+  ownerOfPoint(point) {
+    const lever = p => p.map((v, k) => (this.roles.has(axisKey(this.device, k)) ? 0 : v));
+    return Object.keys(this.gears).find(k => distance(lever(this.gears[k]), lever(point)) < POINT_TAKEN);
+  }
 
   // ---------------------------------------------------------------- gear steps
 
@@ -330,7 +350,7 @@ export class ShifterCalibrator {
       if (this.device && pad.id !== this.device) continue;
       const k = this.movedAxes(pad).find(a => this.roles.has(axisKey(pad.id, a)));
       if (k === undefined) continue;
-      this.ui.calibMsg(roleMsg(`Axis ${k}`, this.roles.get(axisKey(pad.id, k))));
+      this.ui.calibMsg(roleMsg(`Axis #${k}`, this.roles.get(axisKey(pad.id, k))));
       return;
     }
   }
@@ -395,7 +415,7 @@ export class ShifterCalibrator {
         const travel = Math.abs(pressed - released);
         if (!(travel > AXIS_MOVED)) return;
         const role = this.roles.get(axisKey(pad.id, k));
-        if (role) { refused ??= roleMsg(`Axis ${k}`, role); return; }
+        if (role) { refused ??= roleMsg(`Axis #${k}`, role); return; }
         if (best && travel <= best.travel) return;
         best = { travel, handbrake: { kind: 'axis', device: pad.id, axis: k, released, pressed } };
       });
