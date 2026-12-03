@@ -42,6 +42,25 @@ export function shifterKeyCodes(shifterCfg) {
   return codes;
 }
 
+const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** Fail fast on a shifter config that would otherwise break every frame inside read(). */
+function validateConfig(cfg) {
+  if (!MODES.includes(cfg.mode)) throw new RangeError(`unknown shifter mode: ${String(cfg.mode)}`);
+  if (!isObject(cfg.gears)) throw new TypeError('shifter.gears must be an object');
+  if (cfg.mode !== 'axes') return;
+  const { axes } = cfg;
+  if (!isObject(axes)) throw new TypeError('shifter.axes must be an object');
+  for (const field of ['x', 'y']) {
+    if (!Number.isInteger(axes[field]) || axes[field] < 0) {
+      throw new TypeError(`shifter.axes.${field} must be a non-negative integer`);
+    }
+  }
+  if (!Number.isFinite(axes.radius) || axes.radius <= 0) {
+    throw new TypeError('shifter.axes.radius must be a positive number');
+  }
+}
+
 export class LeverReader {
   #cfg;
   #position = null;
@@ -50,11 +69,13 @@ export class LeverReader {
   /** True only in the frame where a momentary keyboard shifter accepted a gear tap. */
   tapped = false;
 
-  /** @param {object|null} shifterCfg the `shifter` object of the v2 mapping */
+  /**
+   * @param {object|null} shifterCfg the `shifter` object of the v2 mapping
+   * @throws {RangeError} unknown mode
+   * @throws {TypeError} malformed gears or axes (the caller decides how to recover)
+   */
   constructor(shifterCfg) {
-    if (shifterCfg && !MODES.includes(shifterCfg.mode)) {
-      throw new RangeError(`unknown shifter mode: ${String(shifterCfg.mode)}`);
-    }
+    if (shifterCfg) validateConfig(shifterCfg);
     this.#cfg = shifterCfg ?? null;
   }
 

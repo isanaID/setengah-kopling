@@ -64,6 +64,20 @@ test('reads neutral when the shifter sample is null or undefined (unplugged)', (
   assert.equal(reader.read(undefined), null);
 });
 
+test('reads neutral when two gear buttons are lit in the first frame after an unplug', () => {
+  const reader = new LeverReader(BUTTON_CFG);
+  assert.equal(reader.read(pressed(5)), 6);
+  assert.equal(reader.read(null), null);
+  assert.equal(reader.read(pressed(5, 7)), null);
+});
+
+test('momentary mode forgets the last tapped gear after an unplug', () => {
+  const reader = new LeverReader({ ...KEY_CFG, momentary: true });
+  assert.equal(reader.read({ keyDowns: new Set(['Digit3']) }), 3);
+  assert.equal(reader.read(null), null);
+  assert.equal(reader.read({ keyDowns: new Set() }), null);
+});
+
 test('picks the newly active gear when a second button joins (6 then R)', () => {
   const reader = new LeverReader(BUTTON_CFG);
   assert.equal(reader.read(pressed(5)), 6);
@@ -73,6 +87,12 @@ test('picks the newly active gear when a second button joins (6 then R)', () => 
 test('keeps the previous position when two gears are active from the first frame', () => {
   const reader = new LeverReader(BUTTON_CFG);
   assert.equal(reader.read(pressed(5, 7)), null);
+});
+
+test('keeps gear 3 when buttons 5 and 7 both appear in one frame and button 2 is released', () => {
+  const reader = new LeverReader(BUTTON_CFG);
+  assert.equal(reader.read(pressed(2)), 3);
+  assert.equal(reader.read(pressed(5, 7)), 3);
 });
 
 test('keeps the previous position while several gears stay active and none is new', () => {
@@ -187,14 +207,74 @@ test('rejects an unknown shifter mode', () => {
   assert.throws(() => new LeverReader({ mode: 'pedals', gears: {} }), /mode/);
 });
 
+test('rejects an unknown shifter mode with a RangeError', () => {
+  assert.throws(() => new LeverReader({ mode: 'pedals', gears: {} }), RangeError);
+});
+
+test('rejects a missing, null or array gears field in every mode', () => {
+  for (const base of [BUTTON_CFG, KEY_CFG, GRID_CFG]) {
+    for (const gears of [undefined, null, [], 'x']) {
+      assert.throws(
+        () => new LeverReader({ ...base, gears }),
+        (err) => err instanceof TypeError && /shifter\.gears must be an object/.test(err.message),
+      );
+    }
+  }
+});
+
+test('axes mode rejects a missing or non-object axes field', () => {
+  for (const axes of [undefined, null, [], 3]) {
+    assert.throws(
+      () => new LeverReader({ ...GRID_CFG, axes }),
+      (err) => err instanceof TypeError && /shifter\.axes must be an object/.test(err.message),
+    );
+  }
+});
+
+test('axes mode rejects axes.x and axes.y that are not non-negative integers', () => {
+  for (const field of ['x', 'y']) {
+    for (const bad of [undefined, -1, 1.5, '0', NaN, null]) {
+      assert.throws(
+        () => new LeverReader({ ...GRID_CFG, axes: { ...GRID_CFG.axes, [field]: bad } }),
+        (err) => err instanceof TypeError && err.message.includes(`shifter.axes.${field} must be a non-negative integer`),
+      );
+    }
+  }
+});
+
+test('axes mode rejects an axes.radius that is not a positive number', () => {
+  for (const bad of [undefined, 0, -0.3, NaN, Infinity, '0.3', null]) {
+    assert.throws(
+      () => new LeverReader({ ...GRID_CFG, axes: { ...GRID_CFG.axes, radius: bad } }),
+      (err) => err instanceof TypeError && /shifter\.axes\.radius must be a positive number/.test(err.message),
+    );
+  }
+});
+
+test('buttons and keys modes do not require an axes field', () => {
+  assert.doesNotThrow(() => new LeverReader(BUTTON_CFG));
+  assert.doesNotThrow(() => new LeverReader(KEY_CFG));
+});
+
+test('axes mode accepts axis index 0 and a small positive radius', () => {
+  assert.doesNotThrow(
+    () => new LeverReader({ ...GRID_CFG, axes: { x: 0, y: 0, neutral: [0, 0], radius: 0.01 } }),
+  );
+});
+
 // --- LeverGate ---
 
-/** Fake drivetrain request: accepts a gear only when the clutch is down, or for N. */
-function makeRequest(state) {
+/**
+ * Fake drivetrain request: accepts a gear only when the clutch is down, or for N.
+ * `refuse` names one gear that is refused even with the clutch down (like R while moving).
+ */
+function makeRequest(state, { refuse = null } = {}) {
   const calls = [];
   const request = (g) => {
     calls.push(g);
-    return state.clutchDown || g === 'N';
+    if (g === 'N') return true;
+    if (g === refuse) return false;
+    return state.clutchDown;
   };
   return { request, calls };
 }
@@ -254,9 +334,9 @@ test('jumping straight from 2 to 3 without the clutch ends in N, blocked at 3', 
   assert.equal(gate.blocked, 3);
 });
 
-test('a refused reverse requests N and blocks at R', () => {
-  const state = { clutchDown: false };
-  const { request, calls } = makeRequest(state);
+test('a reverse refused with the clutch down requests N and blocks at R', () => {
+  const state = { clutchDown: true };
+  const { request, calls } = makeRequest(state, { refuse: 'R' });
   const gate = new LeverGate();
   gate.update('R', request);
   assert.deepEqual(calls, ['R', 'N']);
@@ -265,11 +345,14 @@ test('a refused reverse requests N and blocks at R', () => {
 
 test('a successful request after a blocked one clears the block', () => {
   const state = { clutchDown: false };
-  const { request } = makeRequest(state);
+  const { request, calls } = makeRequest(state);
   const gate = new LeverGate();
   gate.update(3, request);
+  assert.deepEqual(calls, [3, 'N']);
+  calls.length = 0;
   state.clutchDown = true;
   gate.update(4, request);
+  assert.deepEqual(calls, [4]);
   assert.equal(gate.blocked, null);
   assert.equal(gate.lever, 4);
 });
