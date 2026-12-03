@@ -309,7 +309,11 @@ bisa dikoreksi pemilik.
    namanya tidak terlihat seperti setir. Shifter yang tampil sebagai tombol di gamepad setir
    (misalnya shifter Logitech yang dicolok ke basis G29) tidak membuat setir dan pedal hilang.
    **Menunggu persetujuan pemilik.** Perubahan ini dibuat controller sprint, bukan pemilik.
-   Untuk membaliknya, `shifterIds()` di `src/input.js` kembali mengecualikan `id` shifter apa pun.
+   Untuk membaliknya, `shifterIds()` di `src/input.js` kembali mengecualikan `id` shifter apa pun
+   (`new Set(id ? [id] : [])`, bentuk sebelum `e5a185b`), test `a button shifter on the G29 itself
+   keeps the G29 as the wheel for device null roles` di `tests/input.test.js` dihapus atau dibalik,
+   lalu komentar di atas `shifterIds()`, impor `isWheelId` yang tidak terpakai lagi, dan
+   `HANDOFF.md` §5 no. 1 disesuaikan.
 3. **R dan gigi 6 di A7.** Data terukur mencatat R = tombol 7 saja, tapi tombol 5 yang menyala
    sesaat saat tuas melewati posisi 6 belum bisa disingkirkan. Karena itu wizard mengabaikan
    tombol yang sudah dipakai gigi lain dan terus menunggu (§7.6), dan saat bermain gigi yang
