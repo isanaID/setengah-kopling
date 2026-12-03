@@ -265,3 +265,7 @@ test('loadMapping still returns the migrated mapping when writing .v2 fails', (t
   assert.equal(warn.mock.callCount(), 1)
   assert.match(String(warn.mock.calls[0].arguments[0]), /setengah-kopling\.mapping\.v2/)
 })
+
+test('migrateV1 without a clutch key gives the auto clutch (axis null), not the default pedal', () => {
+  assert.equal(migrateV1({ steer: { axis: 0 } }).clutch.axis, null)
+})

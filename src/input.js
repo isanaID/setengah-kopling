@@ -30,6 +30,7 @@ const CLUTCH_RELEASE_S = 2.0;   // Shift released: keyboard clutch 1 → 0 in th
 const KEY_GEARS = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Digit5: 5, Digit6: 6, KeyN: 'N', KeyR: 'R' };
 const PAD_EDGE_ACTIONS = ['indLeft', 'indRight', 'reset', 'start'];   // old buttons.reverse is ignored
 const OVERRIDE_KEYS = ['throttle', 'brake', 'clutch'];
+const HANDBRAKE_AXIS_ON = 0.5;  // axis handbrake: on past this share of its travel
 
 /**
  * Keyboard actions from this frame's keydown edges.
@@ -72,22 +73,30 @@ export class Input {
 
   /**
    * Replaces the mapping and rebuilds the lever reader and the keyboard codes the shifter owns.
-   * A malformed `shifter` object (TypeError/RangeError from LeverReader) is treated as no
-   * shifter, with one console.warn. Any other error propagates.
+   * A `shifter` equal (as JSON) to the one the current reader was built from keeps that reader,
+   * so a momentary lever does not drop back to neutral. A malformed `shifter` object
+   * (TypeError/RangeError) is treated as no shifter, with one console.warn. Any other error
+   * propagates. The shifter object is first read inside the try block, so that rule covers it.
    * @param {object} map MappingV2
    */
   setMap(map) {
+    const { lever, shifterKeys, shifterJson } = this;
     this.map = map;
     this.lever = null;
     this.shifterKeys = new Set();
+    this.shifterJson = null;
     if (!map.shifter) return;
     try {
-      this.lever = new LeverReader(map.shifter);
-      this.shifterKeys = shifterKeyCodes(map.shifter);
+      const json = JSON.stringify(map.shifter);
+      const same = lever && json === shifterJson;
+      this.lever = same ? lever : new LeverReader(map.shifter);
+      this.shifterKeys = same ? shifterKeys : shifterKeyCodes(map.shifter);
+      this.shifterJson = json;
     } catch (err) {
       if (!(err instanceof TypeError || err instanceof RangeError)) throw err;
       this.lever = null;
       this.shifterKeys = new Set();
+      this.shifterJson = null;
       console.warn(`[input] shifter mapping ignored: ${err.message}`);
     }
   }
@@ -121,29 +130,12 @@ export class Input {
   poll(dt) {
     const m = this.map;
     const wheel = this.padFor(m.steer);
-    const ev = { ...this.edges };   // keyboard edges since last poll
-    this.edges = {};
-    this.frameKeyDowns = new Set(Object.keys(ev));
-    const held = code => this.keys.has(code) && !this.shifterKeys.has(code);
-    const keyEdges = {};
-    for (const code of Object.keys(ev)) if (!this.shifterKeys.has(code)) keyEdges[code] = true;
     const s = this.state;
     const prevSteer = s.steer;
-
-    // Keyboard (codes the shifter owns are left out)
-    const kL = held('KeyA') || held('ArrowLeft');
-    const kR = held('KeyD') || held('ArrowRight');
-    const kT = held('KeyW') || held('ArrowUp');
-    const kB = held('KeyS') || held('ArrowDown');
-    const target = (kR ? 1 : 0) - (kL ? 1 : 0);
-    const rate = target === 0 ? 2.2 : 1.1;           // self-centre faster than turn-in
-    this.kbSteer += Math.sign(target * 0.35 - this.kbSteer) * Math.min(Math.abs(target * 0.35 - this.kbSteer), rate * dt);
-    let steer = this.kbSteer, throttle = kT ? 1 : 0, brake = kB ? 1 : 0;
+    const kb = this.readKeyboard(dt);
+    const { actions } = kb;
+    let { steer, throttle, brake, clutch } = kb;
     let source = 'keyboard';
-    const actions = keyboardActions(keyEdges);
-    const shiftHeld = held('ShiftLeft') || held('ShiftRight');
-    this.stepClutchRamp(shiftHeld, dt);
-    let clutch = this.kbClutch;
 
     if (wheel && wheel.axes.length) {
       let st = wheel.axes[m.steer.axis] ?? 0;
@@ -152,11 +144,11 @@ export class Input {
       const pT = this.pedal(this.padFor(m.throttle), m.throttle, 'throttle');
       const pB = this.pedal(this.padFor(m.brake), m.brake, 'brake');
       const usingPad = Math.abs(st) > 0.01 || pT > 0 || pB > 0 || this.lastSource === 'pad';
-      if (usingPad && !kL && !kR && !kT && !kB) {
+      if (usingPad && !kb.driving) {
         steer = st; throttle = pT; brake = pB; source = 'pad';
         this.lastSource = 'pad';
       }
-      clutch = this.padClutch(shiftHeld);
+      clutch = this.padClutch(kb.shiftHeld);
       s.padId = wheel.id;
     } else {
       s.padId = null;
@@ -175,13 +167,44 @@ export class Input {
   }
 
   /**
-   * Lever fields of the state: `lever` is undefined without a shifter, null for neutral or an
-   * unplugged shifter. The reader gets copies, never this.keys or other internal objects.
+   * Keyboard part of a frame. Takes the key edges since the last poll (and refreshes
+   * frameKeyDowns), steps the keyboard steering and the Shift clutch ramp. Codes the shifter
+   * owns are left out of every keyboard role.
+   * @param {number} dt seconds
+   * @returns {{steer: number, throttle: number, brake: number, clutch: number, shiftHeld: boolean,
+   *   driving: boolean, actions: object}} `driving` is true while a steer, throttle or brake key is held
+   */
+  readKeyboard(dt) {
+    const ev = { ...this.edges };
+    this.edges = {};
+    this.frameKeyDowns = new Set(Object.keys(ev));
+    const held = code => this.keys.has(code) && !this.shifterKeys.has(code);
+    const keyEdges = {};
+    for (const code of Object.keys(ev)) if (!this.shifterKeys.has(code)) keyEdges[code] = true;
+    const kL = held('KeyA') || held('ArrowLeft');
+    const kR = held('KeyD') || held('ArrowRight');
+    const kT = held('KeyW') || held('ArrowUp');
+    const kB = held('KeyS') || held('ArrowDown');
+    const target = (kR ? 1 : 0) - (kL ? 1 : 0);
+    const rate = target === 0 ? 2.2 : 1.1;           // self-centre faster than turn-in
+    this.kbSteer += Math.sign(target * 0.35 - this.kbSteer) * Math.min(Math.abs(target * 0.35 - this.kbSteer), rate * dt);
+    const shiftHeld = held('ShiftLeft') || held('ShiftRight');
+    this.stepClutchRamp(shiftHeld, dt);
+    return {
+      steer: this.kbSteer, throttle: kT ? 1 : 0, brake: kB ? 1 : 0, clutch: this.kbClutch, shiftHeld,
+      driving: kL || kR || kT || kB, actions: keyboardActions(keyEdges),
+    };
+  }
+
+  /**
+   * Lever fields of the state: `lever` is undefined without a shifter (also when `this.map` was
+   * replaced without setMap and has none), null for neutral or an unplugged shifter. The reader
+   * gets copies, never this.keys or other internal objects.
    * @param {object} s state, mutated
    */
   readShifter(s) {
     const cfg = this.map.shifter;
-    if (!this.lever) { s.lever = undefined; s.leverTapped = false; s.shifterConnected = true; return; }
+    if (!this.lever || !cfg) { s.lever = undefined; s.leverTapped = false; s.shifterConnected = true; return; }
     const pad = cfg.mode === 'keys' ? null : padById(cfg.device);
     let sample = null;
     if (cfg.mode === 'keys') sample = { heldKeys: new Set(this.keys), keyDowns: new Set(this.frameKeyDowns) };
@@ -192,14 +215,14 @@ export class Input {
     s.shifterConnected = cfg.mode === 'keys' || !!pad;
   }
 
-  /** True while the shifter's own handbrake (button, key or axis past 50 percent) is active. */
+  /** True while the shifter's own handbrake (button, key or axis past HANDBRAKE_AXIS_ON) is active. */
   shifterHandbrake() {
     const hb = this.map.shifter?.handbrake;
     if (!hb || !this.lever) return false;
     if (hb.kind === 'key') return this.keys.has(hb.code);
     const pad = padById(hb.device);
     if (hb.kind === 'button') return !!pad?.buttons[hb.index]?.pressed;
-    if (hb.kind === 'axis') return this.pedal(pad, hb, 'handbrake') > 0.5;
+    if (hb.kind === 'axis') return this.pedal(pad, hb, 'handbrake') > HANDBRAKE_AXIS_ON;
     return false;
   }
 
@@ -255,7 +278,7 @@ export class Input {
     const edge = role => {
       const pad = role && this.padFor(role);
       if (!pad || role.index == null) return false;
-      return !!now.get(pad.id)[role.index] && !this.prevButtons.get(pad.id)?.[role.index];
+      return !!now.get(pad.id)?.[role.index] && !this.prevButtons.get(pad.id)?.[role.index];
     };
     for (const k of PAD_EDGE_ACTIONS) if (edge(mb[k])) actions[k] = true;
     if (edge(mb.gearUp)) actions.gear = 'up';
@@ -293,19 +316,27 @@ export class Calibrator {
 
   start() {
     if (!listPads().length) { this.ui.calibMsg('Setir tidak terdeteksi. Hubungkan G29, tekan salah satu tombolnya, lalu coba lagi.'); return false; }
+    clearTimeout(this.pauseTimer);
+    this.pauseTimer = null;
     this.newMap = structuredClone(this.input.map);
     this.newMap.v = 2;
     this.newMap.buttons ??= {};
     delete this.newMap.buttons.reverse;   // old D/R button, no longer used
     this.firstSign = null;
     this.steps.forEach(s => { s.skipped = false; });
-    this.i = 0; this.begin();
+    this.i = 0;
     this.active = true;
+    this.begin();
     return true;
   }
 
-  /** Records the resting state of every connected pad (per `id`) for the current step. */
+  /**
+   * Records the resting state of every connected pad (per `id`) for the current step.
+   * Does nothing once the wizard is no longer active (main.js cancels it with `active = false`).
+   */
   begin() {
+    this.pauseTimer = null;
+    if (!this.active) return;
     const step = this.steps[this.i];
     this.base = new Map(); this.min = new Map(); this.max = new Map(); this.baseButtons = new Map();
     listPads().forEach(pad => this.trackPad(pad));
@@ -331,8 +362,9 @@ export class Calibrator {
     return keys;
   }
 
+  /** One frame of the wizard. Idle during the pause between steps (see next()). */
   tick() {
-    if (!this.active) return;
+    if (!this.active || this.pauseTimer != null) return;
     const pads = listPads(); if (!pads.length) return;
     const step = this.steps[this.i];
     pads.forEach(pad => {
@@ -433,7 +465,7 @@ export class Calibrator {
       this.ui.calibDone(this.newMap);
       return;
     }
-    // Wait for buttons to be released before the next button step
-    setTimeout(() => this.begin(), 350);
+    // Wait for buttons to be released before the next button step; tick() is idle meanwhile
+    this.pauseTimer = setTimeout(() => this.begin(), 350);
   }
 }

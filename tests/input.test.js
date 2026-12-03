@@ -368,7 +368,7 @@ test('keys-mode shifter: handbrake key is removed from keyboard roles and sets s
   assert.equal(input.poll(FRAME).handbrake, false)
 })
 
-test('axes-mode shifter handbrake (kind axis) above 50 percent travel', () => {
+test('buttons-mode shifter with an axis handbrake (kind axis) is on above 50 percent travel', () => {
   const a7 = a7Pad()
   const shifter = { ...BUTTON_SHIFTER, handbrake: { kind: 'axis', device: A7_ID, axis: 1, released: -1, pressed: 1 } }
   const input = v2Input({ shifter, padList: [a7] })
@@ -550,5 +550,166 @@ test('Calibrator marks a G29 axis already used as taken, keyed by device and axi
     g29.axes[0] = 0; g29.axes[2] = 1; cal.tick()
     assert.equal(cal.candidate.best, 2)
     assert.equal(cal.candidate.device, G29_ID)
+  } finally { mock.timers.reset() }
+})
+
+// ---- Task 3 fix round 1
+
+test('poll does not throw after main.js writes input.map = resetMapping(), and lever is undefined', () => {
+  const input = v2Input({ padList: [a7Pad(), g29Pad()] })
+  assert.equal(input.poll(FRAME).lever, null, 'button shifter read before the reset')
+  input.map = inputModule.resetMapping()
+  let s
+  assert.doesNotThrow(() => { s = input.poll(FRAME) })
+  assert.equal(s.lever, undefined)
+})
+
+test('S1: roles saved on an unplugged G29 read nothing from another connected pad', () => {
+  const xbox = {
+    id: 'Xbox Wireless Controller (STANDARD GAMEPAD)',
+    axes: [0.8, 0, 0, 0],
+    buttons: Array.from({ length: 17 }, () => ({ pressed: false })),
+  }
+  const input = v2Input({ shifter: null, padList: [xbox] })
+  const s = input.poll(FRAME)
+  assert.equal(s.source, 'keyboard')
+  assert.equal(s.steer, 0)
+})
+
+test('S2: a gearUp role on the shifter pad fires once while its button is held', () => {
+  const a7 = a7Pad()
+  const buttons = { ...V2_BASE.buttons, gearUp: { device: A7_ID, index: 9 } }
+  const input = v2Input({ over: { buttons }, padList: [a7, g29Pad()] })
+  press(a7, 9)
+  const gears = [1, 2, 3].map(() => input.poll(FRAME).actions.gear)
+  assert.deepEqual(gears, ['up', null, null])
+})
+
+test('setMap with the same momentary keys shifter keeps the lever position', () => {
+  const shifter = { mode: 'keys', momentary: true, device: null, gears: { 1: 'Digit1', 2: 'Digit2' }, handbrake: null }
+  const input = v2Input({ shifter, padList: [] })
+  send('keydown', 'Digit1'); send('keyup', 'Digit1')
+  assert.equal(input.poll(FRAME).lever, 1)
+  input.setMap({ ...input.map })
+  assert.equal(input.poll(FRAME).lever, 1)
+})
+
+test('setMap with a different shifter builds a new lever reader', () => {
+  const shifter = { mode: 'keys', momentary: true, device: null, gears: { 1: 'Digit1', 2: 'Digit2' }, handbrake: null }
+  const input = v2Input({ shifter, padList: [] })
+  send('keydown', 'Digit1'); send('keyup', 'Digit1')
+  assert.equal(input.poll(FRAME).lever, 1)
+  input.setMap({ ...input.map, shifter: { ...shifter, gears: { 1: 'Digit1', 2: 'Digit3' } } })
+  assert.equal(input.poll(FRAME).lever, null, 'a new momentary reader starts in neutral')
+})
+
+test('poll does not throw when the pad list changes between getGamepads() calls in one poll', () => {
+  const g29 = g29Pad()
+  const input = v2Input({ shifter: null, padList: [g29] })
+  input.poll(FRAME)
+  const original = navigator.getGamepads
+  try {
+    // Empty only at call k, so whichever call padButtonActions makes, one run misses the G29.
+    for (let k = 1; k <= 30; k++) {
+      let n = 0
+      navigator.getGamepads = () => (++n === k ? [] : [g29])
+      assert.doesNotThrow(() => input.poll(FRAME), `empty list at call ${k}`)
+    }
+  } finally { navigator.getGamepads = original }
+})
+
+test('a keyboard handbrake of a buttons-mode shifter sets handbrake and no longer fires the right indicator', () => {
+  const shifter = { mode: 'buttons', device: A7_ID, gears: { 1: 0 }, handbrake: { kind: 'key', code: 'KeyE' } }
+  const input = v2Input({ shifter, padList: [a7Pad(), g29Pad()] })
+  send('keydown', 'KeyE')
+  const s = input.poll(FRAME)
+  assert.equal(s.handbrake, true)
+  assert.equal(s.actions.indRight, false)
+  send('keyup', 'KeyE')
+})
+
+test('setMap rethrows an error that is not a TypeError or RangeError', () => {
+  const input = v2Input({ shifter: null, padList: [g29Pad()] })
+  const shifter = { mode: 'buttons', device: A7_ID, get gears() { throw new Error('boom') }, handbrake: null }
+  assert.throws(() => input.setMap({ ...V2_BASE, shifter }), { message: 'boom' })
+})
+
+/**
+ * Calibrator brought to the indLeft step (steer, throttle, brake done, clutch skipped). mock.timers
+ * must be on. The saved mapping has no buttons, so a role the wizard did not record is undefined.
+ */
+function wizardAtIndLeft() {
+  const a7 = a7Pad()
+  const g29 = g29Pad()
+  const input = v2Input({ over: { buttons: {} }, padList: [a7, g29] })
+  const ui = wizardUi()
+  ui.steps = []
+  ui.calibStep = (n) => { ui.steps.push(n) }
+  const cal = new Calibrator(input, ui)
+  cal.start()
+  for (const v of [-1, 1, 0]) { g29.axes[0] = v; cal.tick() }
+  cal.confirm(); mock.timers.tick(350)
+  for (const axis of [2, 5]) {
+    g29.axes[axis] = -1; cal.tick()
+    g29.axes[axis] = 1; cal.tick()
+    cal.confirm(); mock.timers.tick(350)
+  }
+  cal.skip(); mock.timers.tick(350)
+  assert.equal(cal.steps[cal.i].key, 'indLeft')
+  return { cal, ui, a7, g29 }
+}
+
+test('Calibrator: one button held over six ticks is recorded for indLeft only', () => {
+  mock.timers.enable({ apis: ['setTimeout'] })
+  try {
+    const { cal, g29 } = wizardAtIndLeft()
+    press(g29, 4)
+    for (let f = 0; f < 6; f++) cal.tick()
+    assert.deepEqual(cal.newMap.buttons.indLeft, { device: G29_ID, index: 4 })
+    for (const key of ['indRight', 'gearUp', 'gearDown', 'start']) {
+      assert.equal(cal.newMap.buttons[key], undefined, key)
+    }
+    assert.doesNotThrow(() => mock.timers.tick(350))
+    assert.equal(cal.steps[cal.i].key, 'indRight')
+    press(g29, 4, false)
+    press(g29, 5)
+    cal.tick()
+    assert.deepEqual(cal.newMap.buttons.indRight, { device: G29_ID, index: 5 })
+  } finally { mock.timers.reset() }
+})
+
+test('Calibrator cancelled with active = false during the pause does not show the next step', () => {
+  mock.timers.enable({ apis: ['setTimeout'] })
+  try {
+    const { cal, ui, g29 } = wizardAtIndLeft()
+    press(g29, 4); cal.tick()
+    const shown = ui.steps.length
+    cal.active = false   // what main.js does on "Batal"
+    mock.timers.tick(350)
+    assert.equal(ui.steps.length, shown)
+  } finally { mock.timers.reset() }
+})
+
+test('Calibrator.start again during the pause cancels the pending step', () => {
+  mock.timers.enable({ apis: ['setTimeout'] })
+  try {
+    const { cal, ui, g29 } = wizardAtIndLeft()
+    press(g29, 4); cal.tick()
+    press(g29, 4, false)
+    cal.start()
+    const shown = ui.steps.length
+    mock.timers.tick(350)
+    assert.equal(cal.i, 0)
+    assert.equal(ui.steps.length, shown, 'the old timer does not show a step again')
+  } finally { mock.timers.reset() }
+})
+
+test('Calibrator ignores the shifter handbrake button (A7 button 8) on the indLeft step', () => {
+  mock.timers.enable({ apis: ['setTimeout'] })
+  try {
+    const { cal, a7 } = wizardAtIndLeft()
+    press(a7, 8); cal.tick()
+    assert.equal(cal.steps[cal.i].key, 'indLeft')
+    assert.equal(cal.newMap.buttons.indLeft, undefined)
   } finally { mock.timers.reset() }
 })

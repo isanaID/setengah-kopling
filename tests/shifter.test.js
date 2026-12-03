@@ -427,3 +427,8 @@ test('buttons mode, axes mode and null config list no keyboard codes', () => {
   assert.equal(shifterKeyCodes(GRID_CFG).size, 0);
   assert.equal(shifterKeyCodes(null).size, 0);
 });
+
+test('buttons mode with a keyboard handbrake lists only the handbrake key', () => {
+  const codes = shifterKeyCodes({ ...BUTTON_CFG, handbrake: { kind: 'key', code: 'KeyE' } });
+  assert.deepEqual([...codes], ['KeyE']);
+});

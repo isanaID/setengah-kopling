@@ -29,16 +29,15 @@ export function gearValue(key) {
 }
 
 /**
- * Keyboard codes the shifter uses in keys mode: every gear key plus a keyboard handbrake.
- * Empty for other modes and for a null config.
+ * Keyboard codes the shifter owns: every gear key in keys mode, plus a keyboard handbrake
+ * (`handbrake.kind === 'key'`) in any mode. Empty for a null config.
  * @param {object|null} shifterCfg
  * @returns {Set<string>}
  */
 export function shifterKeyCodes(shifterCfg) {
   const codes = new Set();
-  if (shifterCfg?.mode !== 'keys') return codes;
-  for (const code of Object.values(shifterCfg.gears ?? {})) codes.add(code);
-  if (shifterCfg.handbrake?.kind === 'key') codes.add(shifterCfg.handbrake.code);
+  if (shifterCfg?.mode === 'keys') for (const code of Object.values(shifterCfg.gears ?? {})) codes.add(code);
+  if (shifterCfg?.handbrake?.kind === 'key') codes.add(shifterCfg.handbrake.code);
   return codes;
 }
 
