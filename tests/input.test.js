@@ -708,17 +708,20 @@ test('Calibrator.start again during the pause cancels the pending step', () => {
   } finally { mock.timers.reset() }
 })
 
-test('Calibrator ignores Lewati during the pause, so the next optional step is still shown', () => {
+test('Calibrator: a double click on Lewati skips one optional step, and the next one is still shown', () => {
   mock.timers.enable({ apis: ['setTimeout'] })
   try {
-    const { cal, g29 } = wizardAtIndLeft()
+    const { cal, ui, g29 } = wizardAtIndLeft()
     press(g29, 4); cal.tick(); mock.timers.tick(350)
     press(g29, 4, false)
-    press(g29, 5); cal.tick()   // indRight recorded; the pause before gearUp starts
-    cal.skip()                  // a second click on Lewati while the pause runs
-    mock.timers.tick(350)
+    press(g29, 5); cal.tick(); mock.timers.tick(350)
+    press(g29, 5, false)
     assert.equal(cal.steps[cal.i].key, 'gearUp')
-    assert.equal(cal.newMap.buttons.gearUp, undefined, 'gearUp was not skipped')
+    cal.skip(); cal.skip()   // the second click lands in the pause after gearUp is skipped
+    mock.timers.tick(350)
+    assert.equal(cal.steps[cal.i].key, 'gearDown')
+    assert.equal(cal.newMap.buttons.gearDown, undefined, 'gearDown was not skipped')
+    assert.equal(ui.steps.at(-1), 8, 'step 8 (gearDown) is shown')
   } finally { mock.timers.reset() }
 })
 
