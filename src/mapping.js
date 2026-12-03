@@ -76,7 +76,8 @@ export function defaultMapping() { return structuredClone(DEFAULT_MAP); }
 
 /**
  * Converts a v1 mapping to v2 without touching storage or `old`. Steering/pedal roles get
- * `device: null` (fields missing from `old` come from the default). Buttons are not filled from
+ * `device: null` (fields missing from `old` come from the default, except a missing clutch,
+ * which stays the auto clutch). Buttons are not filled from
  * the default: a number becomes `{ device: null, index }`, null stays null, and a missing key
  * stays missing, so needsGearButtonsHint() still sees a pre-wizard mapping.
  * @param {object} old
@@ -85,6 +86,9 @@ export function defaultMapping() { return structuredClone(DEFAULT_MAP); }
 export function migrateV1(old) {
   const m = defaultMapping();
   for (const role of AXIS_ROLES) m[role] = { ...m[role], ...structuredClone(old?.[role] ?? {}), device: null };
+  // v1 had no clutch pedal unless the wizard saved one: a missing clutch key was the auto clutch,
+  // not the default pedal axis.
+  if (!old?.clutch) m.clutch = { device: null, axis: null, released: 0, pressed: 1 };
   m.buttons = {};
   for (const [name, index] of Object.entries(old?.buttons ?? {})) {
     m.buttons[name] = typeof index === 'number' ? { device: null, index } : null;
