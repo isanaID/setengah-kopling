@@ -447,6 +447,7 @@ export class Calibrator {
 
   /** Skips an optional step. Pedal → `{ axis: null }`; button → keeps an earlier role, else stores null (asked, none). */
   skip() {
+    if (this.pauseTimer != null) return;   // a second click during the pause would skip the step not yet shown
     const st = this.steps[this.i];
     if (!st.optional) return;
     st.skipped = true;

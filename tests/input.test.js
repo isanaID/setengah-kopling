@@ -377,6 +377,10 @@ test('buttons-mode shifter with an axis handbrake (kind axis) is on above 50 per
   assert.equal(input.poll(FRAME).handbrake, true)
   a7.axes[1] = -1
   assert.equal(input.poll(FRAME).handbrake, false)
+  a7.axes[1] = 0.2   // 60 percent of the travel from -1 to 1
+  assert.equal(input.poll(FRAME).handbrake, true, '60 percent is on')
+  a7.axes[1] = -0.2  // 40 percent
+  assert.equal(input.poll(FRAME).handbrake, false, '40 percent is off')
 })
 
 test('axes-mode shifter reads [...pad.axes] and reports the grid position', () => {
@@ -590,7 +594,7 @@ test('setMap with the same momentary keys shifter keeps the lever position', () 
   const input = v2Input({ shifter, padList: [] })
   send('keydown', 'Digit1'); send('keyup', 'Digit1')
   assert.equal(input.poll(FRAME).lever, 1)
-  input.setMap({ ...input.map })
+  input.setMap(structuredClone(input.map))   // the wizards hand over a clone, not the same object
   assert.equal(input.poll(FRAME).lever, 1)
 })
 
@@ -701,6 +705,20 @@ test('Calibrator.start again during the pause cancels the pending step', () => {
     mock.timers.tick(350)
     assert.equal(cal.i, 0)
     assert.equal(ui.steps.length, shown, 'the old timer does not show a step again')
+  } finally { mock.timers.reset() }
+})
+
+test('Calibrator ignores Lewati during the pause, so the next optional step is still shown', () => {
+  mock.timers.enable({ apis: ['setTimeout'] })
+  try {
+    const { cal, g29 } = wizardAtIndLeft()
+    press(g29, 4); cal.tick(); mock.timers.tick(350)
+    press(g29, 4, false)
+    press(g29, 5); cal.tick()   // indRight recorded; the pause before gearUp starts
+    cal.skip()                  // a second click on Lewati while the pause runs
+    mock.timers.tick(350)
+    assert.equal(cal.steps[cal.i].key, 'gearUp')
+    assert.equal(cal.newMap.buttons.gearUp, undefined, 'gearUp was not skipped')
   } finally { mock.timers.reset() }
 })
 
