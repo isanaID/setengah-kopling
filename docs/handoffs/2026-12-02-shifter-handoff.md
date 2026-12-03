@@ -1,5 +1,9 @@
 # Handoff: Input multi-perangkat dan shifter (Langkah 1)
 
+> **USANG sejak 2026-12-03.** Ini handoff perencanaan sebelum kode ditulis. Kode Langkah 1 sudah
+> selesai di branch `feat/shifter` (status `code-complete`). Keadaan terbaru dan daftar uji di PC
+> Windows ada di `HANDOFF.md` §6 Langkah 1. Berkas ini disimpan sebagai riwayat.
+
 **Tanggal:** 2026-12-02, ±22:50 WIB
 **Branch:** `feat/shifter`, dibuat dari `main` di `42a7733`. Belum ada commit kode.
 **Repo:** https://github.com/isanaID/setengah-kopling
