@@ -7,7 +7,7 @@ import { Input, Calibrator, resetMapping, saveMapping, migrateKey } from './inpu
 import { listPads } from './devices.js';
 import { LeverGate, ReconnectSync } from './shifter.js';
 import { ShifterCalibrator } from './shifter-calib.js';
-import { roleOwners, describeDevices, devicesHtml, NO_PAD_TEXT } from './device-panel.js';
+import { roleOwners, describeDevices, devicesHtml, NO_PAD_TEXT, uncalibratedShifterPad, SHIFTER_UNCALIBRATED_TOAST } from './device-panel.js';
 import { G29FFB, computeForce } from './ffb.js';
 import { SCENARIOS, Examiner, HABIT_TEXT, startPose, MPH } from './scenario.js';
 
@@ -37,6 +37,7 @@ let scn = null, exam = null, running = false, paused = true;
 let indicator = null, indMaxSteer = 0;
 let jolt = 0, joltDir = 0, warnT = 0, t = 0, look = 0;
 let gearHintShown = false, bannerEngineOn = true;
+let shifterHintShown = false;   // uncalibrated-shifter toast, once per scenario start
 
 // Shifter lever rules (spec §7.4): one gate for the whole page, synced on every car reset
 const gate = new LeverGate();
@@ -56,6 +57,7 @@ function startScenario(s) {
   traffic.setDensity(s.traffic, s.from ?? -1);
   indicator = null;
   clearWarn();   // a stall / grind warning from the previous run is stale in the new one
+  shifterHintShown = false;
   exam = new Examiner(s, { toast, warn, finish: showResult });
   running = true; paused = false;
   $('menu').classList.add('hidden'); $('result').classList.add('hidden'); $('hud').classList.remove('hidden');
@@ -298,6 +300,16 @@ function applyDriverActions(a, clutch, inp, dt) {
   if (a.start) d.start(clutch);
 }
 
+// A shifter the browser sees but the mapping does not know moves no gear: say so the first time
+// one of its buttons is pressed in a scenario.
+function hintUncalibratedShifter() {
+  if (shifterHintShown || input.map.shifter) return;   // mapped shifter: nothing to hint, skip the scan
+  const owners = roleOwners(input.map, role => input.padFor(role));
+  if (!uncalibratedShifterPad({ pads: listPads(), map: input.map, owners })) return;
+  shifterHintShown = true;
+  toast(SHIFTER_UNCALIBRATED_TOAST);
+}
+
 function clearWarn() { warnT = 0; $('warn').classList.remove('on'); }
 
 function showDrivetrainEvents() {
@@ -370,6 +382,7 @@ function simulate(inp, dt) {
   if (a.indRight) { indicator = indicator === 'R' ? null : 'R'; indMaxSteer = 0; }
   if (a.reset) { resetCar(startPose(scn)); clearWarn(); }
   applyDriverActions(a, inp.clutch, inp, dt);
+  hintUncalibratedShifter();
   // Self-cancelling indicator: turn in the signalled direction past ~110°, then unwind
   if (indicator) {
     const inDir = indicator === 'R' ? inp.steer : -inp.steer;
