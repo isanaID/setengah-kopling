@@ -7,6 +7,7 @@ import { Input, Calibrator, resetMapping, saveMapping, migrateKey } from './inpu
 import { listPads, isWheelId } from './devices.js';
 import { BUTTON_ACTIONS, ButtonBinder, assignButton, bindingText, shifterButtonKeys, actionLabel } from './button-map.js';
 import { LeverGate, ReconnectSync } from './shifter.js';
+import { RollWatch, HandbrakeWatch } from './drive-warnings.js';
 import { ShifterCalibrator } from './shifter-calib.js';
 import { roleOwners, describeDevices, devicesHtml, NO_PAD_TEXT, uncalibratedShifterPad, SHIFTER_UNCALIBRATED_TOAST, escapeHtml } from './device-panel.js';
 import { G29FFB, computeForce } from './ffb.js';
@@ -43,12 +44,16 @@ let shifterHintShown = false;   // uncalibrated-shifter toast, once per scenario
 // Shifter lever rules (spec §7.4): one gate for the whole page, synced on every car reset
 const gate = new LeverGate();
 const leverResync = new ReconnectSync();
+const rollWatch = new RollWatch();   // "Mobil mundur" warning while the car rolls against its gear
+const handbrakeWatch = new HandbrakeWatch();   // "Rem tangan masih aktif" while driving off against it
 const LEVER_WARN = 'Tuas ke netral, injak kopling, masukkan lagi';
 
 /** Every in-scenario reset goes through here: car back to the pose in N, gate re-aligned with the lever. */
 function resetCar(p) {
   car.reset(p.x, p.z, p.h);
   gate.sync(input.state.lever ?? null);
+  rollWatch.reset();
+  handbrakeWatch.reset();
 }
 
 function startScenario(s) {
@@ -392,6 +397,7 @@ function showDrivetrainEvents() {
   for (const ev of car.drivetrain.drainEvents()) {
     if (ev === 'started') clearWarn();   // engine is running again, the stall / refused hint is stale
     else if (ev === 'grind' && gate.isBlocked) continue;   // the lever warning says how to fix it
+    else if (ev === 'stall') warn(handbrakeWatch.stallText() ?? EVENT_WARN.stall, EVENT_WARN_HOLD_S);   // name the cause
     else if (EVENT_WARN[ev]) warn(EVENT_WARN[ev], EVENT_WARN_HOLD_S);
   }
 }
@@ -433,6 +439,7 @@ function renderDash(inp) {
   $('pC').style.height = (clutchBarLevel(inp.clutch) * 100) + '%';
   $('pB').style.height = (inp.brake * 100) + '%';
   $('pT').style.height = (inp.throttle * 100) + '%';
+  $('hbLamp').classList.toggle('on', !!inp.handbrake);   // Space, the shifter's P or the mapped button
   $('src').textContent = inp.source === 'pad' ? (ffb.connected ? 'G29 + FFB' : 'setir/gamepad') : 'keyboard';
   setEngineBanner(d.engineOn);
 }
@@ -471,6 +478,11 @@ function simulate(inp, dt) {
   car.update(dt, { ...inp, wheelRangeDeg: settings.range }, drag);
   showDrivetrainEvents();
   if (gate.isBlocked) warn(LEVER_WARN);   // re-armed every frame while the lever sits in a refused gear
+  const d = car.drivetrain;
+  const hb = handbrakeWatch.update({ handbrake: inp.handbrake, engineOn: d.engineOn, gear: d.gear, throttle: inp.throttle, engage: d.engage }, dt);
+  if (hb) warn(hb);
+  const roll = rollWatch.update(d.gear, d.v, dt);
+  if (roll) warn(roll);   // last: rolling away is the most urgent warning
 
   // Central island: push the car back out
   const r = Math.hypot(car.x, car.z);

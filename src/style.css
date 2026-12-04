@@ -80,6 +80,10 @@ label.chk { gap: 8px; }
 #pedals i { width: 10px; background: #2ee86b; border-radius: 2px; }
 #pedals i#pB { background: #ff453a; }
 #pedals i#pC { background: #5ac8fa; }
+#lamps { display: flex; justify-content: center; margin-top: 6px; }
+#hbLamp { display: inline-flex; align-items: baseline; gap: 5px; font-weight: 800; font-size: 15px; color: #2a323d; border: 1px solid #222b36; border-radius: 6px; padding: 1px 7px; }
+#hbLamp small { font-size: 10.5px; font-weight: 600; }
+#hbLamp.on { color: #ff453a; border-color: #ff453a; background: rgba(255,69,58,.12); }
 #src { color: #6b7887; font-size: 11px; margin-top: 4px; }
 #resScore { font-size: 38px; font-weight: 800; }
 #resHabit { color: #f5c518; margin: 6px 0 12px; }
