@@ -5,6 +5,7 @@
 import { listPads, padById, findWheel, isWheelId } from './devices.js';
 import { loadMapping, saveMapping, resetMapping, migrateKey, needsGearButtonsHint } from './mapping.js';
 import { LeverReader, shifterKeyCodes } from './shifter.js';
+import { shifterButtonKeys, assignButton } from './button-map.js';
 
 // main.js imports these from here; mapping.js owns them (and the old-key migration) now.
 export { loadMapping, saveMapping, resetMapping, migrateKey };
@@ -24,19 +25,19 @@ const clamp01 = v => Math.min(1, Math.max(0, v));
 const CLUTCH_PRESS_S = 0.15;    // Shift held: keyboard clutch 0 → 1 in this time
 const CLUTCH_RELEASE_S = 2.0;   // Shift released: keyboard clutch 1 → 0 in this time
 const KEY_GEARS = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Digit5: 5, Digit6: 6, KeyN: 'N', KeyR: 'R' };
-const PAD_EDGE_ACTIONS = ['indLeft', 'indRight', 'reset', 'start'];   // old buttons.reverse is ignored
+const PAD_EDGE_ACTIONS = ['indLeft', 'indRight', 'reset', 'start', 'pause'];   // old buttons.reverse is ignored
 const OVERRIDE_KEYS = ['throttle', 'brake', 'clutch'];
 const HANDBRAKE_AXIS_ON = 0.5;  // axis handbrake: on past this share of its travel
 
 /**
  * Keyboard actions from this frame's keydown edges.
  * @param {Record<string, boolean>} ev keyboard edges since the last poll
- * @returns {{indLeft: boolean, indRight: boolean, reset: boolean, start: boolean, gear: ('N'|1|2|3|4|5|6|'R'|'up'|'down'|null)}}
+ * @returns {{indLeft: boolean, indRight: boolean, reset: boolean, start: boolean, pause: boolean, gear: ('N'|1|2|3|4|5|6|'R'|'up'|'down'|null)}}
  */
 function keyboardActions(ev) {
   let gear = null;
   for (const code of Object.keys(KEY_GEARS)) if (ev[code]) gear = KEY_GEARS[code];
-  return { indLeft: !!ev.KeyQ, indRight: !!ev.KeyE, reset: !!ev.Backspace, start: !!ev.KeyI, gear };
+  return { indLeft: !!ev.KeyQ, indRight: !!ev.KeyE, reset: !!ev.Backspace, start: !!ev.KeyI, pause: false, gear };   // Esc is handled in main.js
 }
 
 /** Pressed state of every button of a pad. */
@@ -156,7 +157,8 @@ export class Input {
     s.steer = Math.max(-1, Math.min(1, steer));
     s.steerVel = (s.steer - prevSteer) / Math.max(dt, 1e-3);
     s.throttle = throttle; s.brake = brake; s.clutch = clutch; s.source = source;
-    s.handbrake = this.keys.has('Space') || this.shifterHandbrake();
+    s.handbrake = this.keys.has('Space') || this.shifterHandbrake() || this.padHeld('handbrake');
+    s.look = this.lookTarget();
     s.actions = actions;
     this.applyOverride();
     return s;
@@ -211,6 +213,25 @@ export class Input {
     s.shifterConnected = cfg.mode === 'keys' || !!pad;
   }
 
+  /**
+   * True while the button mapped to `key` (map.buttons) is down. A role whose pad is not
+   * connected is not down.
+   * @param {string} key
+   * @returns {boolean}
+   */
+  padHeld(key) {
+    const role = this.map.buttons?.[key];
+    if (!role || role.index == null) return false;
+    return !!this.padFor(role)?.buttons[role.index]?.pressed;
+  }
+
+  /** Head look: 1 = left (Z or the lookLeft button), -1 = right (C or lookRight), 0 = ahead. */
+  lookTarget() {
+    if (this.keys.has('KeyZ') || this.padHeld('lookLeft')) return 1;
+    if (this.keys.has('KeyC') || this.padHeld('lookRight')) return -1;
+    return 0;
+  }
+
   /** True while the shifter's own handbrake (button, key or axis past HANDBRAKE_AXIS_ON) is active. */
   shifterHandbrake() {
     const hb = this.map.shifter?.handbrake;
@@ -263,8 +284,8 @@ export class Input {
 
   /**
    * Adds this frame's calibrated button presses (rising edges, tracked per device) to `actions`.
-   * A role whose device is not connected stays dead. gearUp / gearDown become
-   * `actions.gear = 'up' | 'down'`.
+   * A role whose device is not connected stays dead. gearUp / gearDown / neutral become
+   * `actions.gear = 'up' | 'down' | 'N'`.
    * @param {object} actions mutated in place (built fresh by poll() each frame)
    */
   padButtonActions(actions) {
@@ -279,6 +300,7 @@ export class Input {
     for (const k of PAD_EDGE_ACTIONS) if (edge(mb[k])) actions[k] = true;
     if (edge(mb.gearUp)) actions.gear = 'up';
     if (edge(mb.gearDown)) actions.gear = 'down';
+    if (edge(mb.neutral)) actions.gear = 'N';
     this.prevButtons = now;
   }
 
@@ -350,12 +372,7 @@ export class Calibrator {
 
   /** `id#index` keys of the buttons the shifter already owns (gears and handbrake). */
   shifterButtonKeys() {
-    const cfg = this.newMap.shifter;
-    const keys = new Set();
-    if (!cfg) return keys;
-    if (cfg.mode === 'buttons') for (const idx of Object.values(cfg.gears ?? {})) keys.add(`${cfg.device}#${idx}`);
-    if (cfg.handbrake?.kind === 'button') keys.add(`${cfg.handbrake.device}#${cfg.handbrake.index}`);
-    return keys;
+    return shifterButtonKeys(this.newMap.shifter);
   }
 
   /** One frame of the wizard. Idle during the pause between steps (see next()). */
@@ -378,7 +395,9 @@ export class Calibrator {
       const base = this.baseButtons.get(pad.id);
       const k = pad.buttons.findIndex((b, idx) => b.pressed && !base[idx] && !owned.has(`${pad.id}#${idx}`));
       if (k < 0) continue;
-      this.newMap.buttons[step.key] = { device: pad.id, index: k };
+      // One button, one action: a button chosen here leaves any other action that had it
+      const resolve = role => this.input.padFor(role)?.id ?? role.device;
+      this.newMap.buttons = assignButton(this.newMap.buttons, step.key, { device: pad.id, index: k }, resolve).buttons;
       this.ui.calibMsg(`Tombol #${k} dipilih.`);
       this.next();
       return;

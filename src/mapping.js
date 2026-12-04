@@ -9,8 +9,10 @@
  *   (clutch only: axis null = automatic clutch)
  * @typedef {{ device: DeviceId, index: number } | null} ButtonRole  null = step skipped
  * @typedef {{ indLeft?: ButtonRole, indRight?: ButtonRole, reset?: ButtonRole,
- *   gearUp?: ButtonRole, gearDown?: ButtonRole, start?: ButtonRole }} ButtonsMap
+ *   gearUp?: ButtonRole, gearDown?: ButtonRole, start?: ButtonRole, neutral?: ButtonRole,
+ *   handbrake?: ButtonRole, lookLeft?: ButtonRole, lookRight?: ButtonRole, pause?: ButtonRole }} ButtonsMap
  *   A key that is missing was never asked for (pre-wizard mapping), unlike a null key.
+ *   neutral … pause are set only on the "Tombol G29" screen (BUTTON_ACTIONS in button-map.js).
  * @typedef {null
  *   | { kind: 'button', device: string, index: number }
  *   | { kind: 'key', code: string }

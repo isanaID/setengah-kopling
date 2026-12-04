@@ -4,10 +4,11 @@ import { HILL } from './hills.js';
 import { PlayerCar, CAR } from './car.js';
 import { Traffic } from './traffic.js';
 import { Input, Calibrator, resetMapping, saveMapping, migrateKey } from './input.js';
-import { listPads } from './devices.js';
+import { listPads, isWheelId } from './devices.js';
+import { BUTTON_ACTIONS, ButtonBinder, assignButton, bindingText, shifterButtonKeys, actionLabel } from './button-map.js';
 import { LeverGate, ReconnectSync } from './shifter.js';
 import { ShifterCalibrator } from './shifter-calib.js';
-import { roleOwners, describeDevices, devicesHtml, NO_PAD_TEXT, uncalibratedShifterPad, SHIFTER_UNCALIBRATED_TOAST } from './device-panel.js';
+import { roleOwners, describeDevices, devicesHtml, NO_PAD_TEXT, uncalibratedShifterPad, SHIFTER_UNCALIBRATED_TOAST, escapeHtml } from './device-panel.js';
 import { G29FFB, computeForce } from './ffb.js';
 import { SCENARIOS, Examiner, HABIT_TEXT, startPose, MPH } from './scenario.js';
 
@@ -97,10 +98,15 @@ $('scnList').addEventListener('click', e => { const b = e.target.closest('.scn')
 $('resRetry').onclick = () => startScenario(scn);
 $('resMenu').onclick = () => openMenu();
 function openMenu() { paused = true; ffb.setForce(0); ffb.setRevLeds(0); $('result').classList.add('hidden'); $('menu').classList.remove('hidden'); }
+/** Esc or the mapped pause button: open the menu, or close it and play on when a scenario runs. */
+function togglePause() {
+  if ($('menu').classList.contains('hidden')) openMenu(); else if (running) { $('menu').classList.add('hidden'); paused = false; }
+}
 addEventListener('keydown', e => {
   if (e.code !== 'Escape' || e.repeat) return;   // a held Esc acts once, like the keys in input.js
+  if (btnmapOpen) { if (binder.active) cancelBinding(); else closeButtonMap(); return; }
   if (wizard) { cancelWizard(); return; }   // Esc in a wizard = Batal; the menu stays open
-  if ($('menu').classList.contains('hidden')) openMenu(); else if (running) { $('menu').classList.add('hidden'); paused = false; }
+  togglePause();
 });
 
 const bindRange = (id, key, fmt, apply) => {
@@ -182,7 +188,7 @@ function flagPadStatus() {
   padAlertTimer = setTimeout(() => $('padStatus').classList.remove('alert'), PAD_ALERT_S * 1000);
 }
 $('btnCalib').onclick = () => {
-  if (wizard) return;
+  if (wizard || btnmapOpen) return;
   if (calib.start()) { openWizard(calib, 'Kalibrasi setir', $('btnCalib')); return; }
   toast('Setir tidak terdeteksi');
   flagPadStatus();
@@ -195,6 +201,76 @@ $('btnCalibShifter').onclick = () => {
 $('calibNext').onclick = () => { wizard?.confirm(); refocusShifterWizard(); };
 $('calibSkip').onclick = () => { wizard?.skip(); refocusShifterWizard(); };
 $('calibCancel').onclick = () => cancelWizard();
+
+// "Tombol G29" screen: one row per button action (button-map.js), Ubah records the next press
+const binder = new ButtonBinder();
+let btnmapOpen = false, btnmapShown = null;
+const resolvePad = role => input.padFor(role)?.id ?? role.device;
+function setBtnmapMsg(m) { if ($('btnmapMsg').textContent !== m) $('btnmapMsg').textContent = m; }
+function renderButtonMap() {
+  const buttons = input.map.buttons ?? {};
+  const html = BUTTON_ACTIONS.map(a => {
+    const role = buttons[a.key];
+    const pad = role ? input.padFor(role) : null;
+    const waiting = binder.key === a.key;
+    const text = waiting ? 'Tekan tombol… (Esc batal)' : bindingText(role, pad, !!pad && isWheelId(pad.id));
+    return `<tr data-key="${a.key}"><td>${a.label}</td><td class="kbd">${a.kbd}</td>`
+      + `<td class="bind${waiting ? ' wait' : ''}">${escapeHtml(text)}</td>`
+      + `<td class="ops"><button data-op="set" data-key="${a.key}">Ubah</button>`
+      + `<button class="ghost" data-op="clear" data-key="${a.key}"${role ? '' : ' disabled'}>Hapus</button></td></tr>`;
+  }).join('');
+  if (html !== btnmapShown) { $('btnmapRows').innerHTML = html; btnmapShown = html; }
+  for (const tr of $('btnmapRows').rows) tr.classList.toggle('on', isBound(buttons[tr.dataset.key]));
+}
+/** The mapped button is down right now. */
+function isBound(role) { return !!role && role.index != null && !!input.padFor(role)?.buttons[role.index]?.pressed; }
+function saveButtons(buttons) {
+  input.setMap({ ...input.map, buttons });
+  saveMapping(input.map);
+}
+function cancelBinding() { binder.cancel(); setBtnmapMsg('Dibatalkan.'); }
+function openButtonMap() {
+  if (wizard) return;
+  btnmapOpen = true; btnmapShown = null;
+  setBtnmapMsg(listPads().length ? 'Pilih fungsi yang mau diubah.' : NO_PAD_TEXT);
+  $('btnmap').classList.remove('hidden');
+  renderButtonMap();
+  $('btnmap').querySelector('.panel').focus();
+}
+function closeButtonMap() {
+  binder.cancel(); btnmapOpen = false;
+  $('btnmap').classList.add('hidden');
+  $('btnButtons').focus();
+}
+function tickButtonMap() {
+  const r = binder.tick(listPads(), shifterButtonKeys(input.map.shifter));
+  if (r?.owned) setBtnmapMsg(`Tombol #${r.owned.index} dipakai shifter, pilih tombol lain.`);
+  else if (r) {
+    const { buttons, moved } = assignButton(input.map.buttons ?? {}, r.key, r.binding, resolvePad);
+    saveButtons(buttons);
+    const from = moved.length ? ` (dilepas dari ${moved.map(actionLabel).join(', ')})` : '';
+    setBtnmapMsg(`Tombol #${r.binding.index} sekarang untuk ${actionLabel(r.key)}${from}.`);
+  }
+  renderButtonMap();
+}
+$('btnButtons').onclick = () => openButtonMap();
+$('btnmapDone').onclick = () => closeButtonMap();
+$('btnmapRows').onclick = e => {
+  const b = e.target.closest('button[data-op]');
+  if (!b) return;
+  const key = b.dataset.key;
+  if (b.dataset.op === 'set') {
+    if (!listPads().length) { setBtnmapMsg(NO_PAD_TEXT); return; }
+    binder.start(key, listPads());
+    setBtnmapMsg(`Tekan tombol untuk ${actionLabel(key)}.`);
+  } else {
+    binder.cancel();
+    saveButtons({ ...(input.map.buttons ?? {}), [key]: null });
+    setBtnmapMsg(`${actionLabel(key)} tidak lagi memakai tombol.`);
+  }
+  renderButtonMap();
+  $('btnmap').querySelector('.panel').focus();   // Space on a focused Ubah would click it again
+};
 
 // Device panel: one block per pad. Rewritten only when its HTML changes; it holds no buttons.
 let devicesShown = null;
@@ -426,13 +502,14 @@ function frame(now) {
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now; t += dt;
   const inp = input.poll(dt);
   if (wizard?.active) wizard.tick();
+  if (btnmapOpen) tickButtonMap();
+  else if (inp.actions.pause && !wizard) togglePause();   // mapped pause button, like Esc
   if (!$('menu').classList.contains('hidden')) renderDevicesMonitor();
 
   if (running && !paused) simulate(inp, dt);
 
-  // Head look (keyboard Z / C) for checking right at the give-way line
-  const lookTarget = input.keys.has('KeyZ') ? 1 : input.keys.has('KeyC') ? -1 : 0;
-  look += (lookTarget - look) * Math.min(1, dt * 8);
+  // Head look (Z / C or the mapped look buttons) for checking right at the give-way line
+  look += (inp.look - look) * Math.min(1, dt * 8);
   camera.rotation.y = Math.PI + look * 1.1;
 
   renderer.render(scene, camera);

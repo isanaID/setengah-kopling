@@ -26,6 +26,7 @@ Sesudah kode berubah, muat ulang paksa: Windows/Linux Ctrl+F5 atau Ctrl+Shift+R,
 1. Colok G29, tunggu kalibrasi internal setir selesai (setir berputar sendiri).
 2. Di menu, tekan tombol apa pun di setir. Browser baru menampilkan gamepad setelah ada input pertama.
 3. **Kalibrasi setir**: wizard mendeteksi axis setir (termasuk arah), gas, rem, kopling (opsional), lalu tombol sein kiri/kanan, tombol opsional gigi naik, gigi turun, dan start mesin, lalu reset. Hasil disimpan di `localStorage`.
+   **Tombol G29** (di menu): atur tombol setir (paddle, tombol muka, D-pad) untuk sein, gigi naik/turun/netral, start mesin, rem tangan, lihat kiri/kanan, reset, dan jeda/menu tanpa mengulang kalibrasi. Klik Ubah lalu tekan tombolnya. Satu tombol hanya untuk satu fungsi.
 4. Kalau belum pernah kalibrasi, kopling diambil dari tebakan axis 1; kalau kalibrasi lama melewati kopling, kopling otomatis. Kalibrasi ulang sebelum mencoba kopling.
 5. **Hubungkan G29**: dialog WebHID muncul, pilih G29. Setelah itu tersambung otomatis di kunjungan berikutnya.
 6. Tekan **Tes**. Setir harus terdorong ke kanan lalu ke kiri. Kalau terbalik, centang **Balik arah FFB**.

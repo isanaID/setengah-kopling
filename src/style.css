@@ -5,6 +5,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1117; fon
 button { background: #f5c518; color: #111; border: 0; border-radius: 8px; padding: 9px 14px; font-weight: 650; cursor: pointer; font-size: 14px; }
 button.ghost { background: transparent; color: #e8edf2; border: 1px solid #3a4452; }
 button:hover { filter: brightness(1.08); }
+button:disabled { opacity: .35; cursor: default; filter: none; }
 select, input[type=range] { accent-color: #f5c518; }
 select { background: #1b222c; color: #e8edf2; border: 1px solid #3a4452; border-radius: 6px; padding: 4px 6px; }
 
@@ -21,6 +22,14 @@ h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 1.2px; color: #
 .scn:hover { border-color: #f5c518; }
 .scn b { display: block; font-size: 15px; }
 .scn span { color: #93a1b2; font-size: 13px; font-weight: 400; }
+#btnmapRows { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 13.5px; }
+#btnmapRows td { padding: 5px 6px; border-bottom: 1px solid #222c38; }
+#btnmapRows td.kbd { color: #8b98a8; font: 12px ui-monospace, monospace; white-space: nowrap; }
+#btnmapRows td.bind { color: #c3ccd7; overflow-wrap: anywhere; }
+#btnmapRows td.bind.wait { color: #f5c518; }
+#btnmapRows td.ops { text-align: right; white-space: nowrap; }
+#btnmapRows td.ops button { padding: 4px 10px; font-size: 12.5px; margin-left: 4px; }
+#btnmapRows tr.on td { background: #2a2410; }
 .row { display: flex; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
 label { display: flex; align-items: center; gap: 10px; margin: 8px 0; color: #c3ccd7; }
 label input[type=range] { flex: 1; }
