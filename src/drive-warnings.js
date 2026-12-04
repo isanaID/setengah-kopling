@@ -1,10 +1,12 @@
 // Driving warnings for #warn: the car moving against its gear (rolling back on a hill, or forwards
 // in R), and driving off with the handbrake still on. No DOM: main.js shows the text.
 
-/** Below this speed (m/s) the car counts as still. The 12% stall creep (~1.7 cm/s) is above it. */
-export const ROLL_MIN_SPEED = 0.01;
-/** The car must keep rolling this long (s) before the warning shows, so a collision bounce does not flash it. */
-export const ROLL_WARN_AFTER_S = 0.3;
+/** Below this speed (m/s) the car counts as still (numeric jitter). */
+export const ROLL_MIN_SPEED = 0.005;
+/** The car must roll this far (m) against its gear without stopping before the warning shows: the
+ * warning waits until the movement can be seen. A quick roll gets there fast (0.5 m/s: 0.5 s); the
+ * slow stall creep only after a while (12%: ~18 s), and a collision bounce not at all. */
+export const ROLL_WARN_DIST = 0.25;
 
 export const ROLL_BACK_TEXT = 'Mobil mundur! Injak rem';
 export const ROLL_FORWARD_TEXT = 'Mobil meluncur maju! Injak rem';
@@ -20,26 +22,26 @@ export function rollAgainstGear(gear, v) {
   return v < -ROLL_MIN_SPEED ? 'back' : null;
 }
 
-/** Times how long the car has rolled against its gear and gives the warning text once it is long enough. */
+/** Adds up how far the car has rolled against its gear and gives the warning text once it is far enough. */
 export class RollWatch {
-  #t = 0;
+  #dist = 0;
   #dir = null;
 
   /**
    * @param {'N'|1|2|3|4|5|6|'R'} gear
    * @param {number} v m/s
    * @param {number} dt s
-   * @returns {string | null} warning text, null while not rolling (or not long enough yet)
+   * @returns {string | null} warning text, null while not rolling (or not far enough yet)
    */
   update(gear, v, dt) {
     const dir = rollAgainstGear(gear, v);
-    this.#t = dir && dir === this.#dir ? this.#t + dt : 0;
+    this.#dist = !dir ? 0 : (dir === this.#dir ? this.#dist : 0) + Math.abs(v) * dt;
     this.#dir = dir;
-    if (!dir || this.#t < ROLL_WARN_AFTER_S - 1e-9) return null;
+    if (!dir || this.#dist < ROLL_WARN_DIST - 1e-9) return null;
     return dir === 'back' ? ROLL_BACK_TEXT : ROLL_FORWARD_TEXT;
   }
 
-  reset() { this.#t = 0; this.#dir = null; }
+  reset() { this.#dist = 0; this.#dir = null; }
 }
 
 /** Clutch engage at or above this counts as driving off. The hill-hold bite window is ~0.16-0.35. */

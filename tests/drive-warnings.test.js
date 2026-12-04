@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  rollAgainstGear, RollWatch, ROLL_BACK_TEXT, ROLL_FORWARD_TEXT, ROLL_MIN_SPEED, ROLL_WARN_AFTER_S,
+  rollAgainstGear, RollWatch, ROLL_BACK_TEXT, ROLL_FORWARD_TEXT, ROLL_MIN_SPEED, ROLL_WARN_DIST,
   drivingAgainstHandbrake, HandbrakeWatch, HANDBRAKE_TEXT, HANDBRAKE_WARN_AFTER_S, HANDBRAKE_STALL_TEXT,
   HANDBRAKE_STALL_WINDOW_S,
 } from '../src/drive-warnings.js'
@@ -21,18 +21,15 @@ test('rollAgainstGear: backwards in N or a forward gear, forwards in R', () => {
   assert.equal(rollAgainstGear('N', -ROLL_MIN_SPEED / 2), null, 'below the threshold counts as still')
 })
 
-test('rollAgainstGear: the 12% and 18% stall creep count as rolling back', () => {
-  assert.equal(rollAgainstGear(1, -stallCreepSpeed(Math.atan(0.12))), 'back')
-  assert.equal(rollAgainstGear(1, -stallCreepSpeed(Math.atan(0.18))), 'back')
-})
-
-test('RollWatch: warns only after rolling back for ROLL_WARN_AFTER_S', () => {
+test('RollWatch: warns once the car has rolled ROLL_WARN_DIST', () => {
   const w = new RollWatch()
+  const v = -0.5
+  const n = Math.round(ROLL_WARN_DIST / (-v * FRAME))
   let text = null
-  for (let i = 0; i < frames(ROLL_WARN_AFTER_S); i++) text = w.update(1, -0.3, FRAME)
-  assert.equal(text, null, 'not yet on the frame the time is reached for the first time')
-  assert.equal(w.update(1, -0.3, FRAME), ROLL_BACK_TEXT)
-  assert.equal(w.update(1, -0.3, FRAME), ROLL_BACK_TEXT, 'keeps warning while rolling')
+  for (let i = 0; i < n - 1; i++) text = w.update(1, v, FRAME)
+  assert.equal(text, null, 'not yet before the distance is reached')
+  assert.equal(w.update(1, v, FRAME), ROLL_BACK_TEXT)
+  assert.equal(w.update(1, v, FRAME), ROLL_BACK_TEXT, 'keeps warning while rolling')
   assert.equal(w.update(1, 0, FRAME), null, 'stopped: no warning')
 })
 
@@ -42,10 +39,21 @@ test('RollWatch: a short bounce backwards does not warn', () => {
   for (let i = 0; i < frames(1); i++) assert.equal(w.update(1, 2, FRAME), null)
 })
 
+test('RollWatch: the stall creep warns only after it has moved the car visibly', () => {
+  for (const grade of [0.12, 0.18]) {
+    const v = -stallCreepSpeed(Math.atan(grade))
+    const w = new RollWatch()
+    for (let i = 0; i < frames(3); i++) assert.equal(w.update(1, v, FRAME), null, `${grade * 100}%: no warning in the first 3 s`)
+    let warned = false
+    for (let i = 0; i < frames(60) && !warned; i++) warned = w.update(1, v, FRAME) !== null
+    assert.ok(warned, `${grade * 100}%: warns once the creep has covered ${ROLL_WARN_DIST} m`)
+  }
+})
+
 test('RollWatch: rolling forward in R gives the forward text', () => {
   const w = new RollWatch()
   let text = null
-  for (let i = 0; i < frames(0.5); i++) text = w.update('R', 0.4, FRAME)
+  for (let i = 0; i < frames(1); i++) text = w.update('R', 0.4, FRAME)
   assert.equal(text, ROLL_FORWARD_TEXT)
 })
 
