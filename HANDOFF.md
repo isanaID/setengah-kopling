@@ -7,7 +7,7 @@ Dokumen ini untuk Claude Code yang melanjutkan proyek ini. Baca seluruhnya sebel
 - **Nama kerja:** Setengah Kopling. Sejak 2026-12-01 folder, judul halaman, README, dan kunci `localStorage` sudah memakai nama ini (dulu `leftlane-g29`).
 - **Apa:** simulator belajar mengemudi **mobil manual (kopling)** yang berjalan di browser. Mode matic mungkin ditambahkan nanti, tapi fokus sekarang manual.
 - **Pengguna:** orang Indonesia yang belajar nyetir. Ini asumsi yang belum dikonfirmasi pemilik. Jalan Indonesia: lajur kiri, setir kanan.
-- **Hardware pemilik:** Logitech G29 (setir dan 3 pedal, termasuk kopling) ditambah shifter USB merek lain, `A7 Gear Shift`, yang dicolok langsung ke komputer. Terukur 2026-12-02: shifter tampil sebagai gamepad kedua dalam mode game controller, satu tombol per gigi (bagian 4). Dukungannya ada di branch `feat/shifter` dan belum diuji di hardware (bagian 6, Langkah 1).
+- **Hardware pemilik:** Logitech G29 (setir dan 3 pedal, termasuk kopling) ditambah shifter USB merek lain, `A7 Gear Shift`, yang dicolok langsung ke komputer. Terukur 2026-12-02: shifter tampil sebagai gamepad kedua dalam mode game controller, satu tombol per gigi (bagian 4). Dukungannya sudah di `main` sejak 2026-12-04 (PR #8) dan belum diuji di hardware (bagian 6, Langkah 1).
 - **Tempat uji hardware (2026-12-01):** G29 dan shifter dicolok ke **PC Windows** pemilik, bukan Mac. Kode dikembangkan dan disajikan dari Mac, lalu dibuka di Chrome Windows lewat LAN (lihat bagian 2).
 - **Inti nilai produk:** melatih skill yang mahal dan menegangkan kalau dilatih di mobil sungguhan: titik gigit kopling, start tanjakan tanpa mundur atau mesin mati, merayap di kemacetan, parkir.
 
@@ -36,6 +36,23 @@ bunx serve .        # atau: python3 -m http.server 8000
 ### Kerja langsung di PC Windows (sejak 2026-12-02)
 
 Sejak 2026-12-02 pemilik melanjutkan di PC Windows tempat G29 terpasang. Repo di-clone di sana dan disajikan dari `http://localhost:8765`, yang dianggap secure context, jadi WebHID jalan tanpa flag. Langkah persiapannya ada di `docs/handoffs/2026-12-02-windows-handoff.md`. Server LAN dari Mac (`sk-lan`) sudah dihentikan. Cara LAN di bawah tetap berlaku kalau kelak kode disajikan dari Mac lagi.
+
+### Pembagian kerja Mac dan Windows (sejak 2026-12-04)
+
+Pemilik bekerja di dua mesin dengan pembagian ini:
+
+- **Windows (G29 dan A7 terpasang):** mekanik dan fisika (drivetrain, kopling, mesin, tanjakan, gerak mobil), input dan shifter, force feedback, dan semua uji yang butuh hardware.
+- **Mac:** aset grafis (model, tekstur, material, cahaya), tampilan scene, dan gaya UI (`src/style.css`).
+
+Aturannya:
+
+- Tiap mesin bekerja di branch sendiri dari `main` dan membuka PR kecil. Mulai tiap sesi dengan `git checkout main` lalu `git pull`, baru buat branch.
+- Kode fisika tidak mengimpor three.js. Kode grafis hanya membaca state fisika (posisi, arah, putaran roda, lampu) dan tidak mengubahnya.
+- Saat ini `src/car.js` dan `src/world.js` masih mencampur fisika dan grafis, dan setup render ada di `src/main.js`. Pemisahannya dikerjakan di Mac. Sampai PR itu di-merge, Windows tidak mengubah `src/car.js` dan `src/world.js`. Sesudahnya, §3 menyebut berkas mana yang grafis dan mana yang fisika.
+- `src/main.js` dipakai kedua mesin. Ubah seperlunya (wiring) dan sebutkan perubahannya di PR.
+- Catatan sesi ditulis di handoff per mesin: `docs/handoffs/<tanggal>-<topik>-windows.md` atau `...-mac.md`. Di `HANDOFF.md`, tiap mesin hanya mengubah status langkah yang dikerjakannya, supaya dua PR jarang bentrok di berkas yang sama.
+- Aset grafis baru masuk folder `assets/`. Proyek ini tanpa build step, jadi loader tambahan (misalnya `GLTFLoader` untuk model glTF) disalin ke `vendor/` seperti three.js.
+- Sesudah aset grafis baru di-merge, uji di Windows: FPS tetap stabil dan input terasa tanpa jeda. Mac dan QA headless (SwiftShader) tidak mewakili GPU dan layar PC itu.
 
 ### Uji hardware dari PC Windows lewat LAN
 
@@ -101,8 +118,8 @@ Kunci `localStorage`: `setengah-kopling.mapping.v2` (mapping input, termasuk shi
 - Wizard kalibrasi selesai. **Arah setir benar** dengan default: "Balik arah setir" tidak perlu dicentang.
 - **FFB terasa agak lemah, bahkan di slider 100%.** Penyebabnya di `computeForce()`: tarikan ke tengah sebanding linear dengan `steer` (±450°), jadi di 30° setir gayanya cuma ~4% dari maksimal. **Sudah diperbaiki** di PR #7 (`bfd0dda`: tarikan ke tengah naik cepat di sudut kecil, default slider 100%; `bfef8a8`: setir diam tetap di tempatnya saat mobil berhenti) dan sudah di `main`. Pesan kedua commit itu mencatat hasilnya terasa benar di G29 pemilik; angkanya tidak diukur ulang di sprint shifter.
 
-### Sprint shifter (branch `feat/shifter`, 2026-12-02 sampai 2026-12-03): lulus di simulasi, belum di hardware
-Commit sprint ada di `git log --oneline main..feat/shifter`; perbaikan `dt` sesudah final QA (`0264c11`) ada di sana juga. Belum di-merge ke `main`. Sumber angka: `.superpowers/sdd/shifter/` (berkas lokal, tidak masuk git).
+### Sprint shifter (2026-12-02 sampai 2026-12-03, di-merge lewat PR #8): lulus di simulasi, belum di hardware
+Commit sprint masuk `main` lewat PR #8 (merge `6ce3a1e`, 2026-12-04), termasuk perbaikan `dt` sesudah final QA (`0264c11`). Isi `main` sesudah merge sama persis dengan commit terakhir yang diuji (`2714212`). Sumber angka: `.superpowers/sdd/shifter/` (berkas lokal, tidak masuk git).
 - **Test Node:** 395 test, 395 lulus, 0 gagal (`npm test`, 2026-12-03, log `task-6-suite.log`). Sebelum sprint `main` punya 179 test (diukur ulang dari `git archive main`). Angka lama di bagian ini (100, 139, 154) adalah angka pada hari itu.
 - **QA per sprint:**
   - Sprint 1 (modul murni, Node): PASS, 270 test lulus (`sprint1-qa.md`).
@@ -162,7 +179,7 @@ Kalau tidak ada baris kedua dan memindah gigi mengetik karakter di editor teks, 
 
 ## 5. Masalah yang sudah diketahui di kode
 
-1. ~~`findPad()` hanya memilih satu gamepad, jadi shifter mode game controller tidak terbaca.~~ Selesai 2026-12-03 di branch `feat/shifter` (belum di-merge, belum teruji di hardware). Penggantinya `src/devices.js`: `findPad()` diganti `listPads()`, `padById(id)`, dan `findWheel()`. Tiap peran di mapping `.v2` menyimpan `device` (`gamepad.id`). `findWheel()` hanya dipakai untuk peran ber-`device: null` (hasil migrasi dari `.v1`), memilih gamepad yang namanya mirip setir Logitech, lalu gamepad pertama, dan melewati gamepad shifter kecuali namanya terlihat seperti setir. Batas yang diketahui: dua gamepad dengan `id` sama (misalnya dua pedal identik) tidak dibedakan, yang pertama yang dipakai (spec shifter §9).
+1. ~~`findPad()` hanya memilih satu gamepad, jadi shifter mode game controller tidak terbaca.~~ Selesai 2026-12-03 di branch `feat/shifter`, di-merge 2026-12-04 lewat PR #8, belum teruji di hardware. Penggantinya `src/devices.js`: `findPad()` diganti `listPads()`, `padById(id)`, dan `findWheel()`. Tiap peran di mapping `.v2` menyimpan `device` (`gamepad.id`). `findWheel()` hanya dipakai untuk peran ber-`device: null` (hasil migrasi dari `.v1`), memilih gamepad yang namanya mirip setir Logitech, lalu gamepad pertama, dan melewati gamepad shifter kecuali namanya terlihat seperti setir. Batas yang diketahui: dua gamepad dengan `id` sama (misalnya dua pedal identik) tidak dibedakan, yang pertama yang dipakai (spec shifter §9).
 2. ~~Gigi palsu~~: selesai 2026-12-01, diganti `src/drivetrain.js`.
 3. ~~Dunia datar, jadi skenario tanjakan belum mungkin.~~ Selesai 2026-12-02, ada area latihan tanjakan (`src/hills.js`).
 4. `computeForce()` ad hoc: self-centring yang naik dengan kecepatan, damping saat diam, rumble, hentakan. Belum ada getaran mesin.
@@ -172,14 +189,14 @@ Kalau tidak ada baris kedua dan memindah gigi mengetik karakter di editor teks, 
 8. `ffb.setForce()` dipanggil tiap frame. Sudah di-throttle (satu laporan dalam perjalanan, kirim ulang hanya kalau berubah atau setelah 250 ms), tapi belum diukur latensinya di hardware.
 9. Test otomatis (`tests/`, 395 test) mencakup drivetrain, tanjakan, FFB, input, dan shifter (mapping, posisi tuas, aturan tuas, kedua wizard, panel perangkat). Bagian lain (penguji, AI, HUD) masih diuji dengan skrip Playwright di luar repo (lihat bagian 8).
 10. Server `python3 -m http.server` tidak mengirim `Cache-Control`. Setelah kode berubah, Chrome bisa memakai modul lama dan game membeku. Muat ulang dengan Ctrl+F5 (Windows) atau centang *Disable cache* di DevTools.
-11. ~~Sesudah navigasi ulang pertama di sebuah tab, kopling keyboard (`kbClutch`) terbaca hampir penuh tanpa Shift selama sekitar 2 detik.~~ Diperbaiki 2026-12-03 di `feat/shifter`: `dt` di `src/main.js` diberi batas bawah 0. Penyebabnya, frame pertama bisa mendapat `dt` negatif karena `last = performance.now()` diambil saat modul dievaluasi, lalu ramp lepas kopling (`src/input.js:239`) berjalan mundur. Cacat ini ada sejak `8f96bd4` di `main`. Final QA sprint shifter mereproduksi dampaknya: sesudah navigasi ulang pertama di sebuah tab, tuas A7 tiruan (gamepad simulasi) memasukkan gigi tanpa kopling dan tanpa peringatan dalam jendela itu. Batas bawah ini tidak dijaga test otomatis, karena `src/main.js` tidak bisa diimpor test Node; penjaganya probe Playwright di luar repo (`final-qa-dtfix.md`, P1).
+11. ~~Sesudah navigasi ulang pertama di sebuah tab, kopling keyboard (`kbClutch`) terbaca hampir penuh tanpa Shift selama sekitar 2 detik.~~ Diperbaiki 2026-12-03 di `feat/shifter` (di `main` sejak PR #8): `dt` di `src/main.js` diberi batas bawah 0. Penyebabnya, frame pertama bisa mendapat `dt` negatif karena `last = performance.now()` diambil saat modul dievaluasi, lalu ramp lepas kopling (`src/input.js:239`) berjalan mundur. Cacat ini ada sejak `8f96bd4` di `main`. Final QA sprint shifter mereproduksi dampaknya: sesudah navigasi ulang pertama di sebuah tab, tuas A7 tiruan (gamepad simulasi) memasukkan gigi tanpa kopling dan tanpa peringatan dalam jendela itu. Batas bawah ini tidak dijaga test otomatis, karena `src/main.js` tidak bisa diimpor test Node; penjaganya probe Playwright di luar repo (`final-qa-dtfix.md`, P1).
 
 ## 6. Urutan pekerjaan berikutnya
 
 Kerjakan berurutan. Setiap langkah punya kriteria selesai.
 
 ### Langkah 1: Input multi-perangkat dan shifter: CODE-COMPLETE 2026-12-03 (belum `complete`)
-> Kode dan test selesai di branch `feat/shifter` (belum di-merge; daftar commit-nya: `git log --oneline main..feat/shifter`). Belum `complete`, karena uji di hardware asli belum dilakukan. Satu keputusan spec diubah di tengah sprint dan menunggu persetujuan pemilik: §10 no. 2, `findWheel()` tidak lagi melewati shifter yang `id`-nya terlihat seperti setir (lihat spec). Desain akhir ada di `docs/superpowers/specs/2026-12-02-shifter-design.md` (§7 desain, §9 risiko, §10 keputusan), kontraknya di `docs/superpowers/contracts/2026-12-02-shifter-contract.md`. Hasil uji di simulasi ada di §4. Teks rencana di bawah daftar uji adalah rencana awal, disimpan sebagai riwayat: bentuk akhirnya beda (peran `gear` jadi blok `shifter` di mapping `.v2`, ada aturan "netral dulu", wizard shifter terpisah).
+> Kode dan test sudah di `main`: PR #8 di-merge 2026-12-04 (`6ce3a1e`), sebelum uji hardware. Belum `complete`, karena uji di hardware asli belum dilakukan. Satu keputusan spec diubah di tengah sprint dan masih menunggu keputusan eksplisit pemilik: §10 no. 2, `findWheel()` tidak lagi melewati shifter yang `id`-nya terlihat seperti setir (lihat spec). Desain akhir ada di `docs/superpowers/specs/2026-12-02-shifter-design.md` (§7 desain, §9 risiko, §10 keputusan), kontraknya di `docs/superpowers/contracts/2026-12-02-shifter-contract.md`. Hasil uji di simulasi ada di §4. Teks rencana di bawah daftar uji adalah rencana awal, disimpan sebagai riwayat: bentuk akhirnya beda (peran `gear` jadi blok `shifter` di mapping `.v2`, ada aturan "netral dulu", wizard shifter terpisah).
 
 **Yang dikerjakan:** mapping `.v2` per perangkat dengan migrasi dari `.v1`, registry gamepad, posisi tuas untuk tiga mode (tombol, keyboard, grid), aturan tuas, wizard "Kalibrasi shifter", rem tangan dari posisi P, dan panel `#devices` di menu.
 
@@ -192,7 +209,7 @@ Kerjakan berurutan. Setiap langkah punya kriteria selesai.
 
 #### Daftar uji di PC Windows (sumber kebenaran untuk sesi berikutnya)
 
-Siapkan dulu: branch `feat/shifter` belum ada di remote, jadi push dulu dari Mac (push butuh izin pemilik, belum dilakukan per 2026-12-03). Sesudah itu, di Windows: `git fetch origin`, lalu `git checkout feat/shifter`. Sajikan dari `http://localhost:8765`, G29 dan A7 terpasang, G HUB ditutup, muat ulang paksa (Ctrl+F5). Tekan satu tombol di G29 dan satu di A7 supaya browser mendaftarkan keduanya. Panel di menu (bagian "Setir & pedal") menampilkan tombol yang aktif per perangkat (`tombol aktif: ...`) dan posisi tuas, jadi Console dipakai hanya di butir 0 dan butir 3 (dan untuk pencatat opsional di butir 1). Panel hanya digambar ulang selama menu terbuka, dan membuka menu menjeda permainan, jadi panel dan `#gear` tidak bisa diamati dalam satu gerakan tuas. Catat tiap hasil di handoff berikutnya, termasuk yang gagal.
+Siapkan dulu, di Windows: `git checkout main`, lalu `git pull`. Kode shifter sudah di `main`. Sajikan dari `http://localhost:8765`, G29 dan A7 terpasang, G HUB ditutup, muat ulang paksa (Ctrl+F5). Tekan satu tombol di G29 dan satu di A7 supaya browser mendaftarkan keduanya. Panel di menu (bagian "Setir & pedal") menampilkan tombol yang aktif per perangkat (`tombol aktif: ...`) dan posisi tuas, jadi Console dipakai hanya di butir 0 dan butir 3 (dan untuk pencatat opsional di butir 1). Panel hanya digambar ulang selama menu terbuka, dan membuka menu menjeda permainan, jadi panel dan `#gear` tidak bisa diamati dalam satu gerakan tuas. Catat tiap hasil di handoff berikutnya, termasuk yang gagal.
 
 0. **Migrasi dari kalibrasi lama.** Kalau browser itu sudah pernah mengkalibrasi G29 (kunci `setengah-kopling.mapping.v1` ada di `localStorage`), muat halaman tanpa kalibrasi ulang. Harapan: blok G29 di panel menampilkan "setir, gas, rem, tombol", ditambah "kopling" kalau pedal kopling ikut dikalibrasi waktu itu (langkah kopling yang dilewati tidak menambahkannya), blok A7 menampilkan "belum dipetakan", dan ada baris "Shifter belum dikalibrasi. Hubungkan shifter lalu klik Kalibrasi shifter.". Di Console: `Object.keys(localStorage)` memuat `.v2` dan `.v1`. Catat: lolos atau tidak, dan isi blok yang tampil.
 1. **Wizard shifter merekam A7 asli.** Klik "Kalibrasi shifter" dan ikuti 9 langkah (netral, gigi 1 sampai 6, R, rem tangan). Harapan: tiap langkah gigi berlanjut sendiri sesudah tombolnya ditekan ("Tombol #n dipilih."; di langkah R, tombol 5 yang ikut menyala ditolak dengan pesan "Tombol #5 sudah dipakai gigi 6, menunggu yang lain", dan itu normal), toast "Kalibrasi shifter tersimpan", dan blok A7 menampilkan "shifter · tuas: netral · rem tangan: lepas". Lalu mulai "Latihan tanjakan" dan coba:
@@ -338,4 +355,4 @@ Hal yang hanya bisa diverifikasi di hardware (arah FFB, mapping asli, shifter) h
 
 ## 9. Prompt pertama yang disarankan
 
-> Baca HANDOFF.md, terutama §6 Langkah 1 "Daftar uji di PC Windows". Status terbaru sprint shifter ada di HANDOFF.md, bukan di `docs/handoffs/2026-12-02-shifter-handoff.md`: berkas itu handoff perencanaan sebelum kode ditulis, dan bagian status serta "Cara melanjutkan"-nya sudah usang (hanya riwayat). Kode shifter ada di branch `feat/shifter` (status `code-complete`, belum di-merge). Branch itu harus sudah di-push dari Mac lebih dulu (push butuh izin pemilik, belum dilakukan per 2026-12-03); sesudah itu jalankan `git fetch origin` lalu `git checkout feat/shifter`. Aku kerja di PC Windows dengan G29 dan shifter A7 terpasang. Jalankan daftar uji butir 0 sampai 10 berurutan dan catat tiap hasil, termasuk yang gagal, di handoff baru. Jangan menulis ulang kode Langkah 1. Ikuti bagian "Cara kerja proyek ini" di `docs/handoffs/2026-12-02-windows-handoff.md`.
+> Baca HANDOFF.md, terutama §6 Langkah 1 "Daftar uji di PC Windows". Status terbaru sprint shifter ada di HANDOFF.md, bukan di `docs/handoffs/2026-12-02-shifter-handoff.md`: berkas itu handoff perencanaan sebelum kode ditulis, dan bagian status serta "Cara melanjutkan"-nya sudah usang (hanya riwayat). Kode shifter sudah di `main` (PR #8, status `code-complete`), jadi jalankan `git checkout main` lalu `git pull` dulu. Aku kerja di PC Windows dengan G29 dan shifter A7 terpasang. Jalankan daftar uji butir 0 sampai 10 berurutan dan catat tiap hasil, termasuk yang gagal, di handoff baru `docs/handoffs/<tanggal>-shifter-hardware-windows.md` di branch `docs/...` sendiri. Ikuti pembagian kerja di §2 "Pembagian kerja Mac dan Windows". Jangan menulis ulang kode Langkah 1. Ikuti bagian "Cara kerja proyek ini" di `docs/handoffs/2026-12-02-windows-handoff.md`.
