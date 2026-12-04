@@ -7,7 +7,7 @@ Dokumen ini untuk Claude Code yang melanjutkan proyek ini. Baca seluruhnya sebel
 - **Nama kerja:** Setengah Kopling. Sejak 2026-12-01 folder, judul halaman, README, dan kunci `localStorage` sudah memakai nama ini (dulu `leftlane-g29`).
 - **Apa:** simulator belajar mengemudi **mobil manual (kopling)** yang berjalan di browser. Mode matic mungkin ditambahkan nanti, tapi fokus sekarang manual.
 - **Pengguna:** orang Indonesia yang belajar nyetir. Ini asumsi yang belum dikonfirmasi pemilik. Jalan Indonesia: lajur kiri, setir kanan.
-- **Hardware pemilik:** Logitech G29 (setir dan 3 pedal, termasuk kopling) ditambah **shifter USB merek lain** (bukan Driving Force Shifter G29) yang dicolok langsung ke komputer. Mode kerja shifter belum diketahui, lihat bagian 4.
+- **Hardware pemilik:** Logitech G29 (setir dan 3 pedal, termasuk kopling) ditambah shifter USB merek lain, `A7 Gear Shift`, yang dicolok langsung ke komputer. Terukur 2026-12-02: shifter tampil sebagai gamepad kedua dalam mode game controller, satu tombol per gigi (bagian 4). Dukungannya ada di branch `feat/shifter` dan belum diuji di hardware (bagian 6, Langkah 1).
 - **Tempat uji hardware (2026-12-01):** G29 dan shifter dicolok ke **PC Windows** pemilik, bukan Mac. Kode dikembangkan dan disajikan dari Mac, lalu dibuka di Chrome Windows lewat LAN (lihat bagian 2).
 - **Inti nilai produk:** melatih skill yang mahal dan menegangkan kalau dilatih di mobil sungguhan: titik gigit kopling, start tanjakan tanpa mundur atau mesin mati, merayap di kemacetan, parkir.
 
@@ -31,7 +31,7 @@ bunx serve .        # atau: python3 -m http.server 8000
 
 - Buka di **Chrome atau Edge desktop** lewat `http://localhost`. WebHID dan Gamepad API butuh secure context, dan `file://` tidak cukup. Safari dan Firefox tidak punya WebHID.
 - Tidak ada build step. three.js r187 disertakan di `vendor/` (`three.module.js` mengimpor `three.core.js`) dan dipetakan lewat import map di `index.html`.
-- Handle debug ada di `window.__sim`: `{ car, traffic, input, ffb, startScenario, SCENARIOS, exam }`.
+- Handle debug ada di `window.__sim`: `{ car, traffic, input, ffb, gate, startScenario, SCENARIOS, exam }`. `gate` adalah `LeverGate` milik shifter (`src/main.js:434`).
 
 ### Kerja langsung di PC Windows (sejak 2026-12-02)
 
@@ -53,9 +53,9 @@ Sejak 2026-12-02 pemilik melanjutkan di PC Windows tempat G29 terpasang. Repo di
 
 | File | Isi | Catatan |
 |---|---|---|
-| `index.html` | Kerangka UI: menu, kalibrasi, hasil, HUD | Judul sudah "Setengah Kopling" |
-| `src/style.css` | Gaya UI | |
-| `src/main.js` | Loop utama, wiring menu, HUD, minimap, audio, tabrakan, rev LED | RPM, LED, dan suara memakai rpm dari drivetrain. Event drivetrain jadi peringatan (`showDrivetrainEvents`) dan banner MESIN MATI |
+| `index.html` | Kerangka UI: menu, kalibrasi, hasil, HUD | Judul sudah "Setengah Kopling". Menu punya `#devices` (panel perangkat) dan tombol "Kalibrasi setir", "Kalibrasi shifter", "Reset mapping" |
+| `src/style.css` | Gaya UI | Blok perangkat `#devices` memakai kelas `.status` dan warna yang sudah ada |
+| `src/main.js` | Loop utama, wiring menu, HUD, minimap, audio, tabrakan, rev LED | RPM, LED, dan suara memakai rpm dari drivetrain. Event drivetrain jadi peringatan (`showDrivetrainEvents`) dan banner MESIN MATI. Memegang satu `LeverGate` (`applyDriverActions`), dua wizard di overlay `#calib`, dan `renderDevicesMonitor()` untuk panel perangkat |
 | `src/world.js` | Geometri bundaran 4 lengan, `roadQuery()`, jalur AI `buildPath()`, pembangunan scene | Bundaran datar (y = 0) ditambah area latihan tanjakan di tenggara, pusatnya (150, 150). `roadQuery()` memanggil `hillQuery()` dan mengembalikan zona `hill`, `hill-verge`, `hill-grass` |
 | `src/car.js` | Mesh mobil, kokpit setir kanan, `PlayerCar` (model sepeda kinematik dengan batas grip) | Kecepatan memanjang (`v`) dimiliki `Drivetrain`; `PlayerCar.update()` memanggil `drivetrain.step()`. Pitch dan tinggi mobil dari `pitchAt()`/`heightAt()`, dan kemiringan jalan diteruskan ke drivetrain sebagai `slope` |
 | `src/drivetrain.js` | Mesin, kopling slip/kunci, gigi N/1–6/R, mesin mati, rem, sub-step 1/240 s | Modul murni tanpa DOM. `PARAMS` berisi semua konstanta. Event: `grind`, `stall`, `started`, `startRefused` |
@@ -63,8 +63,13 @@ Sejak 2026-12-02 pemilik melanjutkan di PC Windows tempat G29 terpasang. Repo di
 | `src/engine-curve.js` | Kurva torsi `torqueAt(rpm)` | Plateau lemah di 450–560 rpm supaya mesin bisa mati |
 | `src/auto-clutch.js` | Kopling otomatis (pedal virtual) saat pedal kopling tidak dikalibrasi | Dipakai kalau `input.clutch === null` |
 | `src/traffic.js` | AI: ikut jalur, beri jalan di garis give-way, jaga jarak, sein | |
-| `src/input.js` | Keyboard dan Gamepad API, mapping di `localStorage`, `Calibrator` | Hanya membaca **satu** gamepad. Gigi: tombol 1–6/N/R, Shift = kopling, I = start; tombol G29 opsional `gearUp`/`gearDown`/`start` dari kalibrasi |
-| `tests/*.test.js` | Test unit Node (154 test) untuk drivetrain, input, dan tanjakan. File baru: `tests/hills.test.js`, `tests/drivetrain-slope.test.js` | Jalankan `npm test` atau `node --test "tests/*.test.js"` (Node 22 ke atas; bentuk `node --test tests/` gagal di Node 22). Pakai kutip ganda: cmd.exe di Windows tidak membuang kutip tunggal, sehingga node mencari nama berkas yang memuat kutip, menemukan 0 test, dan tetap keluar dengan kode 0 |
+| `src/devices.js` | Registry gamepad: `listPads()`, `padById(id)`, `findWheel(excludeIds)`, `isWheelId()` | Perangkat dicocokkan lewat `gamepad.id`, bukan `index`. Modul tanpa DOM |
+| `src/mapping.js` | Mapping `.v2` di `localStorage`: `loadMapping()`, `saveMapping()`, `resetMapping()`, `migrateV1()`, `migrateKey()`, `needsGearButtonsHint()` | Tanpa DOM. Tiap peran setir/pedal/tombol menyimpan `device` (`id` gamepad, atau `null` = `findWheel()`). Isi `shifter` ada di komentar tipe di berkas ini |
+| `src/shifter.js` | `LeverReader` (keadaan mentah jadi posisi tuas 1–6/R/netral untuk mode tombol, keyboard, grid), `LeverGate` (aturan netral dulu), `ReconnectSync` | Modul murni tanpa DOM. Tombol di luar `gears` (Low/Hi) diabaikan |
+| `src/shifter-calib.js` | `ShifterCalibrator`: wizard "Kalibrasi shifter", 9 langkah (netral, gigi 1–6, R, rem tangan) | Mendeteksi mode dari langkah gigi 1. Gigi 2–6, R, dan rem tangan boleh dilewati. Tombol yang sudah dipakai ditolak dengan pesan |
+| `src/device-panel.js` | Isi panel `#devices`: `describeDevices()`, `devicesHtml()`, `roleOwners()` | Satu blok per gamepad (nama, peran, axis, tombol aktif), plus satu baris status shifter kalau tidak ada blok yang memuatnya |
+| `src/input.js` | Keyboard dan Gamepad API, `Input`, wizard setir `Calibrator` | Membaca **semua** gamepad: tiap peran membaca `padById(peran.device)`, atau `findWheel()` kalau `device` `null`. `state.lever` = posisi tuas (`undefined` tanpa shifter), `state.handbrake` = Spasi atau rem tangan shifter. Gigi: tombol 1–6/N/R, Shift = kopling, I = start; tombol opsional `gearUp`/`gearDown`/`start` dari kalibrasi. Mengekspor ulang fungsi mapping supaya `main.js` tidak berubah |
+| `tests/*.test.js` | Test unit Node (**395 test**, diukur 2026-12-03) untuk drivetrain, input, tanjakan, FFB, dan shifter | Berkas: `drivetrain-*.test.js`, `hills.test.js`, `ffb.test.js`, `input.test.js` (diperluas), dan baru di sprint shifter: `devices.test.js`, `mapping.test.js`, `shifter.test.js`, `shifter-calib.test.js`, `shifter-calib-roles.test.js`, `device-panel.test.js`, `lever-resync.test.js`. Jalankan `npm test` atau `node --test "tests/*.test.js"` (Node 22 ke atas; bentuk `node --test tests/` gagal di Node 22). Pakai kutip ganda: cmd.exe di Windows tidak membuang kutip tunggal, sehingga node mencari nama berkas yang memuat kutip, menemukan 0 test, dan tetap keluar dengan kode 0 |
 | `src/ffb.js` | Protokol FFB G29 via WebHID, `computeForce()` | |
 | `src/scenario.js` | `SCENARIOS`, `Examiner` (penilaian), `startPose()` | Masih skenario bundaran UK, ditambah skenario `hill` (Latihan tanjakan, mulai dari `HILL_START`). Di skenario ini `Examiner` hanya mencatat tabrakan |
 
@@ -76,7 +81,7 @@ Konvensi koordinat (penting, dipakai di semua file):
 - Di frame lokal mobil, depan = +z dan kiri = +x. Pengemudi duduk di x = -0.38 (kanan).
 - `input.steer` bernilai -1..1, positif = kanan. Sudut setir = `steer * range / 2` derajat. Rasio kemudi 15:1.
 
-Kunci `localStorage`: `setengah-kopling.mapping.v1` (mapping input) dan `setengah-kopling.settings.v1` (pengaturan). `migrateKey()` di `src/input.js` memindahkan isi kunci lama `leftlane-g29.*` sekali saat halaman dimuat, jadi kalibrasi lama tidak hilang. Kalau bentuk mapping berubah (misalnya Langkah 1), naikkan versinya ke `.v2` dan tulis migrasi dari `.v1`.
+Kunci `localStorage`: `setengah-kopling.mapping.v2` (mapping input, termasuk shifter) dan `setengah-kopling.settings.v1` (pengaturan). Mapping lama di `setengah-kopling.mapping.v1` dimigrasi ke `.v2` oleh `loadMapping()` di `src/mapping.js`: kalau `.v2` belum ada, `.v1` diubah (`migrateV1()`) lalu ditulis ke `.v2`. Kunci `.v1` dibiarkan dan hanya dihapus oleh tombol "Reset mapping" (`resetMapping()` menghapus `.v2` dan `.v1`, supaya `.v1` tidak dimigrasi balik). `migrateKey()` (sekarang di `src/mapping.js`, diekspor ulang oleh `src/input.js`) memindahkan isi kunci lama `leftlane-g29.*` sekali saat halaman dimuat, jadi kalibrasi lama tidak hilang. Kalau bentuk mapping berubah lagi, naikkan versinya ke `.v3` dan tulis migrasi dari `.v2`.
 
 ## 4. Status verifikasi
 
@@ -94,11 +99,23 @@ Kunci `localStorage`: `setengah-kopling.mapping.v1` (mapping input) dan `setenga
 - Laporan output (constant force `11 08 xx 80 ...` dan LED) diterima perangkat: tombol "Tes" menggerakkan setir.
 - **Arah FFB benar** dengan default: "Balik arah FFB" tidak perlu dicentang.
 - Wizard kalibrasi selesai. **Arah setir benar** dengan default: "Balik arah setir" tidak perlu dicentang.
-- **FFB terasa agak lemah, bahkan di slider 100%.** Penyebabnya di `computeForce()`: tarikan ke tengah sebanding linear dengan `steer` (±450°), jadi di 30° setir gayanya cuma ~4% dari maksimal. Usulan perbaikan: kurva yang naik cepat di sudut kecil, plus default slider 100%.
+- **FFB terasa agak lemah, bahkan di slider 100%.** Penyebabnya di `computeForce()`: tarikan ke tengah sebanding linear dengan `steer` (±450°), jadi di 30° setir gayanya cuma ~4% dari maksimal. **Sudah diperbaiki** di PR #7 (`bfd0dda`: tarikan ke tengah naik cepat di sudut kecil, default slider 100%; `bfef8a8`: setir diam tetap di tempatnya saat mobil berhenti) dan sudah di `main`. Pesan kedua commit itu mencatat hasilnya terasa benar di G29 pemilik; angkanya tidak diukur ulang di sprint shifter.
+
+### Sprint shifter (branch `feat/shifter`, 2026-12-02 sampai 2026-12-03): lulus di simulasi, belum di hardware
+Commit sprint ada di `git log --oneline main..feat/shifter`; perbaikan `dt` sesudah final QA (`0264c11`) ada di sana juga. Belum di-merge ke `main`. Sumber angka: `.superpowers/sdd/shifter/` (berkas lokal, tidak masuk git).
+- **Test Node:** 395 test, 395 lulus, 0 gagal (`npm test`, 2026-12-03, log `task-6-suite.log`). Sebelum sprint `main` punya 179 test (diukur ulang dari `git archive main`). Angka lama di bagian ini (100, 139, 154) adalah angka pada hari itu.
+- **QA per sprint:**
+  - Sprint 1 (modul murni, Node): PASS, 270 test lulus (`sprint1-qa.md`).
+  - Sprint 2 (input dan wizard, Node): PASS, 357 test lulus (`sprint2-qa.md`).
+  - Task 5 (panel perangkat, wizard, aturan tuas di game, Playwright): putaran 1 FAIL karena toast "Kalibrasi shifter tersimpan" tidak terlihat (di dalam `#hud` yang tersembunyi sebelum skenario pertama, atau di bawah overlay menu sesudahnya; 9 dari 10 MUST, 3 dari 3 SHOULD lulus; `task-5-qa.md`). Diperbaiki di `0d03e9a`. Putaran 2 PASS, 8 dari 8 pemeriksaan, suite 395 lulus (`task-5-qa-r2.md`).
+- **Smoke integrasi (Task 6, Playwright, G29 dan A7 tiruan):** PASS, 9 dari 9 langkah, dua run (`task-6-smoke.md`). Alurnya: mapping `.v1` lama termigrasi ke `.v2` tanpa kalibrasi ulang, wizard "Kalibrasi shifter", "Latihan tanjakan", gigi 1 dengan kopling lalu jalan, rem tangan dari tombol 8 menahan mobil, Backspace mengembalikan ke N dengan peringatan "Tuas ke netral, injak kopling, masukkan lagi" tanpa grind, "Reset mapping" mengosongkan shifter, mapping bertahan sesudah reload, dan `src/` tidak memuat id perangkat A7.
+- **Belum teruji di hardware:** semuanya yang menyangkut shifter di dalam game. Daftar ujinya ada di §6, Langkah 1.
+- Smoke menemukan dua hal: kopling keyboard terbaca sebagian sesudah reload (§5 no. 11, diperbaiki sesudah final QA mereproduksi dampaknya ke tuas), dan rasa rem tangan dengan kopling setengah (butir 10 di §6, dicatat).
 
 ### Belum pernah diuji dengan hardware
 - Rasa kopling dan tanjakan dengan pedal G29.
-- Shifter di dalam game (menunggu Langkah 1).
+
+Shifter di dalam game juga belum diuji di hardware. Itu dipindah ke daftar uji Windows di §6, Langkah 1.
 
 Riwayat, sebelum uji 2026-12-02:
 
@@ -123,7 +140,7 @@ Hasil snippet di bawah dengan shifter dan G29 terpasang:
 | Low/Hi | 9 |
 | netral | tidak ada |
 
-Tombol 6 tidak muncul. Karena shifter punya 6 gigi maju, drivetrain diberi gigi 6 (rasio 0,68, overdrive) di branch `feat/gigi-6`. Tombol 8 bisa dipakai untuk rem tangan di Langkah 1. Belum dicek apakah P dan Low/Hi berupa saklar yang tetap di posisinya atau tombol yang kembali sendiri.
+Tombol 6 tidak muncul. Karena shifter punya 6 gigi maju, drivetrain diberi gigi 6 (rasio 0,68, overdrive) di branch `feat/gigi-6`. Gigi 6 sudah ada di `main` (PR #6). Sprint shifter memakai tombol 8 sebagai rem tangan (langkah opsional di wizard "Kalibrasi shifter") dan mengabaikan tombol 9. Belum dicek apakah P dan Low/Hi berupa saklar yang tetap di posisinya atau tombol yang kembali sendiri (butir 2 di §6).
 
 Catatan asli sebelum pengukuran:
 
@@ -145,22 +162,68 @@ Kalau tidak ada baris kedua dan memindah gigi mengetik karakter di editor teks, 
 
 ## 5. Masalah yang sudah diketahui di kode
 
-1. `findPad()` hanya memilih satu gamepad (G29 diutamakan), jadi shifter mode game controller tidak terbaca.
+1. ~~`findPad()` hanya memilih satu gamepad, jadi shifter mode game controller tidak terbaca.~~ Selesai 2026-12-03 di branch `feat/shifter` (belum di-merge, belum teruji di hardware). Penggantinya `src/devices.js`: `findPad()` diganti `listPads()`, `padById(id)`, dan `findWheel()`. Tiap peran di mapping `.v2` menyimpan `device` (`gamepad.id`). `findWheel()` hanya dipakai untuk peran ber-`device: null` (hasil migrasi dari `.v1`), memilih gamepad yang namanya mirip setir Logitech, lalu gamepad pertama, dan melewati gamepad shifter kecuali namanya terlihat seperti setir. Batas yang diketahui: dua gamepad dengan `id` sama (misalnya dua pedal identik) tidak dibedakan, yang pertama yang dipakai (spec shifter §9).
 2. ~~Gigi palsu~~: selesai 2026-12-01, diganti `src/drivetrain.js`.
 3. ~~Dunia datar, jadi skenario tanjakan belum mungkin.~~ Selesai 2026-12-02, ada area latihan tanjakan (`src/hills.js`).
 4. `computeForce()` ad hoc: self-centring yang naik dengan kecepatan, damping saat diam, rumble, hentakan. Belum ada getaran mesin.
-5. Logika pindah sumber input (`lastSource`) di `Input.poll()` kasar. Begitu gamepad dipakai sekali, input tetap "pad" kecuali tombol arah keyboard ditekan.
+5. Logika pindah sumber input (`lastSource`) di `Input.poll()` kasar. Dibaca ulang 2026-12-03 di `src/input.js:136-152`: aturannya sama dengan di `main`. Sumber jadi "pad" kalau setir bergerak lebih dari 0,01, gas atau rem terinjak, atau `lastSource` sudah "pad", dan tidak ada tombol setir, gas, atau rem keyboard yang sedang ditahan (`kb.driving`). Begitu gamepad dipakai sekali, `lastSource` tetap "pad" sampai setir tidak terhubung (lalu direset ke `null`). Selama W/S/A/D atau panah ditahan, keyboard yang dipakai, dan begitu dilepas input kembali ke pad. Dua perbedaan dari sprint shifter: setir dicari lewat `padFor(m.steer)`, jadi gamepad shifter tidak ikut menentukan sumber; dan kode keyboard yang dipakai shifter mode keyboard tidak dihitung sebagai tombol arah. Kopling dan tombol pad tetap dibaca dari pad selama setir terhubung, apa pun sumbernya. Masalah aslinya (sumber "menempel" ke pad) belum diubah.
 6. Tabrakan memakai tiga lingkaran per mobil, tanpa respons fisik yang benar.
 7. Tidak ada spion. Menengok kiri dan kanan hanya lewat Z/C di keyboard.
 8. `ffb.setForce()` dipanggil tiap frame. Sudah di-throttle (satu laporan dalam perjalanan, kirim ulang hanya kalau berubah atau setelah 250 ms), tapi belum diukur latensinya di hardware.
-9. Test otomatis baru mencakup drivetrain dan input (`tests/`). Bagian lain (penguji, AI, HUD) masih diuji dengan skrip Playwright di luar repo (lihat bagian 8).
+9. Test otomatis (`tests/`, 395 test) mencakup drivetrain, tanjakan, FFB, input, dan shifter (mapping, posisi tuas, aturan tuas, kedua wizard, panel perangkat). Bagian lain (penguji, AI, HUD) masih diuji dengan skrip Playwright di luar repo (lihat bagian 8).
 10. Server `python3 -m http.server` tidak mengirim `Cache-Control`. Setelah kode berubah, Chrome bisa memakai modul lama dan game membeku. Muat ulang dengan Ctrl+F5 (Windows) atau centang *Disable cache* di DevTools.
+11. ~~Sesudah navigasi ulang pertama di sebuah tab, kopling keyboard (`kbClutch`) terbaca hampir penuh tanpa Shift selama sekitar 2 detik.~~ Diperbaiki 2026-12-03 di `feat/shifter`: `dt` di `src/main.js` diberi batas bawah 0. Penyebabnya, frame pertama bisa mendapat `dt` negatif karena `last = performance.now()` diambil saat modul dievaluasi, lalu ramp lepas kopling (`src/input.js:239`) berjalan mundur. Cacat ini ada sejak `8f96bd4` di `main`. Final QA sprint shifter mereproduksi dampaknya: sesudah navigasi ulang pertama di sebuah tab, tuas A7 tiruan (gamepad simulasi) memasukkan gigi tanpa kopling dan tanpa peringatan dalam jendela itu. Batas bawah ini tidak dijaga test otomatis, karena `src/main.js` tidak bisa diimpor test Node; penjaganya probe Playwright di luar repo (`final-qa-dtfix.md`, P1).
 
 ## 6. Urutan pekerjaan berikutnya
 
 Kerjakan berurutan. Setiap langkah punya kriteria selesai.
 
-### Langkah 1: Input multi-perangkat dan shifter
+### Langkah 1: Input multi-perangkat dan shifter: CODE-COMPLETE 2026-12-03 (belum `complete`)
+> Kode dan test selesai di branch `feat/shifter` (belum di-merge; daftar commit-nya: `git log --oneline main..feat/shifter`). Belum `complete`, karena uji di hardware asli belum dilakukan. Satu keputusan spec diubah di tengah sprint dan menunggu persetujuan pemilik: §10 no. 2, `findWheel()` tidak lagi melewati shifter yang `id`-nya terlihat seperti setir (lihat spec). Desain akhir ada di `docs/superpowers/specs/2026-12-02-shifter-design.md` (§7 desain, §9 risiko, §10 keputusan), kontraknya di `docs/superpowers/contracts/2026-12-02-shifter-contract.md`. Hasil uji di simulasi ada di §4. Teks rencana di bawah daftar uji adalah rencana awal, disimpan sebagai riwayat: bentuk akhirnya beda (peran `gear` jadi blok `shifter` di mapping `.v2`, ada aturan "netral dulu", wizard shifter terpisah).
+
+**Yang dikerjakan:** mapping `.v2` per perangkat dengan migrasi dari `.v1`, registry gamepad, posisi tuas untuk tiga mode (tombol, keyboard, grid), aturan tuas, wizard "Kalibrasi shifter", rem tangan dari posisi P, dan panel `#devices` di menu.
+
+**Aturan tuas di game (supaya hasil uji bisa dinilai):**
+- Tuas ke gigi dengan kopling diinjak penuh: gigi masuk, `#gear` berubah.
+- Tuas ke gigi tanpa kopling (juga dari gigi lain langsung ke gigi baru): drivetrain menolak sekali, mobil di N, `#gear` N, dan `#warn` menampilkan "Tuas ke netral, injak kopling, masukkan lagi" selama tuas diblokir. Teks "Gigi bergesekan, injak kopling penuh dulu" tidak ditampilkan di jalur ini (`showDrivetrainEvents` melewatinya saat `gate.isBlocked`). Menginjak kopling sesudahnya tidak memasukkan gigi sendiri. Pemain harus membawa tuas ke netral lalu memasukkannya lagi. R ditolak juga kalau mobil masih bergerak 0,5 m/s atau lebih (`reverseMaxSpeed`, `src/drivetrain.js:28`).
+- Tuas ke netral selalu diterima.
+- Awal skenario, reset (Backspace), dan shifter yang dicolok ulang: mobil di N, dan kalau tuas sedang di gigi, posisi itu langsung diblokir (tanpa grind).
+- Tombol 1–6/N/R keyboard dan paddle `gearUp`/`gearDown` tetap bisa ganti gigi selama tuas diam (keputusan pemilik, spec §10 no. 1).
+
+#### Daftar uji di PC Windows (sumber kebenaran untuk sesi berikutnya)
+
+Siapkan dulu: branch `feat/shifter` belum ada di remote, jadi push dulu dari Mac (push butuh izin pemilik, belum dilakukan per 2026-12-03). Sesudah itu, di Windows: `git fetch origin`, lalu `git checkout feat/shifter`. Sajikan dari `http://localhost:8765`, G29 dan A7 terpasang, G HUB ditutup, muat ulang paksa (Ctrl+F5). Tekan satu tombol di G29 dan satu di A7 supaya browser mendaftarkan keduanya. Panel di menu (bagian "Setir & pedal") menampilkan tombol yang aktif per perangkat (`tombol aktif: ...`) dan posisi tuas, jadi Console dipakai hanya di butir 0 dan butir 3 (dan untuk pencatat opsional di butir 1). Panel hanya digambar ulang selama menu terbuka, dan membuka menu menjeda permainan, jadi panel dan `#gear` tidak bisa diamati dalam satu gerakan tuas. Catat tiap hasil di handoff berikutnya, termasuk yang gagal.
+
+0. **Migrasi dari kalibrasi lama.** Kalau browser itu sudah pernah mengkalibrasi G29 (kunci `setengah-kopling.mapping.v1` ada di `localStorage`), muat halaman tanpa kalibrasi ulang. Harapan: blok G29 di panel menampilkan "setir, gas, rem, tombol", ditambah "kopling" kalau pedal kopling ikut dikalibrasi waktu itu (langkah kopling yang dilewati tidak menambahkannya), blok A7 menampilkan "belum dipetakan", dan ada baris "Shifter belum dikalibrasi. Hubungkan shifter lalu klik Kalibrasi shifter.". Di Console: `Object.keys(localStorage)` memuat `.v2` dan `.v1`. Catat: lolos atau tidak, dan isi blok yang tampil.
+1. **Wizard shifter merekam A7 asli.** Klik "Kalibrasi shifter" dan ikuti 9 langkah (netral, gigi 1 sampai 6, R, rem tangan). Harapan: tiap langkah gigi berlanjut sendiri sesudah tombolnya ditekan ("Tombol #n dipilih."; di langkah R, tombol 5 yang ikut menyala ditolak dengan pesan "Tombol #5 sudah dipakai gigi 6, menunggu yang lain", dan itu normal), toast "Kalibrasi shifter tersimpan", dan blok A7 menampilkan "shifter · tuas: netral · rem tangan: lepas". Lalu mulai "Latihan tanjakan" dan coba:
+   - Tuas ke 1 sampai 6 dan R dengan kopling diinjak penuh: `#gear` mengikuti tuas. R hanya masuk saat mobil hampir diam (di bawah 0,5 m/s).
+   - Tuas ke gigi tanpa kopling: `#gear` N dan `#warn` "Tuas ke netral, injak kopling, masukkan lagi" (bukan teks "Gigi bergesekan"). Lalu tuas ke netral, injak kopling, masukkan lagi: gigi masuk.
+   - **Celah netral** (spec §9): geser tuas 2 ke 3 secepat biasa dengan kopling diinjak. Harapan: `#gear` jadi 3. Ulangi tanpa kopling, 2 ke 3 langsung: harapan `#gear` N dan `#warn` "Tuas ke netral, injak kopling, masukkan lagi". Catat: apakah gigi pernah tertinggal atau salah. Panel tidak dipakai untuk menilai ini, karena satu frame "tuas: netral" hanya tampil sekitar 17 ms. Kalau mau melihat posisi tuas tiap frame, jalankan di Console selama skenario berjalan `let p; (function f() { const l = __sim.input.state.lever; if (l !== p) { console.log(Math.round(performance.now()), l); p = l; } requestAnimationFrame(f); })()` dan baca urutan nilainya (null = netral). Pencatat ini membaca nilai sekali per frame, sama seperti game (`lever` diisi di `src/input.js:209`). Pencatat itu belum dijalankan di Chrome; logikanya hanya diuji dengan stub di Node.
+   - Apakah aturan netral terasa wajar saat menyetir betulan, bukan hanya benar.
+2. **Posisi P (tombol 8) dan Low/Hi (tombol 9): saklar atau tombol kembali sendiri.** Pasang rem tangan di wizard (atau klik Lewati lalu ulangi wizard). Geser P ke posisinya lalu lepas tangan dari saklar, dan amati `tombol aktif` di panel. Catat: tombol 8 tetap menyala (saklar yang tetap di posisinya, sesuai asumsi kode) atau mati sendiri (kembali sendiri). Kalau mati sendiri, rem tangan jadi "aktif selama ditahan" dan perlu mode "tekan sekali = ganti status" (spec §9, belum dibuat). Lakukan hal yang sama untuk Low/Hi (tombol 9). Tombol 9 harus tidak mengubah gigi dan tidak memunculkan peringatan, di netral maupun di gigi 1 sampai 6.
+3. **Tombol 5 saat tuas didorong ke R.** R = tombol 7 dan melewati posisi 6 (tombol 5). Dorong tuas ke R pelan dan cepat sambil membaca `tombol aktif`. Catat urutan tombol yang menyala (panel hanya cukup untuk perubahan yang lambat; urutan dan durasi yang cepat dibaca dari snippet di bawah). Di game dengan kopling diinjak dan mobil diam: `#gear` harus R. Kalau tombol 5 menyala dulu lalu 7 menyusul, kode membaca R (gigi yang paling baru aktif menang, `LeverReader`), jadi lamanya tombol 5 sesudah itu tidak berpengaruh. Tarik juga tuas dari R ke netral tanpa kopling, dan catat apakah peringatan tuas sempat muncul (spec §10 no. 3: tombol 5 bisa menyala sesaat saat tuas melewati posisi 6).
+   Lalu uji colok ulang, **dengan kopling diinjak penuh dan mobil diam**: masukkan tuas ke R (`#gear` R), cabut A7 di tengah skenario (`#gear` jadi N), lalu colok lagi tanpa menyentuh tuas dan tanpa melepas kopling. Harapan: `#gear` tetap N dan `#warn` menampilkan "Tuas ke netral, injak kopling, masukkan lagi", sama seperti sesudah Backspace. Kalau `#gear` malah jadi R tanpa tuas disentuh, jendela 250 ms (`ReconnectSync`, `src/shifter.js:194`) terlalu pendek untuk A7. Jendela itu hanya berlaku sesudah colok ulang: 250 ms tuas hanya disinkronkan, tanpa request gigi. Uji yang sama tanpa kopling tidak berguna, karena hasilnya selalu N dengan peringatan tuas. Untuk mengukur lama tombol 5, jalankan ini di Console sebelum mendorong tuas atau mencolok A7, lalu salin keluarannya ke handoff. Snippet ini belum dijalankan di Chrome (hanya diuji dengan `navigator` tiruan di Node):
+   ```js
+   let prev = '', t0 = performance.now();
+   (function tick() {
+     const p = [...navigator.getGamepads()].find(g => g && g.id.startsWith('A7'));
+     const s = p ? [5, 7].filter(i => p.buttons[i].pressed).join('+') || '-' : 'tercabut';
+     if (s !== prev) { console.log(Math.round(performance.now() - t0), 'ms', s); prev = s; }
+     requestAnimationFrame(tick);
+   })();
+   ```
+4. **Dua axis A7 selalu 0.** Gerakkan tuas ke semua posisi, P, dan Low/Hi sambil melihat grid axis blok A7 di panel (`a0`, `a1`). Harapan: keduanya `0.00` terus. Kalau tidak, catat axis dan nilainya. Lalu klik "Kalibrasi setir" dan selesaikan sambil A7 terpasang: harapan peran setir, gas, rem, dan kopling jatuh di G29, dan blok A7 tidak menampilkan "setir" atau nama pedal di axis-nya.
+5. **Bentuk `id` Chrome Windows.** Salin teks baris "Terdeteksi: ..." untuk G29 dan A7 apa adanya ke handoff. Pengukuran 2026-12-02 (§4) mencatat `G29 Driving Force Racing Wheel (Vendor: 046d Product: c24f)` dan `A7 Gear Shift (Vendor: 11ff Product: b772)`. Catat apakah ada beda. Lalu cabut A7 dan lihat baris status di panel. Harapan: "Shifter A7 Gear Shift tidak terhubung", yaitu nama tanpa kurung `(Vendor: … Product: …)` (`shifterName()` di `src/device-panel.js` memotong kurung terakhir). Kalau `id` di browser itu tidak berkurung, nama ditampilkan utuh.
+6. **`id` G29 tetap sama sesudah cabut-pasang.** Sesudah wizard shifter dan "Kalibrasi setir" selesai: cabut G29, colok lagi (juga di port USB lain), muat ulang. Harapan: blok G29 tetap menampilkan "setir, gas, rem, kopling, tombol" tanpa kalibrasi ulang. Kalau muncul "belum dipetakan", `id` berubah: catat kedua `id` (sebelum dan sesudah). Ulangi untuk A7: dicabut di tengah skenario lalu dicolok, harapannya tuas yang masih di gigi diblokir sampai ke netral dulu.
+7. **Shifter Logitech (Driving Force Shifter).** Diasumsikan tampil sebagai tombol di gamepad G29, bukan gamepad sendiri. Belum diukur, dan hanya bisa diuji kalau pemilik punya shifter itu. Kalau ada gamepad terpisah ber-`id` mirip Logitech di slot sebelum G29, peran tanpa perangkat eksplisit (`device: null`, hasil migrasi `.v1`) bisa membacanya sebagai setir. Pemain pulih lewat "Kalibrasi setir". Catat `id` dan jumlah gamepad yang tampil.
+8. **Mode keyboard dan grid shifter.** Keduanya hanya teruji dengan simulasi. A7 sekarang dalam mode game controller, jadi uji ini hanya mungkin dengan shifter lain atau kalau A7 bisa pindah mode. Kalau tidak bisa, catat sebagai belum teruji. Mode keyboard: catat apakah tuas mengirim penekanan yang ditahan atau satu ketukan (wizard menandai `momentary: true` untuk ketukan, dan netral tidak terbaca di mode itu). Mode grid: catat apakah tiap gigi terbaca benar dan netral terbaca di antara gigi.
+9. **Rasa kopling dan tanjakan dengan pedal G29** (tercatat sebelumnya, tetap terbuka). Jendela setengah kopling di tanjakan 18% sempit (§6, temuan terbuka sprint tanjakan). Catat apakah titik gigit terasa wajar dan apakah start tanjakan bisa dilakukan.
+10. **Rem tangan dengan kopling setengah.** Di simulasi (smoke Task 6), dengan rem tangan aktif, gigi 1, gas 0,45, dan kopling 0,5, mobil bergeser 0,16 m sebelum mesin mati. Di kopling 0,6 mobil diam. Rasakan dengan pedal G29: aktifkan rem tangan (P), masuk gigi 1, gas sedang, lepas kopling pelan. Catat apakah gaya tahan rem tangan terasa wajar, atau mobil terlalu mudah bergeser atau mesin terlalu cepat mati.
+
+**Penutup fase:** fase ini tetap `code-complete` sampai uji shifter asli di Windows lulus, yaitu gerbang spec §9 (butir 1 di atas; aturan dari rencana, `docs/superpowers/plans/2026-12-02-shifter.md` bagian Ship Gates). Butir yang gagal membuka pekerjaan perbaikan, dan fase baru boleh `complete` sesudah perbaikan itu diuji ulang di hardware. Usulan yang belum diputuskan pemilik: butir 0, 2, 3, 4, 5, dan 6 ikut menahan tag, sedangkan hasil butir 7 sampai 10 cukup dicatat.
+
+Rencana awal Langkah 1, disimpan sebagai riwayat:
+
 - Ganti `findPad()` menjadi registry semua gamepad. Mapping menyimpan `{ deviceId, index }` per peran (setir, gas, rem, kopling, gigi). Cocokkan perangkat lewat `gamepad.id`, karena `index` bisa berubah antar sesi.
 - Tambah peran `gear` dengan tiga mode:
   - `buttons`: tombol → gigi
@@ -171,7 +234,7 @@ Kerjakan berurutan. Setiap langkah punya kriteria selesai.
 - Fallback untuk yang tidak punya shifter: paddle G29 atau tombol keyboard untuk naik/turun gigi (sekuensial).
 - **Selesai jika:** panel menu menampilkan setir dan pedal dari G29 serta gigi aktif dari shifter secara bersamaan, dan mapping bertahan setelah reload.
 
-### Langkah 2: Model mesin, kopling, dan gigi (inti produk) — SELESAI 2026-12-01 (belum di-commit)
+### Langkah 2: Model mesin, kopling, dan gigi (inti produk) — SELESAI 2026-12-01 (sudah di-merge lewat PR #1)
 > Dikerjakan lebih dulu dari Langkah 1. Desain akhir dan perubahan modelnya ada di `docs/superpowers/specs/2026-12-01-kopling-design.md` (§10). Ganti gigi sementara lewat keyboard dan tombol G29 (`gearUp`/`gearDown`); shifter menyusul di Langkah 1. Teks di bawah adalah rencana awal, disimpan sebagai riwayat.
 
 Buat modul baru `src/drivetrain.js` dan jalankan dengan fixed timestep sekitar 240 Hz (sub-step di dalam frame), supaya slip kopling stabil.
@@ -275,4 +338,4 @@ Hal yang hanya bisa diverifikasi di hardware (arah FFB, mapping asli, shifter) h
 
 ## 9. Prompt pertama yang disarankan
 
-> Baca handoff terbaru di `docs/handoffs/` (`2026-12-02-windows-handoff.md`), lalu HANDOFF.md. Langkah 2 dan 3 selesai dan sudah masuk `main` (PR #1 sampai #4). Aku sekarang kerja di PC Windows dengan G29 terpasang. Mulai dari uji tanjakan di G29 dan snippet shifter di bagian 4, lalu Langkah 1. Ikuti bagian "Cara kerja proyek ini" di handoff Windows.
+> Baca HANDOFF.md, terutama §6 Langkah 1 "Daftar uji di PC Windows". Status terbaru sprint shifter ada di HANDOFF.md, bukan di `docs/handoffs/2026-12-02-shifter-handoff.md`: berkas itu handoff perencanaan sebelum kode ditulis, dan bagian status serta "Cara melanjutkan"-nya sudah usang (hanya riwayat). Kode shifter ada di branch `feat/shifter` (status `code-complete`, belum di-merge). Branch itu harus sudah di-push dari Mac lebih dulu (push butuh izin pemilik, belum dilakukan per 2026-12-03); sesudah itu jalankan `git fetch origin` lalu `git checkout feat/shifter`. Aku kerja di PC Windows dengan G29 dan shifter A7 terpasang. Jalankan daftar uji butir 0 sampai 10 berurutan dan catat tiap hasil, termasuk yang gagal, di handoff baru. Jangan menulis ulang kode Langkah 1. Ikuti bagian "Cara kerja proyek ini" di `docs/handoffs/2026-12-02-windows-handoff.md`.

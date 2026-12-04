@@ -29,11 +29,15 @@ label.chk { gap: 8px; }
 .status.ok { color: #7ee2a8; border-color: #245c3f; }
 .status.alert { color: #ff453a; border-color: #ff453a; }
 .keys { color: #7d8a9a; font-size: 12.5px; margin: 18px 0 0; }
-#axes { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 4px 10px; margin-top: 8px; font: 11.5px ui-monospace, monospace; color: #8b98a8; }
-#axes .ax { display: flex; align-items: center; gap: 6px; }
-#axes .bar { flex: 1; height: 6px; background: #222b36; border-radius: 3px; position: relative; overflow: hidden; }
-#axes .bar i { position: absolute; top: 0; bottom: 0; left: 50%; background: #f5c518; }
-#axes .btns { grid-column: 1 / -1; }
+#padStatus:not(.hidden) + #devices { margin-top: 10px; }
+#devices .dev + .dev { margin-top: 10px; }
+#devices .status { overflow-wrap: anywhere; }   /* pad ids come from USB descriptors, maybe without spaces */
+#devices .axes { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 4px 10px; margin-top: 8px; font: 11.5px ui-monospace, monospace; color: #8b98a8; }
+#devices .axes .ax { display: flex; align-items: center; gap: 6px; }
+#devices .axes .bar { flex: 1; height: 6px; background: #222b36; border-radius: 3px; position: relative; overflow: hidden; }
+#devices .axes .bar i { position: absolute; top: 0; bottom: 0; left: 50%; background: #f5c518; }
+#devices .axes .v { min-width: 5ch; text-align: right; }   /* fixed width: the row does not shift when the sign flips */
+#devices .axes .btns { grid-column: 1 / -1; }
 
 #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
 /* Instruction + engine-off banner stack: the banner always sits below the (possibly wrapped) instruction */
@@ -47,7 +51,7 @@ label.chk { gap: 8px; }
 #engineOff b { display: block; color: #ff453a; font-size: 20px; font-weight: 800; letter-spacing: 1px; }
 #engineOff span { display: block; color: #8b98a8; font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { #engineOff, #engineOff.on { transform: none; } }
-#toasts { position: absolute; top: 72px; right: 16px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+#toasts { position: fixed; top: 72px; right: 16px; z-index: 20; pointer-events: none; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
 .toast { background: rgba(10,14,20,.85); border-left: 4px solid #f5c518; padding: 8px 12px; border-radius: 6px; font-weight: 600; animation: fade 5s forwards; }
 .toast.serious { border-left-color: #ff453a; }
 @keyframes fade { 0%{opacity:0;transform:translateX(20px)} 6%{opacity:1;transform:none} 85%{opacity:1} 100%{opacity:0} }

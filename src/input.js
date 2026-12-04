@@ -2,57 +2,21 @@
 // Axis/button indices for the G29 differ by OS, browser and the PS3/PS4 switch, so a calibration
 // wizard captures the real indices and pedal ranges instead of trusting a hard-coded map.
 
-const STORE_KEY = 'setengah-kopling.mapping.v1';
+import { listPads, padById, findWheel, isWheelId } from './devices.js';
+import { loadMapping, saveMapping, resetMapping, migrateKey, needsGearButtonsHint } from './mapping.js';
+import { LeverReader, shifterKeyCodes } from './shifter.js';
+
+// main.js imports these from here; mapping.js owns them (and the old-key migration) now.
+export { loadMapping, saveMapping, resetMapping, migrateKey };
 
 /**
- * Moves a value saved under the project's old name (LeftLane G29) to its new key, once.
- * @param {string} oldKey
- * @param {string} newKey
+ * Gamepad ids findWheel() skips: the mapped shifter's pad, unless its id looks like a wheel. A
+ * shifter that reports as buttons on the wheel's own gamepad (spec §10 no. 2) keeps that pad the
+ * wheel; a separate shifter pad such as the A7 is never picked as the wheel.
  */
-export function migrateKey(oldKey, newKey) {
-  const old = localStorage.getItem(oldKey);
-  if (old !== null && localStorage.getItem(newKey) === null) localStorage.setItem(newKey, old);
-  localStorage.removeItem(oldKey);
-}
-migrateKey('leftlane-g29.mapping.v1', STORE_KEY);
-
-// Starting guess only. The wizard overwrites it. (Commonly reported Chrome layout for the G29;
-// not verified on every platform.)
-const DEFAULT_MAP = {
-  steer: { axis: 0, invert: false, deadzone: 0.0 },
-  throttle: { axis: 2, released: 1, pressed: -1 },
-  brake: { axis: 5, released: 1, pressed: -1 },
-  clutch: { axis: 1, released: 1, pressed: -1 },
-  buttons: { indLeft: 5, indRight: 4, reset: 9 },   // gearUp/gearDown/start: optional, set by the wizard
-};
-
-export function loadMapping() {
-  try { const m = JSON.parse(localStorage.getItem(STORE_KEY)); if (m?.steer) return m; } catch {}
-  return structuredClone(DEFAULT_MAP);
-}
-export function saveMapping(m) { localStorage.setItem(STORE_KEY, JSON.stringify(m)); }
-export function resetMapping() { localStorage.removeItem(STORE_KEY); return structuredClone(DEFAULT_MAP); }
-
-const GEAR_BUTTON_KEYS = ['gearUp', 'gearDown', 'start'];
-
-/**
- * True when a mapping is saved in localStorage but was made before the wizard asked for the
- * gear-up / gear-down / start buttons (none of the three keys exist). A wizard step the player
- * skipped stores the key as null, so a fresh calibration never triggers the hint.
- * The default mapping (nothing saved) returns false.
- * @returns {boolean}
- */
-export function needsGearButtonsHint() {
-  let saved = null;
-  try { saved = JSON.parse(localStorage.getItem(STORE_KEY)); } catch { return false; }
-  if (!saved?.steer) return false;
-  const buttons = saved.buttons ?? {};
-  return GEAR_BUTTON_KEYS.every(k => !(k in buttons));
-}
-
-export function findPad() {
-  const pads = [...(navigator.getGamepads?.() || [])].filter(Boolean);
-  return pads.find(p => /g29|g920|g923|logitech|046d/i.test(p.id)) || pads[0] || null;
+function shifterIds(map) {
+  const id = map?.shifter?.device;
+  return new Set(id && !isWheelId(id) ? [id] : []);
 }
 
 const clamp01 = v => Math.min(1, Math.max(0, v));
@@ -62,6 +26,7 @@ const CLUTCH_RELEASE_S = 2.0;   // Shift released: keyboard clutch 1 → 0 in th
 const KEY_GEARS = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Digit5: 5, Digit6: 6, KeyN: 'N', KeyR: 'R' };
 const PAD_EDGE_ACTIONS = ['indLeft', 'indRight', 'reset', 'start'];   // old buttons.reverse is ignored
 const OVERRIDE_KEYS = ['throttle', 'brake', 'clutch'];
+const HANDBRAKE_AXIS_ON = 0.5;  // axis handbrake: on past this share of its travel
 
 /**
  * Keyboard actions from this frame's keydown edges.
@@ -74,18 +39,24 @@ function keyboardActions(ev) {
   return { indLeft: !!ev.KeyQ, indRight: !!ev.KeyE, reset: !!ev.Backspace, start: !!ev.KeyI, gear };
 }
 
+/** Pressed state of every button of a pad. */
+const pressedButtons = pad => pad.buttons.map(b => b.pressed);
+
 export class Input {
   constructor() {
     this.keys = new Set();
-    this.map = loadMapping();
+    this.setMap(loadMapping());
     this.state = { steer: 0, throttle: 0, brake: 0, clutch: 0, handbrake: false, source: 'keyboard', steerVel: 0 };
     /** Test hook (spec §9.2): `{ throttle?, brake?, clutch? }` replaces those state values at the end of poll(). */
     this.override = null;
     this.kbClutch = 0;            // Shift ramp, 0..1
     this.wasAutoClutch = true;    // last pad clutch value was null (auto); a Shift press then starts at 1
     this.edges = {};              // button edge events this frame
-    this.prevButtons = [];
-    this.pedalSeen = { throttle: false, brake: false, clutch: false };
+    /** Keyboard codes that went down since the previous poll (new Set every poll). */
+    this.frameKeyDowns = new Set();
+    /** Pressed buttons of every pad at the previous poll, by gamepad id. */
+    this.prevButtons = new Map();
+    this.pedalSeen = { throttle: false, brake: false, clutch: false, handbrake: false };
     this.kbSteer = 0;
     addEventListener('keydown', e => {
       if (e.repeat) return;
@@ -96,9 +67,50 @@ export class Input {
     addEventListener('gamepadconnected', e => console.log('[input] gamepad connected:', e.gamepad.id, 'axes', e.gamepad.axes.length, 'buttons', e.gamepad.buttons.length));
   }
 
+  /**
+   * Replaces the mapping and rebuilds the lever reader and the keyboard codes the shifter owns.
+   * A `shifter` equal (as JSON) to the one the current reader was built from keeps that reader,
+   * so a momentary lever does not drop back to neutral. A malformed `shifter` object
+   * (TypeError/RangeError) is treated as no shifter, with one console.warn. Any other error
+   * propagates. The shifter object is first read inside the try block, so that rule covers it.
+   * @param {object} map MappingV2
+   */
+  setMap(map) {
+    const { lever, shifterKeys, shifterJson } = this;
+    this.map = map;
+    this.lever = null;
+    this.shifterKeys = new Set();
+    this.shifterJson = null;
+    if (!map.shifter) return;
+    try {
+      const json = JSON.stringify(map.shifter);
+      const same = lever && json === shifterJson;
+      this.lever = same ? lever : new LeverReader(map.shifter);
+      this.shifterKeys = same ? shifterKeys : shifterKeyCodes(map.shifter);
+      this.shifterJson = json;
+    } catch (err) {
+      if (!(err instanceof TypeError || err instanceof RangeError)) throw err;
+      this.lever = null;
+      this.shifterKeys = new Set();
+      this.shifterJson = null;
+      console.warn(`[input] shifter mapping ignored: ${err.message}`);
+    }
+  }
+
+  /**
+   * The pad a role reads: the one with that `id`, or the wheel (never the shifter) for `device: null`.
+   * A saved id that is not connected gives null.
+   * @param {{ device?: string|null }} role
+   * @returns {Gamepad|null}
+   */
+  padFor(role) {
+    if (role?.device == null) return findWheel(shifterIds(this.map));
+    return padById(role.device);
+  }
+
   // Pedal value 0..1 from raw axis using calibrated released/pressed values.
   pedal(pad, cfg, name) {
-    if (cfg?.axis == null || cfg.axis >= pad.axes.length) return 0;
+    if (!pad || cfg?.axis == null || cfg.axis >= pad.axes.length) return 0;
     const raw = pad.axes[cfg.axis];
     // Some browsers report 0 for G29 pedals until they are first pressed; ignore until it moves to the released value or beyond
     if (!this.pedalSeen[name]) {
@@ -112,53 +124,102 @@ export class Input {
   }
 
   poll(dt) {
-    const pad = findPad();
-    const ev = { ...this.edges };   // keyboard edges since last poll
-    this.edges = {};
+    const m = this.map;
+    const wheel = this.padFor(m.steer);
     const s = this.state;
     const prevSteer = s.steer;
-
-    // Keyboard
-    const kL = this.keys.has('KeyA') || this.keys.has('ArrowLeft');
-    const kR = this.keys.has('KeyD') || this.keys.has('ArrowRight');
-    const kT = this.keys.has('KeyW') || this.keys.has('ArrowUp');
-    const kB = this.keys.has('KeyS') || this.keys.has('ArrowDown');
-    const target = (kR ? 1 : 0) - (kL ? 1 : 0);
-    const rate = target === 0 ? 2.2 : 1.1;           // self-centre faster than turn-in
-    this.kbSteer += Math.sign(target * 0.35 - this.kbSteer) * Math.min(Math.abs(target * 0.35 - this.kbSteer), rate * dt);
-    let steer = this.kbSteer, throttle = kT ? 1 : 0, brake = kB ? 1 : 0, handbrake = this.keys.has('Space');
+    const kb = this.readKeyboard(dt);
+    const { actions } = kb;
+    let { steer, throttle, brake, clutch } = kb;
     let source = 'keyboard';
-    const actions = keyboardActions(ev);
-    const shiftHeld = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-    this.stepClutchRamp(shiftHeld, dt);
-    let clutch = this.kbClutch;
 
-    if (pad && pad.axes.length) {
-      const m = this.map;
-      let st = pad.axes[m.steer.axis] ?? 0;
+    if (wheel && wheel.axes.length) {
+      let st = wheel.axes[m.steer.axis] ?? 0;
       if (m.steer.invert) st = -st;
       if (Math.abs(st) < m.steer.deadzone) st = 0;
-      const pT = this.pedal(pad, m.throttle, 'throttle');
-      const pB = this.pedal(pad, m.brake, 'brake');
+      const pT = this.pedal(this.padFor(m.throttle), m.throttle, 'throttle');
+      const pB = this.pedal(this.padFor(m.brake), m.brake, 'brake');
       const usingPad = Math.abs(st) > 0.01 || pT > 0 || pB > 0 || this.lastSource === 'pad';
-      if (usingPad && !kL && !kR && !kT && !kB) {
+      if (usingPad && !kb.driving) {
         steer = st; throttle = pT; brake = pB; source = 'pad';
         this.lastSource = 'pad';
       }
-      clutch = this.padClutch(pad, shiftHeld);
-      this.padButtonActions(pad, actions);
-      s.padId = pad.id;
+      clutch = this.padClutch(kb.shiftHeld);
+      s.padId = wheel.id;
     } else {
       s.padId = null;
       this.lastSource = null;
     }
+    this.padButtonActions(actions);
+    this.readShifter(s);
 
     s.steer = Math.max(-1, Math.min(1, steer));
     s.steerVel = (s.steer - prevSteer) / Math.max(dt, 1e-3);
-    s.throttle = throttle; s.brake = brake; s.clutch = clutch; s.handbrake = handbrake; s.source = source;
+    s.throttle = throttle; s.brake = brake; s.clutch = clutch; s.source = source;
+    s.handbrake = this.keys.has('Space') || this.shifterHandbrake();
     s.actions = actions;
     this.applyOverride();
     return s;
+  }
+
+  /**
+   * Keyboard part of a frame. Takes the key edges since the last poll (and refreshes
+   * frameKeyDowns), steps the keyboard steering and the Shift clutch ramp. Codes the shifter
+   * owns are left out of every keyboard role.
+   * @param {number} dt seconds
+   * @returns {{steer: number, throttle: number, brake: number, clutch: number, shiftHeld: boolean,
+   *   driving: boolean, actions: object}} `driving` is true while a steer, throttle or brake key is held
+   */
+  readKeyboard(dt) {
+    const ev = { ...this.edges };
+    this.edges = {};
+    this.frameKeyDowns = new Set(Object.keys(ev));
+    const held = code => this.keys.has(code) && !this.shifterKeys.has(code);
+    const keyEdges = {};
+    for (const code of Object.keys(ev)) if (!this.shifterKeys.has(code)) keyEdges[code] = true;
+    const kL = held('KeyA') || held('ArrowLeft');
+    const kR = held('KeyD') || held('ArrowRight');
+    const kT = held('KeyW') || held('ArrowUp');
+    const kB = held('KeyS') || held('ArrowDown');
+    const target = (kR ? 1 : 0) - (kL ? 1 : 0);
+    const rate = target === 0 ? 2.2 : 1.1;           // self-centre faster than turn-in
+    this.kbSteer += Math.sign(target * 0.35 - this.kbSteer) * Math.min(Math.abs(target * 0.35 - this.kbSteer), rate * dt);
+    const shiftHeld = held('ShiftLeft') || held('ShiftRight');
+    this.stepClutchRamp(shiftHeld, dt);
+    return {
+      steer: this.kbSteer, throttle: kT ? 1 : 0, brake: kB ? 1 : 0, clutch: this.kbClutch, shiftHeld,
+      driving: kL || kR || kT || kB, actions: keyboardActions(keyEdges),
+    };
+  }
+
+  /**
+   * Lever fields of the state: `lever` is undefined without a shifter (also when `this.map` was
+   * replaced without setMap and has none), null for neutral or an unplugged shifter. The reader
+   * gets copies, never this.keys or other internal objects.
+   * @param {object} s state, mutated
+   */
+  readShifter(s) {
+    const cfg = this.map.shifter;
+    if (!this.lever || !cfg) { s.lever = undefined; s.leverTapped = false; s.shifterConnected = true; return; }
+    const pad = cfg.mode === 'keys' ? null : padById(cfg.device);
+    let sample = null;
+    if (cfg.mode === 'keys') sample = { heldKeys: new Set(this.keys), keyDowns: new Set(this.frameKeyDowns) };
+    else if (pad && cfg.mode === 'buttons') sample = { buttons: pressedButtons(pad) };
+    else if (pad) sample = { axes: [...pad.axes] };
+    s.lever = this.lever.read(sample);
+    s.leverTapped = this.lever.tapped;
+    s.shifterConnected = cfg.mode === 'keys' || !!pad;
+  }
+
+  /** True while the shifter's own handbrake (button, key or axis past HANDBRAKE_AXIS_ON) is active. */
+  shifterHandbrake() {
+    const hb = this.map.shifter?.handbrake;
+    if (!hb || !this.lever) return false;
+    if (hb.kind === 'key') return this.keys.has(hb.code);
+    const pad = padById(hb.device);
+    if (hb.kind === 'button') return !!pad?.buttons[hb.index]?.pressed;
+    if (hb.kind === 'axis') return this.pedal(pad, hb, 'handbrake') > HANDBRAKE_AXIS_ON;
+    return false;
   }
 
   /**
@@ -180,20 +241,19 @@ export class Input {
   }
 
   /**
-   * Clutch value while a pad is connected.
+   * Clutch value while the wheel is connected.
    * Calibrated clutch pedal → pedal, or the Shift ramp if that is pressed further.
    * No clutch pedal (auto clutch): null, or 1 while Shift is held. Pressing Shift out of auto mode
    * jumps straight to 1 (a ramp from 0 would engage the clutch for a few frames and stall the
    * engine); releasing it returns to null at once, so the auto clutch takes over again.
-   * @param {Gamepad} pad
    * @param {boolean} shiftHeld
    * @returns {number|null}
    */
-  padClutch(pad, shiftHeld) {
+  padClutch(shiftHeld) {
     const cfg = this.map.clutch;
     if (cfg?.axis != null) {
       this.wasAutoClutch = false;
-      return Math.max(this.pedal(pad, cfg, 'clutch'), this.kbClutch);
+      return Math.max(this.pedal(this.padFor(cfg), cfg, 'clutch'), this.kbClutch);
     }
     if (!shiftHeld) { this.kbClutch = 0; this.wasAutoClutch = true; return null; }
     if (this.wasAutoClutch) this.kbClutch = 1;
@@ -202,19 +262,24 @@ export class Input {
   }
 
   /**
-   * Adds this frame's calibrated pad button presses (rising edges) to `actions`.
-   * gearUp / gearDown become `actions.gear = 'up' | 'down'`.
-   * @param {Gamepad} pad
+   * Adds this frame's calibrated button presses (rising edges, tracked per device) to `actions`.
+   * A role whose device is not connected stays dead. gearUp / gearDown become
+   * `actions.gear = 'up' | 'down'`.
    * @param {object} actions mutated in place (built fresh by poll() each frame)
    */
-  padButtonActions(pad, actions) {
+  padButtonActions(actions) {
     const mb = this.map.buttons ?? {};
-    const b = pad.buttons.map(x => x.pressed);
-    const edge = idx => idx != null && b[idx] && !this.prevButtons[idx];
+    const now = new Map();
+    for (const pad of listPads()) if (!now.has(pad.id)) now.set(pad.id, pressedButtons(pad));
+    const edge = role => {
+      const pad = role && this.padFor(role);
+      if (!pad || role.index == null) return false;
+      return !!now.get(pad.id)?.[role.index] && !this.prevButtons.get(pad.id)?.[role.index];
+    };
     for (const k of PAD_EDGE_ACTIONS) if (edge(mb[k])) actions[k] = true;
     if (edge(mb.gearUp)) actions.gear = 'up';
     if (edge(mb.gearDown)) actions.gear = 'down';
-    this.prevButtons = b;
+    this.prevButtons = now;
   }
 
   /** Test hook: copies each defined key of `this.override` over `this.state` (null clutch = auto). */
@@ -226,7 +291,8 @@ export class Input {
 }
 
 // ------------------------------------------------------------- calibration wizard
-// Steps capture: steering axis, throttle, brake, (optional clutch), and buttons.
+// Steps capture: steering axis, throttle, brake, (optional clutch), and buttons, from any
+// connected gamepad. Each recorded role stores the `id` of the pad it came from.
 export class Calibrator {
   constructor(input, ui) {
     this.input = input; this.ui = ui;
@@ -245,53 +311,109 @@ export class Calibrator {
   }
 
   start() {
-    this.pad = findPad();
-    if (!this.pad) { this.ui.calibMsg('Setir tidak terdeteksi. Hubungkan G29, tekan salah satu tombolnya, lalu coba lagi.'); return false; }
+    if (!listPads().length) { this.ui.calibMsg('Setir tidak terdeteksi. Hubungkan G29, tekan salah satu tombolnya, lalu coba lagi.'); return false; }
+    clearTimeout(this.pauseTimer);
+    this.pauseTimer = null;
     this.newMap = structuredClone(this.input.map);
+    this.newMap.v = 2;
     this.newMap.buttons ??= {};
     delete this.newMap.buttons.reverse;   // old D/R button, no longer used
     this.firstSign = null;
     this.steps.forEach(s => { s.skipped = false; });
-    this.i = 0; this.begin();
+    this.i = 0;
     this.active = true;
+    this.begin();
     return true;
   }
 
+  /**
+   * Records the resting state of every connected pad (per `id`) for the current step.
+   * Does nothing once the wizard is no longer active (main.js cancels it with `active = false`).
+   */
   begin() {
+    this.pauseTimer = null;
+    if (!this.active) return;
     const step = this.steps[this.i];
-    const pad = findPad();
-    this.base = [...pad.axes];
-    this.min = [...pad.axes]; this.max = [...pad.axes];
-    this.baseButtons = pad.buttons.map(b => b.pressed);
+    this.base = new Map(); this.min = new Map(); this.max = new Map(); this.baseButtons = new Map();
+    listPads().forEach(pad => this.trackPad(pad));
     this.ui.calibStep(this.i + 1, this.steps.length, step.text, !!step.optional);
   }
 
-  tick() {
-    if (!this.active) return;
-    const pad = findPad(); if (!pad) return;
-    const step = this.steps[this.i];
-    pad.axes.forEach((v, k) => { this.min[k] = Math.min(this.min[k], v); this.max[k] = Math.max(this.max[k], v); });
-    const used = this.usedAxes();
-    if (step.kind === 'button') {
-      const k = pad.buttons.findIndex((b, idx) => b.pressed && !this.baseButtons[idx]);
-      if (k >= 0) { this.newMap.buttons[step.key] = k; this.ui.calibMsg(`Tombol #${k} dipilih.`); this.next(); }
-      return;
-    }
-    // Axis steps: pick the axis with the biggest swing not already assigned
-    let best = -1, swing = 0;
-    pad.axes.forEach((_, k) => { const sw = this.max[k] - this.min[k]; if (!used.has(k) && sw > swing) { swing = sw; best = k; } });
-    if (best < 0 || swing < 0.6) { this.ui.calibMsg('Menunggu gerakan…'); return; }
-    const now = pad.axes[best];
-    // Steering direction: the user turns LEFT first, so the first big swing tells us the sign
-    if (step.kind === 'axis' && this.firstSign == null && Math.abs(now - this.base[best]) > 0.5) this.firstSign = { axis: best, sign: Math.sign(now - this.base[best]) };
-    const settled = Math.abs(now - this.base[best]) < 0.12 || (step.kind === 'axis' && Math.abs(now) < 0.1);
-    this.ui.calibMsg(`Axis #${best} terdeteksi (rentang ${swing.toFixed(2)}). ${settled ? 'Klik Lanjut.' : 'Kembalikan ke posisi awal.'}`);
-    this.candidate = { best, settled };
+  /** Starts tracking a pad the first time the step sees it (also one plugged in mid-step). */
+  trackPad(pad) {
+    if (this.base.has(pad.id)) return;
+    this.base.set(pad.id, [...pad.axes]);
+    this.min.set(pad.id, [...pad.axes]);
+    this.max.set(pad.id, [...pad.axes]);
+    this.baseButtons.set(pad.id, pressedButtons(pad));
   }
 
+  /** `id#index` keys of the buttons the shifter already owns (gears and handbrake). */
+  shifterButtonKeys() {
+    const cfg = this.newMap.shifter;
+    const keys = new Set();
+    if (!cfg) return keys;
+    if (cfg.mode === 'buttons') for (const idx of Object.values(cfg.gears ?? {})) keys.add(`${cfg.device}#${idx}`);
+    if (cfg.handbrake?.kind === 'button') keys.add(`${cfg.handbrake.device}#${cfg.handbrake.index}`);
+    return keys;
+  }
+
+  /** One frame of the wizard. Idle during the pause between steps (see next()). */
+  tick() {
+    if (!this.active || this.pauseTimer != null) return;
+    const pads = listPads(); if (!pads.length) return;
+    const step = this.steps[this.i];
+    pads.forEach(pad => {
+      this.trackPad(pad);
+      const lo = this.min.get(pad.id), hi = this.max.get(pad.id);
+      pad.axes.forEach((v, k) => { lo[k] = Math.min(lo[k] ?? v, v); hi[k] = Math.max(hi[k] ?? v, v); });
+    });
+    if (step.kind === 'button') return this.tickButton(pads, step);
+    this.tickAxis(pads, step);
+  }
+
+  tickButton(pads, step) {
+    const owned = this.shifterButtonKeys();
+    for (const pad of pads) {
+      const base = this.baseButtons.get(pad.id);
+      const k = pad.buttons.findIndex((b, idx) => b.pressed && !base[idx] && !owned.has(`${pad.id}#${idx}`));
+      if (k < 0) continue;
+      this.newMap.buttons[step.key] = { device: pad.id, index: k };
+      this.ui.calibMsg(`Tombol #${k} dipilih.`);
+      this.next();
+      return;
+    }
+  }
+
+  /** Axis steps: pick the axis, on any pad, with the biggest swing not already assigned. */
+  tickAxis(pads, step) {
+    const used = this.usedAxes();
+    let best = null, swing = 0;
+    for (const pad of pads) {
+      pad.axes.forEach((_, k) => {
+        const sw = this.max.get(pad.id)[k] - this.min.get(pad.id)[k];
+        if (!used.has(`${pad.id}#${k}`) && sw > swing) { swing = sw; best = { pad, k }; }
+      });
+    }
+    if (!best || swing < 0.6) { this.ui.calibMsg('Menunggu gerakan…'); return; }
+    const { pad, k } = best;
+    const base = this.base.get(pad.id)[k], now = pad.axes[k];
+    // Steering direction: the user turns LEFT first, so the first big swing tells us the sign
+    if (step.kind === 'axis' && this.firstSign == null && Math.abs(now - base) > 0.5) this.firstSign = { device: pad.id, axis: k, sign: Math.sign(now - base) };
+    const settled = Math.abs(now - base) < 0.12 || (step.kind === 'axis' && Math.abs(now) < 0.1);
+    this.ui.calibMsg(`Axis #${k} terdeteksi (rentang ${swing.toFixed(2)}). ${settled ? 'Klik Lanjut.' : 'Kembalikan ke posisi awal.'}`);
+    this.candidate = { device: pad.id, best: k, settled };
+  }
+
+  /** `id#axis` keys of the axes earlier steps already took. */
   usedAxes() {
     const s = new Set();
-    for (let j = 0; j < this.i; j++) { const st = this.steps[j]; if (st.kind !== 'button' && !st.skipped) s.add(this.newMap[st.key].axis); }
+    for (let j = 0; j < this.i; j++) {
+      const st = this.steps[j];
+      if (st.kind === 'button' || st.skipped) continue;
+      const role = this.newMap[st.key];
+      s.add(`${role.device}#${role.axis}`);
+    }
     return s;
   }
 
@@ -300,30 +422,32 @@ export class Calibrator {
     if (step.kind === 'button') return;
     const c = this.candidate;
     if (!c) return;
-    const k = c.best;
+    const k = c.best, device = c.device;
     if (step.kind === 'axis') {
-      const invert = this.firstSign?.axis === k && this.firstSign.sign > 0; // left produced + → invert
-      this.newMap.steer = { axis: k, invert, deadzone: 0 };
+      const invert = this.firstSign?.device === device && this.firstSign.axis === k && this.firstSign.sign > 0; // left produced + → invert
+      this.newMap.steer = { device, axis: k, invert, deadzone: 0 };
     } else {
+      const lo = this.min.get(device)[k], hi = this.max.get(device)[k];
       // Released = value at step start (pedal up); pressed = the extreme farthest from released
-      let released = this.base[k];
-      if (released === 0 && (Math.abs(this.max[k]) > 0.9 || Math.abs(this.min[k]) > 0.9)) {
+      let released = this.base.get(device)[k];
+      if (released === 0 && (Math.abs(hi) > 0.9 || Math.abs(lo) > 0.9)) {
         // Pedal reported 0 until touched: infer released as the extreme opposite of the pressed one
-        released = Math.abs(this.max[k] - 0) > Math.abs(this.min[k] - 0) ? this.min[k] : this.max[k];
-        if (released === 0) released = -Math.sign(this.max[k] + this.min[k]) || 1;
+        released = Math.abs(hi - 0) > Math.abs(lo - 0) ? lo : hi;
+        if (released === 0) released = -Math.sign(hi + lo) || 1;
       }
-      const pressed = Math.abs(this.max[k] - released) > Math.abs(this.min[k] - released) ? this.max[k] : this.min[k];
-      this.newMap[step.key] = { axis: k, released, pressed };
+      const pressed = Math.abs(hi - released) > Math.abs(lo - released) ? hi : lo;
+      this.newMap[step.key] = { device, axis: k, released, pressed };
     }
     this.next();
   }
 
-  /** Skips an optional step. Pedal → `{ axis: null }`; button → keeps an earlier index, else stores null (asked, none). */
+  /** Skips an optional step. Pedal → `{ axis: null }`; button → keeps an earlier role, else stores null (asked, none). */
   skip() {
+    if (this.pauseTimer != null) return;   // a second click during the pause would skip the step not yet shown
     const st = this.steps[this.i];
     if (!st.optional) return;
     st.skipped = true;
-    if (st.kind !== 'button') this.newMap[st.key] = { axis: null, released: 0, pressed: 1 };
+    if (st.kind !== 'button') this.newMap[st.key] = { device: null, axis: null, released: 0, pressed: 1 };
     else if (!(st.key in this.newMap.buttons)) this.newMap.buttons[st.key] = null;
     this.next();
   }
@@ -333,12 +457,12 @@ export class Calibrator {
     this.i++;
     if (this.i >= this.steps.length) {
       this.active = false;
-      this.input.map = this.newMap; saveMapping(this.newMap);
-      this.input.pedalSeen = { throttle: true, brake: true, clutch: true };
+      this.input.setMap(this.newMap); saveMapping(this.newMap);
+      this.input.pedalSeen = { ...this.input.pedalSeen, throttle: true, brake: true, clutch: true };
       this.ui.calibDone(this.newMap);
       return;
     }
-    // Wait for buttons to be released before the next button step
-    setTimeout(() => this.begin(), 350);
+    // Wait for buttons to be released before the next button step; tick() is idle meanwhile
+    this.pauseTimer = setTimeout(() => this.begin(), 350);
   }
 }

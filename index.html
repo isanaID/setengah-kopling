@@ -16,7 +16,6 @@
     <div id="engineOff" role="status" aria-live="polite" aria-hidden="true"></div>
   </div>
   <div id="warn"></div>
-  <div id="toasts"></div>
   <canvas id="minimap" width="220" height="220"></canvas>
   <div id="dash">
     <div id="ind"><span id="indL">◀</span><span id="gear">N</span><span id="indR">▶</span></div>
@@ -30,6 +29,8 @@
     <div id="src"></div>
   </div>
 </div>
+<!-- Outside #hud and above the overlays: menu and wizard toasts must show before the first scenario too -->
+<div id="toasts"></div>
 
 <div id="menu" class="overlay">
   <div class="panel">
@@ -43,9 +44,10 @@
       <section>
         <h2>Setir &amp; pedal</h2>
         <div id="padStatus" class="status">Mencari setir… tekan tombol apa pun di G29.</div>
-        <div id="axes"></div>
+        <div id="devices"></div>
         <div class="row">
           <button id="btnCalib">Kalibrasi setir</button>
+          <button id="btnCalibShifter" class="ghost">Kalibrasi shifter</button>
           <button id="btnResetMap" class="ghost">Reset mapping</button>
         </div>
         <h2>Force feedback (WebHID)</h2>
@@ -64,10 +66,10 @@
 </div>
 
 <div id="calib" class="overlay hidden">
-  <div class="panel small">
-    <h2>Kalibrasi <span id="calibN"></span></h2>
+  <div class="panel small" tabindex="-1">
+    <h2><span id="calibTitle">Kalibrasi</span> <span id="calibN"></span></h2>
     <p id="calibText"></p>
-    <p id="calibMsg" class="status"></p>
+    <p id="calibMsg" class="status" aria-live="polite"></p>
     <div class="row"><button id="calibNext">Lanjut</button><button id="calibSkip" class="ghost">Lewati</button><button id="calibCancel" class="ghost">Batal</button></div>
   </div>
 </div>
