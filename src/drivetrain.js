@@ -39,6 +39,12 @@ export const PARAMS = Object.freeze({
   airDrag: 0.00045, // 1/m, perlambatan = airDrag * v^2 (kode lama)
   surfaceDragFactor: 0.25, // perlambatan = surfaceDrag * |v| * faktor ini (kode lama)
   gravity: 9.81, // m/s^2
+  // --- rayapan mesin mati (kompresi bocor) ---
+  // Mesin mati di gigi, kopling dilepas, tanpa rem: kompresi menahan mobil, tapi bocor sedikit,
+  // jadi di tanjakan curam mobil merayap mundur pelan. Laju = gain * (sin kemiringan - ambang):
+  // 8% = 0, 12% ~ 1,7 cm/s, 18% ~ 5 cm/s.
+  stallCreepSinMin: 0.09, // sin kemiringan; di bawah ini kompresi menahan penuh (~9%)
+  stallCreepGain: 0.575, // m/s per satuan sin di atas ambang
   // --- kopling otomatis (Task 3; pemain tanpa pedal, clutch === null) ---
   autoShiftHoldS: 0.3, // s, kopling terlepas penuh sesudah ganti gigi berhasil
   autoRpmFloor: 1100, // rpm; di bawah ini pedal otomatis diinjak, di atasnya dilepas
@@ -71,6 +77,14 @@ const AUTO_CLUTCH = Object.freeze({
   pressRate: PARAMS.autoPressRate,
   minPedal: 1 - PARAMS.biteEnd,
 })
+
+/**
+ * Laju rayapan mundur (m/s, >= 0) mobil yang ditahan kompresi mesin mati di kemiringan `slope` rad.
+ * @param {number} slope
+ */
+export function stallCreepSpeed(slope) {
+  return PARAMS.stallCreepGain * Math.max(0, Math.abs(Math.sin(slope)) - PARAMS.stallCreepSinMin)
+}
 
 function smoothstep01(x) {
   const t = clamp01(x)
@@ -193,6 +207,7 @@ export class Drivetrain {
   #acc = 0 // sisa dt (detik) yang belum jadi sub-step
   #clutchEngage = 0 // engage kopling efektif dari step() terakhir
   #tcSign = 0 // arah torsi kopling yang dibutuhkan saat kunci terakhir lepas
+  #creeping = false // sub-step sebelumnya berakhir merayap mundur di #holdAtRest
   #autoPedal = 1 // pedal kopling virtual mode otomatis (0 lepas .. 1 injak)
   #autoHold = 0 // sisa jeda ganti gigi mode otomatis (detik)
   #autoPrevRpm = 0 // rpm pada panggilan step sebelumnya, untuk laju turun rpm
@@ -212,6 +227,7 @@ export class Drivetrain {
     this.#acc = 0
     this.#clutchEngage = 0
     this.#tcSign = 0
+    this.#creeping = false
     this.#autoPedal = 1
     this.#autoHold = 0
     this.#autoPrevRpm = PARAMS.idleRpm
@@ -286,8 +302,10 @@ export class Drivetrain {
     const q = signedRatio(this.gear) / PARAMS.wheelRadius // rad/s mesin per m/s mobil
     const cap = q === 0 ? 0 : clutchCapacity(this.#clutchEngage)
     const drive = this.#driveTorque(c.throttle)
+    const wasCreeping = this.#creeping
+    this.#creeping = false
     if (cap <= 0) this.locked = false
-    if (this.locked && !this.#stepLocked(h, q, cap, drive, c)) this.locked = false
+    if (this.locked && !this.#stepLocked(h, q, cap, drive, c, wasCreeping)) this.locked = false
     if (!this.locked) this.#stepSlip(h, q, cap, drive, c)
     this.#checkStall()
   }
@@ -314,7 +332,7 @@ export class Drivetrain {
    * Kopling terkunci: mesin dan mobil satu inersia (dihitung di sisi mobil).
    * @returns {boolean} false kalau kunci harus lepas (tidak ada yang diubah)
    */
-  #stepLocked(h, q, cap, drive, c) {
+  #stepLocked(h, q, cap, drive, c, wasCreeping) {
     const { mass: m, engineInertia: je } = PARAMS
     const mEff = m + je * q * q
     const push = (drive * q - m * PARAMS.gravity * Math.sin(c.slope)) / mEff
@@ -322,7 +340,7 @@ export class Drivetrain {
     const diss = (m * carDissipation(c, this.v) + engineLoss) / mEff
     const v = integrateDissipative(this.v, push, diss, h)
     const omega = v * q
-    if (omega < 0 && this.#holdAtRest(q, cap, c.slope)) return true
+    if (omega < 0 && this.#holdAtRest(q, cap, c, wasCreeping)) return true
     // Torsi yang harus dilewatkan kopling supaya mesin ikut sinkron.
     const friction = engineFriction(this.omegaE) * Math.sign(this.omegaE)
     const needed = drive - friction - (je * (omega - this.omegaE)) / h
@@ -342,16 +360,21 @@ export class Drivetrain {
    * di selisih putaran 0, yang mendorong mobil naik tanjakan tiap kali kunci lepas.
    * Hanya berlaku kalau mobil berhenti di dalam sub-step ini. Mobil yang sudah bergerak
    * melawan gigi sejak awal (v diubah dari luar: pantulan tabrakan, atau gigi diganti sambil
-   * mundur) dibiarkan slip seperti biasa.
-   * @returns {boolean} true kalau mobil ditahan diam (kunci tetap terpasang)
+   * mundur) dibiarkan slip seperti biasa, kecuali rayapan dari sub-step sebelumnya.
+   * Mesin mati tanpa rem dan rem tangan: kompresi bocor, jadi mobil merayap mundur pelan
+   * dengan laju stallCreepSpeed() alih-alih diam.
+   * @returns {boolean} true kalau mobil ditahan (diam atau merayap; kunci tetap terpasang)
    */
-  #holdAtRest(q, cap, slope) {
-    if (this.v * q < 0) return false
+  #holdAtRest(q, cap, c, wasCreeping) {
+    if (this.v * q < 0 && !wasCreeping) return false
     // Selalu > 0 kalau sampai sini: hanya gravitasi yang bisa membalik arah mobil terkunci.
-    const holdTorque = (PARAMS.mass * PARAMS.gravity * Math.sin(slope)) / q
+    const holdTorque = (PARAMS.mass * PARAMS.gravity * Math.sin(c.slope)) / q
     if (holdTorque < 0 || holdTorque > cap) return false
-    this.v = 0
+    const braked = c.brake > 0 || c.handbrake
+    const creep = this.engineOn || braked ? 0 : stallCreepSpeed(c.slope)
+    this.v = -Math.sign(q) * creep // melawan arah gigi, searah tarikan gravitasi
     this.omegaE = 0
+    this.#creeping = creep > 0
     return true
   }
 

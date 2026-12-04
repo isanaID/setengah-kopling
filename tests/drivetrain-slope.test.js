@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Drivetrain } from '../src/drivetrain.js'
+import { Drivetrain, stallCreepSpeed } from '../src/drivetrain.js'
 
 // Perilaku Drivetrain.step() di kemiringan 8/12/18% (spec tanjakan §10), ditambah penahan
 // mesin mati di gigi (spec tanjakan §9, diperbaiki 2026-12-02).
@@ -11,7 +11,8 @@ const MIN_WINDOW_VALUES = 4 // 4 nilai p per 0,01 = lebar 0,03 (spec §10.7; ter
 const HOLD_MIN_V = -0.05
 const STALL_SETTLE_S = 3 // sentakan mati mesin sudah reda di 8/12/18%
 const STALL_HOLD_S = 27 // sisa jendela 30 s tempat cacat lama diukur (spec tanjakan §9)
-const STALL_DRIFT_M = 0.01 // geser maksimum selama mesin mati menahan mobil
+const STALL_DRIFT_M = 0.01 // selisih maksimum dari geser rayapan yang diharapkan (m)
+const CREEP_MAX_MS = 0.06 // rayapan mesin mati tidak boleh lebih cepat dari ini (m/s)
 const SLIPPING_PEDAL = 0.63 // engage ~0,03: kapasitas ~7 Nm, di bawah torsi tahan 8% (~18 Nm)
 
 /** Drivetrain baru di gigi N, mesin hidup di idle. */
@@ -130,14 +131,29 @@ for (const g of GRADES) {
 
   const distance = (speeds) => speeds.reduce((sum, v) => sum + v * FRAME, 0)
 
-  test(`${pct}%: stalled in gear with clutch out holds the car`, () => {
+  // Kompresi menahan mobil, tapi bocor: di tanjakan curam mobil merayap mundur pelan dan rata.
+  const creep = stallCreepSpeed(up)
+
+  test(`${pct}%: stalled in gear with clutch out holds the car or creeps back slowly`, () => {
     const car = stalledOnSlope()
     const drift = distance(run(car, STALL_HOLD_S, stalledInp(0)))
+    const want = -creep * STALL_HOLD_S
     assert.ok(
-      Math.abs(drift) <= STALL_DRIFT_M,
-      `geser ${drift.toFixed(4)} m dalam ${STALL_HOLD_S} s, maksimum ${STALL_DRIFT_M} m`,
+      Math.abs(drift - want) <= STALL_DRIFT_M,
+      `geser ${drift.toFixed(4)} m dalam ${STALL_HOLD_S} s, harus ${want.toFixed(4)} m`,
     )
-    assert.ok(Math.abs(car.v) < 1e-3, `v akhir harus ~0, dapat ${car.v}`)
+    assert.ok(Math.abs(car.v + creep) < 1e-3, `v akhir harus ${-creep}, dapat ${car.v}`)
+    assert.ok(creep <= CREEP_MAX_MS, `rayapan ${creep} m/s terlalu cepat`)
+  })
+
+  test(`${pct}%: stalled in gear, the brake or the handbrake stops the creep`, () => {
+    for (const extra of [{ brake: 0.2 }, { handbrake: true }]) {
+      const car = stalledOnSlope()
+      run(car, 2, stalledInp(0))
+      const speeds = run(car, 3, () => ({ ...stalledInp(0)(), ...extra }))
+      assert.ok(Math.abs(speeds.at(-1)) < 1e-3, `${JSON.stringify(extra)}: v harus 0, dapat ${speeds.at(-1)}`)
+      assert.equal(car.engineOn, false)
+    }
   })
 
   test(`${pct}%: stalled in gear rolls back once the clutch is pressed`, () => {
@@ -153,12 +169,13 @@ for (const g of GRADES) {
     assert.ok(speeds.at(-1) < 0, `v harus < 0, dapat ${speeds.at(-1)}`)
   })
 
-  test(`${pct}%: stalled in reverse facing downhill holds the car`, () => {
+  test(`${pct}%: stalled in reverse facing downhill holds the car or creeps forward slowly`, () => {
     const car = stalledOnSlope('R', -up)
     const drift = distance(run(car, STALL_HOLD_S, stalledInp(0, -up)))
+    const want = creep * STALL_HOLD_S
     assert.ok(
-      Math.abs(drift) <= STALL_DRIFT_M,
-      `geser ${drift.toFixed(4)} m dalam ${STALL_HOLD_S} s, maksimum ${STALL_DRIFT_M} m`,
+      Math.abs(drift - want) <= STALL_DRIFT_M,
+      `geser ${drift.toFixed(4)} m dalam ${STALL_HOLD_S} s, harus ${want.toFixed(4)} m`,
     )
   })
 }
@@ -209,4 +226,12 @@ test('selecting 1st while reversing does not stop the car in one step', () => {
   }))
   assert.ok(speeds.at(-1) < -1, `mobil tidak boleh berhenti seketika, dapat v ${speeds.at(-1)}`)
   assert.equal(car.engineOn, true, 'mesin harus tetap hidup')
+})
+
+test('stallCreepSpeed: 0 at 8%, about 1.7 cm/s at 12% and 5 cm/s at 18%, same both ways', () => {
+  assert.equal(stallCreepSpeed(Math.atan(0.08)), 0)
+  assert.ok(Math.abs(stallCreepSpeed(Math.atan(0.12)) - 0.017) < 0.003)
+  assert.ok(Math.abs(stallCreepSpeed(Math.atan(0.18)) - 0.05) < 0.003)
+  assert.equal(stallCreepSpeed(-Math.atan(0.18)), stallCreepSpeed(Math.atan(0.18)))
+  assert.equal(stallCreepSpeed(0), 0)
 })
