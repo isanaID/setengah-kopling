@@ -1,21 +1,18 @@
 // AI traffic: path followers that keep left, give way to the right at roundabout entries, and follow at a gap.
-import { buildPath, samplePath, ARMS, GEO, angDiff, wrapAngle, exitNumber } from './world.js';
-import { makeCarMesh, setLamps } from './car.js';
+// Logic only, no three.js: each car keeps x, z, h and lamps; TrafficView (car-mesh.js) draws them.
+import { buildPath, samplePath, GEO, angDiff, wrapAngle, exitNumber } from './world.js';
 
-const COLORS = [0xc0392b, 0xecf0f1, 0x2c3e50, 0x7f8c8d, 0x16a085, 0xd35400, 0x8e44ad, 0xf1c40f, 0x1b1b1b];
 const PATHS = {};
 const pathFor = (i, j) => (PATHS[`${i}-${j}`] ||= buildPath(i, j));
 
 export class Traffic {
-  constructor(scene) {
-    this.scene = scene;
+  constructor() {
     this.cars = [];
     this.density = 0;
     this.time = 0;
   }
 
   setDensity(n, avoidArm = -1) {
-    this.cars.forEach(c => this.scene.remove(c.mesh));
     this.cars = [];
     this.density = n;
     this.avoidArm = avoidArm;
@@ -31,12 +28,11 @@ export class Traffic {
       const p0 = samplePath(path, 0);
       if (this.cars.some(o => Math.hypot(o.x - p0.x, o.z - p0.z) < 14)) return null;
     }
-    const mesh = makeCarMesh(COLORS[(Math.random() * COLORS.length) | 0]);
-    this.scene.add(mesh);
     let s = scatter ? Math.random() * path.length * 0.85 : 0;
     // Don't drop a car on top of the player's start lane
     if (scatter && i === this.avoidArm && s < path.giveWayDist) s = Math.random() * 60;
-    const car = { mesh, path, s, v: 9, cruise: 11 + Math.random() * 3, id: Math.random(), exitNo: exitNumber(i, j) };
+    const lamps = { braking: false, left: false, right: false };
+    const car = { path, s, v: 9, cruise: 11 + Math.random() * 3, id: Math.random(), exitNo: exitNumber(i, j), lamps };
     // Spacing: avoid spawning inside another car
     for (const o of this.cars) {
       const p = samplePath(path, s), q = samplePath(o.path, o.s);
@@ -50,8 +46,6 @@ export class Traffic {
   place(c) {
     const p = samplePath(c.path, c.s);
     c.x = p.x; c.z = p.z; c.h = p.h;
-    c.mesh.position.set(p.x, 0, p.z);
-    c.mesh.rotation.y = p.h;
   }
 
   onRing(c) { return c.s >= c.path.entryDist && c.s <= c.path.exitDist; }
@@ -112,9 +106,9 @@ export class Traffic {
         const remaining = c.path.exitDist - c.s;
         if (remaining < 16) left = true; else right = c.exitNo >= 3;
       }
-      setLamps(c.mesh, { braking: c.braking, left: left && blink, right: right && blink });
+      c.lamps = { braking: c.braking, left: left && blink, right: right && blink };
 
-      if (c.s >= c.path.length - 1) { this.scene.remove(c.mesh); c.dead = true; }
+      if (c.s >= c.path.length - 1) c.dead = true;
     }
     if (this.cars.some(c => c.dead)) this.cars = this.cars.filter(c => !c.dead);
     if (this.cars.length < this.density) this.spawn(false); // at most one per frame; retries if blocked
