@@ -64,8 +64,10 @@ Rem tangan dari posisi P: selama posisi P di shifter aktif, rem tangan menyala, 
 
 | File | Isi |
 |---|---|
-| `src/world.js` | Geometri bundaran 4 lengan (lalu lintas kiri, putaran searah jarum jam), area latihan tanjakan di tenggara, query posisi jalan, jalur AI |
-| `src/car.js` | Kokpit setir kanan, model sepeda kinematik dengan batas grip, pitch dan tinggi mobil mengikuti tanjakan |
+| `src/world.js` | Geometri bundaran 4 lengan (lalu lintas kiri, putaran searah jarum jam), query posisi jalan, jalur AI |
+| `src/world-scene.js` | Scene three.js: cahaya, jalan, marka, area latihan tanjakan di tenggara, rambu, pohon, rumah |
+| `src/car.js` | Model sepeda kinematik dengan batas grip, pitch dan tinggi mobil mengikuti tanjakan |
+| `src/car-mesh.js` | Mesh mobil, kokpit setir kanan, lampu, dan view yang menyalin posisi mobil pemain dan AI ke scene |
 | `src/hills.js` | Model tinggi area latihan tanjakan (tiga lajur 8/12/18%), modul murni |
 | `src/traffic.js` | AI: ikut jalur, beri jalan ke kanan di garis give-way, jaga jarak, sein ala UK |
 | `src/devices.js` | Daftar gamepad: cari lewat `id`, pilih setir untuk peran tanpa perangkat eksplisit |
@@ -79,6 +81,7 @@ Rem tangan dari posisi P: selama posisi P di shifter aktif, rem tangan menyala, 
 | `src/auto-clutch.js` | Kopling otomatis saat pedal kopling tidak dipakai |
 | `src/ffb.js` | Protokol FFB G29 via WebHID + model gaya (self-centring, damping, rumble, benturan) |
 | `src/scenario.js` | Skenario dan penguji: lajur kiri, arah putar, give-way, sein, kecepatan, salah exit |
+| `src/render.js` | Renderer, kamera, dan scene three.js |
 | `src/main.js` | Loop utama, HUD, minimap, audio |
 
 ## Perintah FFB yang dipakai
