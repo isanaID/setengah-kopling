@@ -5,6 +5,11 @@ import { HILL, heightAt } from './hills.js';
 import { SUN_DIR, SUN_DISTANCE } from './render-look.js';
 
 // ---------------------------------------------------------------- scene construction
+/**
+ * Fill `scene` with the world: sky colour, fog, lights, ground, roads, signs, trees and houses.
+ * @param {THREE.Scene} scene
+ * @returns {{ sun: THREE.DirectionalLight, hemi: THREE.HemisphereLight }} the lights render.js tunes and moves
+ */
 export function buildScene(scene) {
   scene.background = new THREE.Color(0xa9c9e8);
   scene.fog = new THREE.Fog(0xa9c9e8, 120, 420);

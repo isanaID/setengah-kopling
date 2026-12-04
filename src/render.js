@@ -13,6 +13,15 @@ const TONE = toneChoiceFromSearch(location.search);
 /** Exposure tuned for TONE; LOOK in render-look.js holds the value per candidate. */
 const EXPOSURE = LOOK[TONE].exposure;
 
+/**
+ * Build the renderer, scene, camera and car views for `canvas`.
+ * @param {HTMLCanvasElement} canvas
+ * @param {number} fov vertical field of view in degrees
+ * @returns {{ renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera,
+ *   player: PlayerCarView, traffic: TrafficView, env: THREE.Texture, sun: THREE.DirectionalLight,
+ *   tone: 'aces' | 'neutral', setFov: (f: number) => void,
+ *   render: (car: object, trafficState: object, look: number) => void }}
+ */
 export function createView(canvas, fov) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));

@@ -38,13 +38,20 @@ export const SUN_DIR = Object.freeze({ x: SUN_RAW.x / SUN_LEN, y: SUN_RAW.y / SU
 export const SUN_DISTANCE = 20;
 
 /**
- * Where the shadow light and its target go for a car at (x, y, z): the target on the car, the
- * light SUN_DISTANCE metres along SUN_DIR. A missing y counts as 0.
+ * m above the car origin (road level) where the shadow frustum is centred. The cabin spans about
+ * 0.3 to 1.8 m, so a frustum centred on the road leaves roof corners outside the ±2 m square at
+ * some headings, and anything outside it is drawn fully lit (T2 review, minor finding 1).
+ */
+export const CABIN_LIFT = 1.0;
+
+/**
+ * Where the shadow light and its target go for a car at (x, y, z): the target CABIN_LIFT above
+ * the car, the light SUN_DISTANCE metres from it along SUN_DIR. A missing y counts as 0.
  * @param {{ x: number, y?: number, z: number }} car
  * @returns {{ position: { x: number, y: number, z: number }, target: { x: number, y: number, z: number } }}
  */
 export function sunPlacement(car) {
-  const target = { x: car.x, y: car.y ?? 0, z: car.z };
+  const target = { x: car.x, y: (car.y ?? 0) + CABIN_LIFT, z: car.z };
   const position = {
     x: target.x + SUN_DIR.x * SUN_DISTANCE,
     y: target.y + SUN_DIR.y * SUN_DISTANCE,
