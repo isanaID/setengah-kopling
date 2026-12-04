@@ -69,6 +69,7 @@ export function buildScene(scene) {
     for (const ds of [0, 0.5]) {
       for (let w = 0.3; w < GEO.laneW; w += 0.9) {
         const m = flat(new THREE.PlaneGeometry(0.6, 0.25), white, 0.045);
+        m.name = `giveWay-${arm.id}`;   // QA visibility probe target
         const s = GEO.giveWayS + ds;
         m.position.set(arm.d.x * s - l.x * w, 0.045, arm.d.z * s - l.z * w);
         m.rotation.z = road.rotation.z;
@@ -207,6 +208,7 @@ function addGradeSign(scene, lane) {
   const mat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas) });
   const geo = new THREE.PlaneGeometry(SIGN_W, SIGN_H);
   const front = new THREE.Mesh(geo, mat); // PlaneGeometry faces +z: toward the apron
+  front.name = `gradeSign-${Math.round(lane.grade * 100)}`;   // QA visibility probe target
   front.position.set(x, SIGN_Y, z + 0.01); scene.add(front);
   const back = new THREE.Mesh(geo, mat); // faces −z: readable from the ramp, not mirrored
   back.rotation.y = Math.PI; back.position.set(x, SIGN_Y, z - 0.01); scene.add(back);
