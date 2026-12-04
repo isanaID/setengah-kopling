@@ -1,8 +1,8 @@
-import * as THREE from 'three';
-import { buildScene, roadQuery, GEO, ARMS, leftOf } from './world.js';
+import { roadQuery, GEO, ARMS, leftOf } from './world.js';
 import { HILL } from './hills.js';
 import { PlayerCar, CAR } from './car.js';
 import { Traffic } from './traffic.js';
+import { createView } from './render.js';
 import { Input, Calibrator, resetMapping, saveMapping, migrateKey } from './input.js';
 import { listPads } from './devices.js';
 import { LeverGate, ReconnectSync } from './shifter.js';
@@ -17,20 +17,13 @@ migrateKey('leftlane-g29.settings.v1', SETTINGS_KEY);
 const settings = Object.assign({ ffbGain: 100, ffbInvert: false, range: 900, fov: 68, units: 'mph' }, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'));
 const saveSettings = () => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
 
-// ---------------------------------------------------------------- three.js setup
-const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(settings.fov, 1, 0.05, 900);
-buildScene(scene);
-const car = new PlayerCar(scene, camera);
-const traffic = new Traffic(scene);
+// ---------------------------------------------------------------- view (three.js lives in render.js) and state
+const view = createView($('view'), settings.fov);
+const car = new PlayerCar();
+const traffic = new Traffic();
 const input = new Input();
 const ffb = new G29FFB();
 ffb.gain = settings.ffbGain / 100; ffb.invert = settings.ffbInvert;
-
-function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
-addEventListener('resize', resize); resize();
 
 // ---------------------------------------------------------------- game state
 let scn = null, exam = null, running = false, paused = true;
@@ -106,8 +99,8 @@ const bindRange = (id, key, fmt, apply) => {
   el.oninput = () => { settings[key] = +el.value; $(id + 'V') && ($(id + 'V').textContent = fmt(settings[key])); apply?.(); saveSettings(); };
 };
 bindRange('ffbGain', 'ffbGain', v => v + '%', () => { ffb.gain = settings.ffbGain / 100; });
-bindRange('fov', 'fov', v => v + '°', () => { camera.fov = settings.fov; camera.updateProjectionMatrix(); });
-camera.fov = settings.fov; camera.updateProjectionMatrix();
+bindRange('fov', 'fov', v => v + '°', () => { view.setFov(settings.fov); });
+view.setFov(settings.fov);
 $('ffbInvert').checked = settings.ffbInvert;
 $('ffbInvert').onchange = e => { settings.ffbInvert = ffb.invert = e.target.checked; saveSettings(); };
 $('steerInvert').checked = !!input.map.steer.invert;
@@ -420,9 +413,8 @@ function frame(now) {
   // Head look (keyboard Z / C) for checking right at the give-way line
   const lookTarget = input.keys.has('KeyZ') ? 1 : input.keys.has('KeyC') ? -1 : 0;
   look += (lookTarget - look) * Math.min(1, dt * 8);
-  camera.rotation.y = Math.PI + look * 1.1;
 
-  renderer.render(scene, camera);
+  view.render(car, traffic, look);   // syncs the car and traffic meshes, turns the head, draws
   requestAnimationFrame(frame);
 }
 
@@ -433,4 +425,4 @@ requestAnimationFrame(frame);
 // Keep the idle scene alive behind the menu
 setInterval(() => { if (!running) traffic.update(1 / 30, car); }, 1000 / 30);
 
-window.__sim = { car, traffic, input, ffb, gate, startScenario, SCENARIOS, get exam() { return exam; } };
+window.__sim = { car, traffic, input, ffb, gate, startScenario, SCENARIOS, view, get exam() { return exam; } };

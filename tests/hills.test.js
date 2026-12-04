@@ -1,14 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { HILL, HILL_START, heightAt, hillQuery, pitchAt } from '../src/hills.js'
+import { GEO } from '../src/world.js'
+import { CAR } from '../src/car.js'
 
 const EPS = 1e-6
 const STEP = 0.1
-const WHEELBASE = 2.65
+const WHEELBASE = CAR.wheelbase
 
-// Disalin dari src/world.js (GEO.laneW, GEO.armLen). world.js mengimpor 'three', jadi tidak
-// bisa dimuat di Node; spec §10.2 dan §10.6 meminta salinan konstanta.
-const GEO = Object.freeze({ laneW: 3.6, armLen: 260 })
 const VERGE_W = 1.2 // world.js: zona verge sampai halfW + 1.2
 const SCENERY_REACH = 26 // pohon/rumah sampai ~26 m dari sumbu lengan
 const MIN_CLEARANCE = 25 // spec §10.6
@@ -63,9 +62,6 @@ test('apron dan landasan berada di dalam box', () => {
   assert.ok(box.z0 < zAt(S_END), 'ujung landasan atas di dalam box')
 })
 
-// Disalin dari src/car.js (CAR.length, CAR.width); car.js mengimpor 'three'.
-const CAR_LEN = 4.3
-const CAR_W = 1.8
 const onApron = (x, z) => {
   const { apron } = HILL
   return x >= apron.x0 && x <= apron.x1 && z >= apron.z0 && z <= apron.z1
@@ -88,8 +84,8 @@ test('HILL_START: as depan, as belakang, dan seluruh badan mobil di apron', () =
     assert.deepEqual(hillQuery(ax, az), { zone: 'hill', lane: null, s: null })
     assert.equal(heightAt(ax, az), 0)
     for (const m of [1, -1]) {
-      const cx = x + k * fx * CAR_LEN / 2 + m * lx * CAR_W / 2
-      const cz = z + k * fz * CAR_LEN / 2 + m * lz * CAR_W / 2
+      const cx = x + k * fx * CAR.length / 2 + m * lx * CAR.width / 2
+      const cz = z + k * fz * CAR.length / 2 + m * lz * CAR.width / 2
       assert.ok(onApron(cx, cz), `sudut badan (${cx}, ${cz})`)
     }
   }
