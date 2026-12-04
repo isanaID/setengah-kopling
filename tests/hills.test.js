@@ -6,7 +6,7 @@ import { CAR } from '../src/car.js'
 
 const EPS = 1e-6
 const STEP = 0.1
-const WHEELBASE = 2.65
+const WHEELBASE = CAR.wheelbase
 
 const VERGE_W = 1.2 // world.js: zona verge sampai halfW + 1.2
 const SCENERY_REACH = 26 // pohon/rumah sampai ~26 m dari sumbu lengan

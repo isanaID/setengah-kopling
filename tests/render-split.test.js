@@ -201,6 +201,8 @@ test('update() memajukan s, mengisi lampu, dan mengganti mobil yang sampai ujung
       assert.equal(typeof c.lamps.braking, 'boolean')
       assert.equal(typeof c.lamps.left, 'boolean')
       assert.equal(typeof c.lamps.right, 'boolean')
+      if (c.exitNo === 1) assert.equal(c.lamps.right, false, 'exit pertama tidak pernah sein kanan')
+      if ((traffic.time * 2.5) % 1 >= 0.5) assert.ok(!c.lamps.left && !c.lamps.right, 'fase kedip mati')
       anyBraking ||= c.lamps.braking
       anySignal ||= c.lamps.left || c.lamps.right
     }
