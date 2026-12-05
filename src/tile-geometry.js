@@ -93,11 +93,45 @@ function groundBuf({ n, nodes }) {
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
       const a = j * side + i
-      idx.set([a, a + side, a + 1, a + 1, a + side, a + side + 1], k)
-      k += 6
+      idx[k++] = a
+      idx[k++] = a + side
+      idx[k++] = a + 1
+      idx[k++] = a + 1
+      idx[k++] = a + side
+      idx[k++] = a + side + 1
     }
   }
-  return { pos: Float32Array.from(nodes), idx }
+  return { pos: Float32Array.from(nodes), nrm: vertexNormals(nodes, idx), idx }
+}
+
+/** Normal halus per simpul: jumlah normal segitiga di sekitarnya (berbobot luas), dinormalkan.
+ *  Rumusnya sama dengan BufferGeometry.computeVertexNormals, tetapi di larik polos: sekitar
+ *  0.5 ms per petak, bukan 2 ms, supaya muat di satu potong antrean berbatas waktu. */
+function vertexNormals(nodes, idx) {
+  const sum = new Float64Array(nodes.length)
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = idx[t] * 3
+    const b = idx[t + 1] * 3
+    const c = idx[t + 2] * 3
+    const cbx = nodes[c] - nodes[b], cby = nodes[c + 1] - nodes[b + 1], cbz = nodes[c + 2] - nodes[b + 2]
+    const abx = nodes[a] - nodes[b], aby = nodes[a + 1] - nodes[b + 1], abz = nodes[a + 2] - nodes[b + 2]
+    const nx = cby * abz - cbz * aby
+    const ny = cbz * abx - cbx * abz
+    const nz = cbx * aby - cby * abx
+    for (const v of [a, b, c]) {
+      sum[v] += nx
+      sum[v + 1] += ny
+      sum[v + 2] += nz
+    }
+  }
+  const nrm = new Float32Array(nodes.length)
+  for (let v = 0; v < sum.length; v += 3) {
+    const len = Math.hypot(sum[v], sum[v + 1], sum[v + 2])
+    nrm[v] = sum[v] / len
+    nrm[v + 1] = sum[v + 1] / len
+    nrm[v + 2] = sum[v + 2] / len
+  }
+  return nrm
 }
 
 // ---------------------------------------------------------------- jalan
@@ -246,35 +280,70 @@ function addRoadRun(layer, drape, road, run) {
   for (const dash of dashRuns(run)) pushRibbon(lines, dash, pointNormals(dash), 0, CENTRE_LINE_W / 2)
 }
 
-/** Aspal dan garis per kelas lebar, urut dari yang sempit: [{width, asphalt, lines}] meter sesi. */
-function roadLayers(tile, ctx) {
+/** Lapisan aspal dan garis per kelas lebar, diisi satu jalan per add(); finish() memberi lapisan
+ *  urut dari yang sempit: [{width, asphalt, lines}] meter sesi. */
+function roadLayerBuilder(ctx) {
   const drape = createDraper(ctx.frame, ctx.n, ctx.nodes)
   const byClass = new Map()
-  for (const road of tile.roads) {
-    const cls = widthClass(road.width)
-    if (!byClass.has(cls)) byClass.set(cls, { width: cls, asphalt: drapeBuffer(), lines: drapeBuffer() })
-    for (const run of clipRun(road.pts, paddedBox(ctx.frame, road.width + RUN_PAD_M))) {
-      addRoadRun(byClass.get(cls), drape, road, run)
-    }
+  return {
+    add(road) {
+      const cls = widthClass(road.width)
+      if (!byClass.has(cls)) byClass.set(cls, { width: cls, asphalt: drapeBuffer(), lines: drapeBuffer() })
+      for (const run of clipRun(road.pts, paddedBox(ctx.frame, road.width + RUN_PAD_M))) {
+        addRoadRun(byClass.get(cls), drape, road, run)
+      }
+    },
+    finish: () => [...byClass.values()]
+      .filter((l) => l.asphalt.idx.length > 0 || l.lines.idx.length > 0)
+      .sort((a, b) => a.width - b.width)
+      .map((l) => ({ width: l.width, asphalt: l.asphalt.finish(), lines: l.lines.finish() })),
   }
-  return [...byClass.values()]
-    .filter((l) => l.asphalt.idx.length > 0 || l.lines.idx.length > 0)
-    .sort((a, b) => a.width - b.width)
-    .map((l) => ({ width: l.width, asphalt: l.asphalt.finish(), lines: l.lines.finish() }))
 }
 
 /**
- * Semua geometri petak, dalam meter sesi.
+ * Geometri petak yang dibangun bertahap untuk antrean berbatas waktu (time-boxed-queue.js): tiap
+ * next() mengerjakan satu potong kecil (simpul tanah, penyangga tanah, lalu satu jalan), dan
+ * potong terakhir mengembalikan hasil yang sama dengan tileGeometry. Di Dago satu jalan ≤ 0.9 ms.
+ * @returns {Generator<void, ReturnType<typeof tileGeometry>, void>}
+ */
+export function* tileGeometrySteps(tile, toSession, baseHeight) {
+  const ctx = context(tile, toSession, baseHeight)
+  yield
+  const ground = groundBuf(ctx)
+  yield
+  const roads = roadLayerBuilder(ctx)
+  for (const road of tile.roads) {
+    roads.add(road)
+    yield
+  }
+  return { ground, layers: roads.finish() }
+}
+
+/**
+ * Semua geometri petak sekaligus, dalam meter sesi.
  * @param {object} tile petak format v1
  * @param {(x: number, z: number) => number[]} toSession meter lokal petak → meter sesi (tileToSession)
  * @param {number} baseHeight index.baseHeight paket
- * @returns {{ground: {pos: Float32Array, idx: Uint32Array}, layers: Array<{width: number, asphalt: object, lines: object}>}}
+ * @returns {{ground: {pos: Float32Array, nrm: Float32Array, idx: Uint32Array},
+ *   layers: Array<{width: number, asphalt: object, lines: object}>}}
  *   layers: satu per kelas lebar (widthClass), urut naik; asphalt dan lines masing-masing
  *   {pos, nrm, idx} dengan normal segitiga tanah di bawahnya.
  */
 export function tileGeometry(tile, toSession, baseHeight) {
-  const ctx = context(tile, toSession, baseHeight)
-  return { ground: groundBuf(ctx), layers: roadLayers(tile, ctx) }
+  const steps = tileGeometrySteps(tile, toSession, baseHeight)
+  let step = steps.next()
+  while (!step.done) step = steps.next()
+  return step.value
+}
+
+/** Warna [r, g, b] untuk `length / 3` verteks mulai dari col[start]; tulis langsung, bukan set()
+ *  per verteks, supaya penggabungan 160 ribu verteks tetap di bawah 1 ms. */
+function fillColor(col, start, length, [r, g, b]) {
+  for (let o = start; o < start + length; o += 3) {
+    col[o] = r
+    col[o + 1] = g
+    col[o + 2] = b
+  }
 }
 
 /**
@@ -296,7 +365,7 @@ export function roadDrawBuffer(layers, colors) {
   for (const { width, kind, buf } of parts) {
     out.pos.set(buf.pos, v * 3)
     out.nrm.set(buf.nrm, v * 3)
-    for (let k = 0; k < buf.pos.length / 3; k++) out.col.set(colors[kind], (v + k) * 3)
+    fillColor(out.col, v * 3, buf.pos.length, colors[kind])
     for (let k = 0; k < buf.idx.length; k++) out.idx[t + k] = buf.idx[k] + v
     out.parts.push({ width, kind, start: t, count: buf.idx.length })
     v += buf.pos.length / 3

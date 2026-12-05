@@ -4,7 +4,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  tileGeometry, roadRuns, dashRuns, minimapRoads, tileToSession, widthClass, roadDrawBuffer,
+  tileGeometry, tileGeometrySteps, roadRuns, dashRuns, minimapRoads, tileToSession, widthClass, roadDrawBuffer,
   GROUND_SUB, ASPHALT_LIFT, LINE_LIFT, EDGE_LINE_W, EDGE_LINE_INSET, CENTRE_LINE_W, DASH_ON, DASH_OFF,
 } from '../src/tile-geometry.js'
 import { RealWorld } from '../src/real-world.js'
@@ -92,6 +92,50 @@ test('ground runs from the tile north-west corner to its south-east corner in se
   near(nwZ, nw[1], 0.01, 'z barat-laut')
   near(seX, se[0], 0.01, 'x tenggara')
   near(seZ, se[1], 0.01, 'z tenggara')
+})
+
+const minus = (a, b) => a.map((v, k) => v - b[k])
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+test('ground normals are unit vectors that point up and lie across the ground around each vertex', () => {
+  const tile = tileWith()
+  const { ground } = tileGeometry(tile, toSessionFor(worldWith(tile)), INDEX.baseHeight)
+  const side = 32 * GROUND_SUB + 1
+  assert.equal(ground.nrm?.length, ground.pos.length, 'satu normal per verteks')
+  let worst = 0
+  let steepest = 0
+  for (let j = 1; j < side - 1; j += 3) {
+    for (let i = 1; i < side - 1; i += 3) {
+      const v = j * side + i
+      const n = vertex({ pos: ground.nrm }, v)
+      near(Math.hypot(...n), 1, 1e-5, 'normal satuan')
+      assert.ok(n[1] > 0, `normal ${v} ke atas`)
+      const east = minus(vertex(ground, v + 1), vertex(ground, v - 1))
+      const south = minus(vertex(ground, v + side), vertex(ground, v - side))
+      for (const e of [east, south]) {
+        worst = Math.max(worst, Math.abs(dot(n, e)) / Math.hypot(...e))
+        steepest = Math.max(steepest, Math.abs(e[1]) / Math.hypot(...e))
+      }
+    }
+  }
+  assert.ok(steepest > 0.05, `tanah uji cukup miring (${steepest}), jadi normal tegak lurus ke atas tertangkap`)
+  assert.ok(worst < 0.005, `normal tegak lurus tanah di sekitarnya (cos terbesar ${worst})`)
+})
+
+test('tile geometry can be built in small steps: the ground first, then one step per road', () => {
+  for (const ways of [[], [TWO_WAY], [TWO_WAY, ONE_WAY, ONE_LANE, WIDE]]) {
+    const tile = tileWith(...ways)
+    const toSession = toSessionFor(worldWith(tile))
+    const steps = tileGeometrySteps(tile, toSession, INDEX.baseHeight)
+    let pauses = 0
+    let step = steps.next()
+    while (!step.done) {
+      pauses++
+      step = steps.next()
+    }
+    assert.ok(pauses >= tile.roads.length + 1, `${tile.roads.length} jalan: ${pauses} jeda`)
+    assert.deepEqual(step.value, tileGeometry(tile, toSession, INDEX.baseHeight), 'hasil sama dengan sekali jalan')
+  }
 })
 
 // --- Jalan ---------------------------------------------------------------------------

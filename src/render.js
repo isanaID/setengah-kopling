@@ -47,7 +47,7 @@ export function createView(canvas, fov) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(fov, 1, 0.05, 900);
   const { sun, hemi, roundabout } = buildScene(scene);
-  const tiles = createTileLayer(scene);   // real-map tile meshes, at most one built per frame
+  const tiles = createTileLayer(scene);   // real-map tile meshes, built across frames in a time budget
   sun.intensity = LOOK[TONE].sun;
   hemi.intensity = LOOK[TONE].hemi;
   const env = makeSkyEnvironment(renderer, new THREE.Vector3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z));
@@ -74,7 +74,7 @@ export function createView(canvas, fov) {
     },
     /** Copy car and traffic state onto the meshes, keep the shadow light on the car, place the head, then draw. */
     render(car, trafficState, { look = 0, down = 0, pedals = {}, dt = 0 } = {}) {
-      tiles.buildNext();
+      tiles.buildStep();
       player.sync(car, pedals, dt);
       traffic.sync(trafficState);
       const { position, target } = sunPlacement(car);

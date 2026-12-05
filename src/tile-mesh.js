@@ -1,10 +1,18 @@
 // three.js meshes for the real-map tiles: one group per tile (ground, then every road in one draw
 // call) built from the plain arrays in tile-geometry.js, and the layer that keeps them in step with
-// a TileStreamer. The layer builds at most one tile per frame; render.js calls buildNext() each frame.
+// a TileStreamer. A tile takes 7–15 ms to build, more than a frame can spare, so it is built in
+// small steps on a time-boxed queue: render.js calls buildStep() each frame, which spends about
+// TILE_BUILD_BUDGET_MS on the oldest waiting tile. A tile's group joins the scene only once it is
+// whole; a tile dropped mid-build is closed and the meshes it had made are freed.
 import * as THREE from 'three';
 import { WORLD_COLORS } from './world-scene.js';
-import { tileGeometry, tileToSession, roadDrawBuffer } from './tile-geometry.js';
+import { tileGeometrySteps, tileToSession, roadDrawBuffer } from './tile-geometry.js';
+import { createTimeBoxedQueue } from './time-boxed-queue.js';
 import { tileFrame } from '../vendor/peta-inti/index.js';
+
+/** Tile-building time per frame (ms). A frame spends at most this plus one step: one road, the
+ *  ground, or the merged road buffer, each under ~1 ms on the Dago pack. */
+const TILE_BUILD_BUDGET_MS = 4;
 
 // One instance of each material for every tile, the roundabout's colours: streaming never
 // creates materials, and the real map looks like the roundabout world.
@@ -25,36 +33,15 @@ const ROAD_COLORS = Object.freeze({
   lines: new THREE.Color(WORLD_COLORS.white).toArray(),
 });
 
-function toGeometry({ pos, idx, nrm, col }) {
+function toGeometry({ pos, nrm, idx, col }) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  // Lambert shading follows the slope: the ground carries smooth vertex normals, and each road
+  // piece the normal of the ground triangle under it.
+  g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
   if (col) g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
-  // Lambert shading follows the slope: roads carry the normal of the ground triangle under them.
-  if (nrm) g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
-  else g.computeVertexNormals();
   return g;
-}
-
-/**
- * One tile as a group named `tile-<key>`, vertices in session metres (no transform on the group).
- * @param {object} tile tile format v1
- * @param {(x: number, z: number) => number[]} toSession tile metres → session metres (tileToSession)
- * @param {number} baseHeight index.baseHeight of the pack
- * @returns {THREE.Group}
- */
-export function buildTileMesh(tile, toSession, baseHeight) {
-  const { ground, layers } = tileGeometry(tile, toSession, baseHeight);
-  const group = new THREE.Group();
-  group.name = `tile-${tile.key}`;
-  group.add(new THREE.Mesh(toGeometry(ground), MATERIALS.grass));
-  const roads = roadDrawBuffer(layers, ROAD_COLORS);
-  if (roads.idx.length > 0) {
-    const mesh = new THREE.Mesh(toGeometry(roads), MATERIALS.roads);
-    mesh.renderOrder = ROAD_RENDER_ORDER;
-    group.add(mesh);
-  }
-  return group;
 }
 
 /** Frees the tile's GPU buffers; the shared materials stay. */
@@ -63,18 +50,54 @@ export function disposeTileMesh(group) {
 }
 
 /**
- * Tile meshes in `scene` for the tiles a TileStreamer has loaded. A ready tile waits in a queue
- * until buildNext(); a dropped tile leaves the scene (or the queue) at once.
+ * One tile as a group named `tile-<key>`, vertices in session metres (no transform on the group),
+ * built in steps: each next() does one small piece and the last returns the group. Closed before
+ * it finishes (the tile was dropped) or failing, it frees the meshes it had made.
+ * @param {object} tile tile format v1
+ * @param {(x: number, z: number) => number[]} toSession tile metres → session metres (tileToSession)
+ * @param {number} baseHeight index.baseHeight of the pack
+ * @returns {Generator<void, THREE.Group, void>}
+ */
+function* tileMeshSteps(tile, toSession, baseHeight) {
+  const group = new THREE.Group();
+  group.name = `tile-${tile.key}`;
+  let finished = false;
+  try {
+    const { ground, layers } = yield* tileGeometrySteps(tile, toSession, baseHeight);
+    group.add(new THREE.Mesh(toGeometry(ground), MATERIALS.grass));
+    yield;
+    const roads = roadDrawBuffer(layers, ROAD_COLORS);
+    if (roads.idx.length > 0) {
+      const mesh = new THREE.Mesh(toGeometry(roads), MATERIALS.roads);
+      mesh.renderOrder = ROAD_RENDER_ORDER;
+      group.add(mesh);
+    }
+    finished = true;
+    return group;
+  } finally {
+    if (!finished) disposeTileMesh(group);
+  }
+}
+
+/**
+ * Tile meshes in `scene` for the tiles a TileStreamer has loaded. A ready tile waits in the
+ * time-boxed queue and is built across frames by buildStep(); a dropped tile leaves the scene, or
+ * the queue, at once.
  * @param {THREE.Scene} scene
  */
 export function createTileLayer(scene) {
   const meshes = new Map();    // key → group in the scene
-  const pending = new Map();   // key → tile waiting for its mesh, in the order they became ready
-  let streamer = null;
+  const queue = createTimeBoxedQueue({
+    budgetMs: TILE_BUILD_BUDGET_MS,
+    now: () => performance.now(),
+    onDone: (key, group) => { scene.add(group); meshes.set(key, group); },
+    // The tile stays drivable, just not drawn.
+    onError: (key, error) => console.error(`Petak ${key} tidak bisa digambar`, error),
+  });
   let unsubscribe = [];
 
   function remove(key) {
-    pending.delete(key);
+    queue.cancel(key);
     const group = meshes.get(key);
     if (!group) return;
     scene.remove(group);
@@ -85,35 +108,27 @@ export function createTileLayer(scene) {
   function detach() {
     for (const off of unsubscribe) off();
     unsubscribe = [];
-    streamer = null;
-    for (const key of [...meshes.keys(), ...pending.keys()]) remove(key);
+    queue.clear();
+    for (const key of [...meshes.keys()]) remove(key);
   }
 
-  function attach(s) {
+  function attach(streamer) {
     detach();
-    streamer = s;
+    const { world } = streamer;
+    const stepsFor = tile => tileMeshSteps(
+      tile, tileToSession(tileFrame(tile.key), p => world.toSession(p)), world.baseHeight);
     unsubscribe = [
-      s.onReady(tile => { remove(tile.key); pending.set(tile.key, tile); }),
-      s.onDrop(remove),
+      streamer.onReady(tile => { remove(tile.key); queue.add(tile.key, stepsFor(tile)); }),
+      streamer.onDrop(remove),
     ];
   }
 
-  /** Builds the oldest waiting tile, if any. @returns {string|null} its key */
-  function buildNext() {
-    const next = pending.entries().next();
-    if (next.done || !streamer) return null;
-    const [key, tile] = next.value;
-    pending.delete(key);
-    const { world } = streamer;
-    try {
-      const group = buildTileMesh(tile, tileToSession(tileFrame(key), p => world.toSession(p)), world.baseHeight);
-      scene.add(group);
-      meshes.set(key, group);
-    } catch (e) {
-      console.error(`Petak ${key} tidak bisa digambar`, e);   // the tile stays drivable, just not drawn
-    }
-    return key;
-  }
-
-  return { attach, detach, buildNext, get meshCount() { return meshes.size; }, get pendingCount() { return pending.size; } };
+  return {
+    attach, detach,
+    /** Spends about TILE_BUILD_BUDGET_MS building waiting tiles; call once per frame. */
+    buildStep: () => queue.step(),
+    get meshCount() { return meshes.size; },
+    /** Tiles waiting or half-built. */
+    get pendingCount() { return queue.size; },
+  };
 }
