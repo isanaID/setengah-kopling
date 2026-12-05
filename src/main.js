@@ -124,11 +124,13 @@ $('btnResetMap').onclick = () => { input.setMap(resetMapping()); $('steerInvert'
 const mapMenu = initMapMenu({ toast });
 if (new URLSearchParams(location.search).get('map') === 'pick') { openMenu(); mapMenu.focusOpenButton(); }
 
-// FPS overlay on F. Skipped while a wizard is open or when a keyboard shifter owns F.
+// FPS overlay on F. Skipped with Ctrl/Cmd/Alt (browser find), while a wizard is open, or when a
+// keyboard shifter owns F.
 const fpsMeter = createFpsMeter();
 const fpsOverlay = createFpsOverlay($('fps'), fpsMeter);
 addEventListener('keydown', e => {
-  if (e.code !== 'KeyF' || e.repeat || wizard || input.shifterKeys.has('KeyF')) return;
+  if (e.code !== 'KeyF' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (wizard || input.shifterKeys.has('KeyF')) return;
   fpsOverlay.toggle();
 });
 

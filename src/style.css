@@ -53,7 +53,7 @@ label.chk { gap: 8px; }
 @media (prefers-reduced-motion: reduce) { #engineOff, #engineOff.on { transform: none; } }
 #toasts { position: fixed; top: 72px; right: 16px; z-index: 20; pointer-events: none; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
 .toast { background: rgba(10,14,20,.85); border-left: 4px solid #f5c518; padding: 8px 12px; border-radius: 6px; font-weight: 600; animation: fade 5s forwards; }
-.toast.serious { border-left-color: #ff453a; }
+.toast.serious, .toast.alert { border-left-color: #ff453a; }
 @keyframes fade { 0%{opacity:0;transform:translateX(20px)} 6%{opacity:1;transform:none} 85%{opacity:1} 100%{opacity:0} }
 #minimap { position: absolute; left: 16px; bottom: 16px; width: 200px; height: 200px; border-radius: 50%; background: rgba(10,14,20,.6); border: 2px solid rgba(255,255,255,.12); }
 #dash { position: absolute; right: 24px; bottom: 20px; background: rgba(10,14,20,.78); border-radius: 14px; padding: 12px 18px; text-align: center; min-width: 150px; border: 1px solid rgba(255,255,255,.08); }
@@ -95,7 +95,7 @@ label.chk { gap: 8px; }
 #mapList button { padding: 6px 12px; }
 #mapList button:disabled { cursor: not-allowed; opacity: .5; filter: none; }
 
-/* FPS overlay (F): keyboard-toggled, so no animation; never takes input. */
-#fps { position: fixed; top: 16px; right: 16px; z-index: 6; pointer-events: none; padding: 6px 10px; border-radius: 8px; background: rgba(15,21,28,.8); color: #9fb0c2; font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-/* Below ~1120px a long instruction banner (max-content, up to 80vw) can reach the top-right corner, so the box sits above the minimap and the dash. */
-@media (max-width: 1120px) { #fps { top: auto; right: auto; left: 16px; bottom: 264px; } }
+/* FPS overlay (F): keyboard-toggled, so no animation; never takes input. Bottom-left above the
+   minimap and clear of the dash at every width: the instruction banner is centred and up to 80vw
+   wide, so the top-right corner is not free on common desktop widths. */
+#fps { position: fixed; left: 16px; bottom: 264px; z-index: 6; pointer-events: none; padding: 6px 10px; border-radius: 8px; background: rgba(15,21,28,.8); color: #9fb0c2; font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }

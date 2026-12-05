@@ -8,11 +8,25 @@ const STORE_FAILED = 'Peta tidak bisa disimpan atau dibaca di browser ini.';
 const START_LATER = 'Mulai di peta nyata menyusul di pembaruan berikutnya.';
 const hasFiles = e => [...(e.dataTransfer?.types ?? [])].includes('Files');
 
-/** The error line stays until the next successful open; the toast tells the player right away. */
+/**
+ * The error line stays until the next successful open; the toast tells the player right away.
+ * Severity 'alert' (red edge) rather than 'serious': a broken pack is not an exam fault, so the
+ * toast carries no "Fatal: " prefix and shows the message as is.
+ */
 function showError(ui, message) {
   ui.errorLine.textContent = message;
   ui.errorLine.classList.remove('hidden');
-  ui.toast(message, 'serious');
+  ui.toast(message, 'alert');
+}
+
+/** The file's bytes; a failed read (file moved, permission lost) gets an Indonesian message. */
+async function readBytes(file) {
+  try {
+    return new Uint8Array(await file.arrayBuffer());
+  } catch (e) {
+    console.error(e);
+    throw new Error(`Berkas ${file.name} tidak bisa dibaca.`);
+  }
 }
 
 function packRow(p, onStart) {
@@ -41,9 +55,9 @@ async function openFile(ui, file) {
   if (!isPackFileName(file.name)) return showError(ui, `Berkas ${file.name} bukan paket peta (.peta.zip).`);
   let pack;
   try {
-    pack = openPack(new Uint8Array(await file.arrayBuffer()), file.name);
+    pack = openPack(await readBytes(file), file.name);
   } catch (e) {
-    return showError(ui, e.message);   // openPack / readPack messages are already Indonesian
+    return showError(ui, e.message);   // readBytes / openPack / readPack messages are all Indonesian
   }
   try {
     await ui.store.savePack(pack.name, pack.files);

@@ -28,25 +28,40 @@ function openDb() {
   return dbPromise;
 }
 
-const result = req => new Promise((resolve, reject) => {
+const REQUEST_FAILED = 'IndexedDB request failed';
+
+export const result = req => new Promise((resolve, reject) => {
   req.onsuccess = () => resolve(req.result);
-  req.onerror = () => reject(req.error);
+  req.onerror = () => reject(req.error ?? new Error(REQUEST_FAILED));
 });
 
-/** Runs `work(stores)` in one transaction; resolves with its value once the transaction commits. */
-async function inTx(names, mode, work) {
-  const db = await openDb();
+/**
+ * Runs `work(stores)` in one transaction of `db`; resolves with its value once the transaction
+ * commits. Rejects with a real Error, never null: a failed request's error reaches tx.onerror
+ * while it bubbles, before tx.error is set, so the error is read from the request. A synchronous
+ * throw inside `work` aborts the transaction, so nothing queued before it commits.
+ */
+export async function runTx(db, names, mode, work) {
   const tx = db.transaction(names, mode);
-  const stores = Object.fromEntries(names.map(n => [n, tx.objectStore(n)]));
-  const value = work(stores);
-  value?.catch?.(() => {});   // a failed request also fails the transaction, which is what we report
-  await new Promise((resolve, reject) => {
-    tx.oncomplete = resolve;
-    tx.onerror = () => reject(tx.error);
+  const done = new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = e => reject(e?.target?.error ?? tx.error ?? new Error(REQUEST_FAILED));
     tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
   });
+  let value;
+  try {
+    value = work(Object.fromEntries(names.map(n => [n, tx.objectStore(n)])));
+  } catch (e) {
+    done.catch(() => {});   // the abort below rejects `done`; the thrown error is what we report
+    try { tx.abort(); } catch { /* already finished */ }
+    throw e;
+  }
+  value?.catch?.(() => {});   // the same failure rejects `done`, which is awaited first
+  await done;
   return value;
 }
+
+const inTx = async (names, mode, work) => runTx(await openDb(), names, mode, work);
 
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);   // randomUUID needs a secure context; LAN http is not one
 const sameMeta = (a, b) => a.name === b.name && a.created === b.created && a.created !== '';
@@ -63,8 +78,8 @@ export async function savePack(name, files) {
   const existing = (await listPacks()).find(p => sameMeta(p, meta));
   const id = existing?.id ?? newId();
   await inTx(['packs', 'packFiles'], 'readwrite', s => {
+    s.packFiles.put({ id, files });   // files first: the visible row is queued last
     s.packs.put({ id, ...meta });
-    s.packFiles.put({ id, files });
   });
   return id;
 }
