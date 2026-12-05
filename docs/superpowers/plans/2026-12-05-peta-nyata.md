@@ -20,7 +20,7 @@
 - Jalan dipotong dengan margin tumpang 20 m di luar batas petak; titik jalan tiap 4 m.
 - Kisi ketinggian global: tiap petak 32×32 sel (33×33 titik) di koordinat ubin pecahan `(x + i/32, y + j/32)`; titik tepi dua petak bertetangga identik.
 - Ketinggian dari Terrarium (`h = R·256 + G + B/256 − 32768`); Open-Meteo hanya cadangan.
-- Layanan publik: satu permintaan Overpass berjalan pada satu waktu, jeda ≥ 1 s, coba ulang pada 429/5xx dengan jeda 2, 4, 8 s lalu gagal.
+- Layanan publik: satu permintaan Overpass berjalan pada satu waktu, jeda ≥ 1 s; kegagalan yang layak dicoba ulang (429, 5xx, remark "runtime error") langsung pindah ke endpoint berikutnya; jeda 2, 4, 8 s hanya di antara putaran penuh atas semua endpoint (maks 4 putaran), lalu gagal; tiap permintaan mulai dari endpoint terakhir yang menjawab (ruling R7, 2026-12-05).
 - Atribusi wajib: "© OpenStreetMap contributors (ODbL)" dan sumber ketinggian, di menu simulator dan di `index.json` paket.
 - Bundaran, area tanjakan, kokpit, input, FFB: perilaku tidak berubah (suite lama tetap hijau).
 - Repo kemudipeta: tanpa remote baru; berkas besar tidak masuk git.
