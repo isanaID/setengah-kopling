@@ -69,6 +69,41 @@ test('finish counts from B only, at exactly 12 m', () => {
   assert.equal(OFF_ROUTE_M, 15)
 })
 
+// Rute melingkar (review M3): A = B di (0, 0), persegi 100 m, panjang 400 m. Jalur pertama turun di
+// x = 0, jalur terakhir datang dari timur di z = 0.
+const LOOP = Float64Array.of(0, 0, 0, 100, 100, 100, 100, 0, 0, 0)
+
+test('a loop route (A = B) does not finish at the start, only after driving round to the end', () => {
+  const guide = createRouteGuide(LOOP)
+  const start = guide.update(0, 0)
+  assert.equal(start.finished, false, 'di A tidak langsung sampai')
+  near(start.remainingM, 400, 1e-9, 'sisa satu putaran penuh')
+  const rolled = guide.update(0.5, 0)   // bergeser 0,5 m ke arah jalur terakhir
+  assert.equal(rolled.finished, false, 'bergeser sedikit di A pun belum sampai')
+  near(rolled.remainingM, 400, 1, 'progres tidak melompat ke ujung putaran')
+  for (const [x, z] of [[0, 50], [50, 100], [100, 50], [50, 0], [20, 0]]) {
+    assert.equal(guide.update(x, z).finished, false, `${x}, ${z} belum sampai`)
+  }
+  const end = guide.update(5, 0)
+  assert.equal(end.finished, true, 'sampai sesudah satu putaran')
+  assert.equal(end.arrived, true)
+})
+
+test('driving round a loop in 1 m steps: remaining counts down without jumps, finish only near the end', () => {
+  const guide = createRouteGuide(LOOP)
+  const at = (s) => {   // titik di jarak s sepanjang LOOP
+    const legs = [[0, 0, 0, 1], [0, 100, 1, 0], [100, 100, 0, -1], [100, 0, -1, 0]]
+    const [x0, z0, dx, dz] = legs[Math.min(3, Math.floor(s / 100))]
+    const t = s - 100 * Math.min(3, Math.floor(s / 100))
+    return [x0 + dx * t, z0 + dz * t]
+  }
+  for (let s = 0; s <= 399; s++) {
+    const r = guide.update(...at(s))
+    near(r.remainingM, 400 - s, 1e-9, `sisa di s = ${s}`)
+    assert.equal(r.finished, s >= 400 - FINISH_M, `finis di s = ${s}`)
+  }
+})
+
 test('custom thresholds and a [x, z][] route give the same answers', () => {
   const guide = createRouteGuide([[0, 0], [0, 1000], [1000, 1000]], { offRouteM: 5, finishM: 30 })
   assert.equal(guide.update(6, 400).onRoute, false)

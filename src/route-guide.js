@@ -45,19 +45,38 @@ function arcLengths(pts) {
   return cum
 }
 
-/** Titik terdekat di garis rute: { x, z, d2, s } dengan s = jarak dari A sepanjang rute. */
-function nearestOnRoute(pts, cum, x, z) {
-  let best = { x: pts[0], z: pts[1], d2: (x - pts[0]) ** 2 + (z - pts[1]) ** 2, s: 0 }
+/** Titik terdekat tiap segmen rute: [{ x, z, d, s }] dengan s = jarak dari A sepanjang rute. */
+function segmentPoints(pts, cum, x, z) {
+  const out = []
   for (let k = 0; k + 1 < cum.length; k++) {
     const ax = pts[2 * k], az = pts[2 * k + 1]
     const dx = pts[2 * k + 2] - ax, dz = pts[2 * k + 3] - az
     const len2 = dx * dx + dz * dz
     const t = len2 > 0 ? Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / len2)) : 0
     const px = ax + dx * t, pz = az + dz * t
-    const d2 = (x - px) ** 2 + (z - pz) ** 2
-    if (d2 < best.d2) best = { x: px, z: pz, d2, s: cum[k] + (cum[k + 1] - cum[k]) * t }
+    out.push({ x: px, z: pz, d: Math.hypot(x - px, z - pz), s: cum[k] + (cum[k + 1] - cum[k]) * t })
   }
-  return best
+  return out
+}
+
+/** Bagian rute sejauh ini (m) sepanjang rute dari titik terdekat dihitung sebagai lintasan lain. */
+const OTHER_PASS_M = 50
+
+/**
+ * Titik terdekat (jarak dan panah), dan titik progres (sisa jarak). Di rute yang lewat dekat dirinya
+ * sendiri, misalnya putaran dengan A = B, titik terdekat bisa ada di lintasan lain; titik progres
+ * memilih yang terdekat di lintasan yang hampir sama dekat (selisih ≤ tieM) dan paling dekat ke
+ * progres sebelumnya, supaya progres tidak melompat dari awal putaran ke ujungnya.
+ */
+function routePoints(points, prevS, tieM) {
+  let nearest = points[0]
+  for (const p of points) if (p.d < nearest.d) nearest = p
+  let other = null
+  for (const p of points) {
+    if (Math.abs(p.s - nearest.s) > OTHER_PASS_M && p.d <= nearest.d + tieM && (!other || p.d < other.d)) other = p
+  }
+  const progress = other && Math.abs(other.s - prevS) < Math.abs(nearest.s - prevS) ? other : nearest
+  return { nearest, progress }
 }
 
 /** Arah garis rute di jarak s (untuk panah saat mobil tepat di garis). */
@@ -73,8 +92,10 @@ function routeHeadingAt(pts, cum, s) {
  * @param {{offRouteM?: number, finishM?: number}} [options]
  * @returns {{update: (x: number, z: number) => {onRoute: boolean, remainingM: number,
  *   nearest: {x: number, z: number, dist: number}, arrowH: number, finished: boolean, arrived: boolean}}}
- *   arrowH: arah mutlak dari mobil ke titik rute terdekat. finished tetap true sesudah mobil pernah
- *   ≤ finishM dari B; arrived true hanya di update yang pertama kali mencapainya.
+ *   arrowH: arah mutlak dari mobil ke titik rute terdekat. finished: mobil pernah ≤ finishM dari B
+ *   sesudah progres terjauhnya di rute melewati separuh rute (atau tinggal ≤ finishM), jadi rute
+ *   putaran tidak selesai di titik awal; tetap true sesudahnya. arrived true hanya di update yang
+ *   pertama kali mencapainya.
  */
 export function createRouteGuide(route, { offRouteM = OFF_ROUTE_M, finishM = FINISH_M } = {}) {
   const pts = flatRoute(route)
@@ -84,18 +105,23 @@ export function createRouteGuide(route, { offRouteM = OFF_ROUTE_M, finishM = FIN
   const total = cum[cum.length - 1]
   const bx = pts[pts.length - 2], bz = pts[pts.length - 1]
   let finished = false
+  let prevS = 0     // progres update sebelumnya (m dari A)
+  let furthest = 0  // progres terjauh selama di rute
+  const progressed = () => furthest >= total / 2 || total - furthest <= finishM
   return {
     update(x, z) {
       if (!Number.isFinite(x) || !Number.isFinite(z)) throw new TypeError(`routeGuide.update: posisi harus angka hingga, dapat ${x}, ${z}`)
-      const p = nearestOnRoute(pts, cum, x, z)
-      const dist = Math.sqrt(p.d2)
-      const arrived = !finished && Math.hypot(x - bx, z - bz) <= finishM
+      const { nearest: p, progress } = routePoints(segmentPoints(pts, cum, x, z), prevS, offRouteM)
+      const onRoute = p.d <= offRouteM
+      prevS = progress.s
+      if (onRoute) furthest = Math.max(furthest, progress.s)
+      const arrived = !finished && progressed() && Math.hypot(x - bx, z - bz) <= finishM
       if (arrived) finished = true
       return {
-        onRoute: dist <= offRouteM,
-        remainingM: total - p.s,
-        nearest: { x: p.x, z: p.z, dist },
-        arrowH: dist > 1e-9 ? Math.atan2(p.x - x, p.z - z) : routeHeadingAt(pts, cum, p.s),
+        onRoute,
+        remainingM: total - progress.s,
+        nearest: { x: p.x, z: p.z, dist: p.d },
+        arrowH: p.d > 1e-9 ? Math.atan2(p.x - x, p.z - z) : routeHeadingAt(pts, cum, p.s),
         finished,
         arrived,
       }

@@ -25,6 +25,14 @@ export const DASH_OFF = 6
 /** Garis rute kuning di atas jalan (Task 10): lebar, dan lift 1.5 mm di atas garis putih. */
 export const ROUTE_LINE_W = 0.25
 export const ROUTE_LIFT = LINE_LIFT + 0.0015
+/** Garis tengah putus-putus yang berjalan di sepanjang rute digambar ulang di atas garis rute, 0.5 mm
+ *  di atasnya (fix round 1), supaya marka lajur tetap terlihat. */
+export const ROUTE_DASH_LIFT = ROUTE_LIFT + 0.0005
+/** Garis tengah dianggap di sepanjang rute kalau semua titiknya sedekat ini ke garis rute (m). Garis
+ *  tengah jalan yang memotong rute (3 m, tegak lurus) punya ujung 1.5 m dari rute, jadi tidak ikut. */
+const DASH_ON_ROUTE_M = 0.5
+/** Garis tengah per potong antrean saat mencari yang di sepanjang rute. */
+const DASH_CHUNK = 20
 /** Panjang pita rute paling banyak per potong antrean berbatas waktu (m). */
 export const ROUTE_CHUNK_M = 100
 /** Jarak titik pita rute paling jauh (m): rute OSRM bisa berjarak ratusan meter antar titik. */
@@ -284,21 +292,26 @@ function addRoadRun(layer, drape, road, run) {
     for (const side of [1, -1]) pushRibbon(lines, run, normals, side * edge, EDGE_LINE_W / 2)
   }
   if (road.oneway || road.lanes < 2) return
-  for (const dash of dashRuns(run)) pushRibbon(lines, dash, pointNormals(dash), 0, CENTRE_LINE_W / 2)
+  for (const dash of dashRuns(run)) {
+    pushRibbon(lines, dash, pointNormals(dash), 0, CENTRE_LINE_W / 2)
+    layer.dashes.push(dash)
+  }
 }
 
 /** Lapisan aspal dan garis per kelas lebar, diisi satu jalan per add(); finish() memberi lapisan
- *  urut dari yang sempit: [{width, asphalt, lines}] meter sesi. */
+ *  urut dari yang sempit: [{width, asphalt, lines}] meter sesi. dashes() memberi semua garis tengah
+ *  putus-putus petak dalam meter lokal, untuk digambar ulang di atas garis rute. */
 function roadLayerBuilder(ctx, drape) {
   const byClass = new Map()
   return {
     add(road) {
       const cls = widthClass(road.width)
-      if (!byClass.has(cls)) byClass.set(cls, { width: cls, asphalt: drapeBuffer(), lines: drapeBuffer() })
+      if (!byClass.has(cls)) byClass.set(cls, { width: cls, asphalt: drapeBuffer(), lines: drapeBuffer(), dashes: [] })
       for (const run of clipRun(road.pts, paddedBox(ctx.frame, road.width + RUN_PAD_M))) {
         addRoadRun(byClass.get(cls), drape, road, run)
       }
     },
+    dashes: () => [...byClass.values()].flatMap((l) => l.dashes),
     finish: () => [...byClass.values()]
       .filter((l) => l.asphalt.idx.length > 0 || l.lines.idx.length > 0)
       .sort((a, b) => a.width - b.width)
@@ -323,13 +336,10 @@ function densify(run, step) {
  * petak seperti jalan, menempel di tanah + ROUTE_LIFT, dan bagian di luar petak dibuang saat menempel.
  * @returns {Generator<void, {pos: Float32Array, nrm: Float32Array, idx: Uint32Array}|null, void>}
  */
-function* routeSteps(ctx, drape, routeLonLat) {
-  if (!routeLonLat) return null
-  const local = routeLonLat.flatMap((p) => ctx.frame.toXZ(p))
-  yield
+function* routeSteps(drape, runs) {
   const target = { drape, buf: drapeBuffer(), lift: ROUTE_LIFT }
   const chunk = Math.round(ROUTE_CHUNK_M / ROUTE_POINT_STEP_M)
-  for (const run of clipRun(local, paddedBox(ctx.frame, ROUTE_LINE_W + RUN_PAD_M))) {
+  for (const run of runs) {
     const dense = densify(run, ROUTE_POINT_STEP_M)
     const normals = pointNormals(dense)
     const last = dense.length / 2 - 1
@@ -340,6 +350,53 @@ function* routeSteps(ctx, drape, routeLonLat) {
   }
   const route = target.buf.finish()
   return route.idx.length > 0 ? route : null
+}
+
+/** Garis rute petak ini dalam meter lokal, dipotong ke petak yang diperlebar. */
+function routeRuns(ctx, routeLonLat) {
+  const local = routeLonLat.flatMap((p) => ctx.frame.toXZ(p))
+  return clipRun(local, paddedBox(ctx.frame, ROUTE_LINE_W + DASH_ON_ROUTE_M + RUN_PAD_M))
+}
+
+/** Jarak kuadrat titik (x, z) ke segmen (ax, az)–(bx, bz). */
+function segmentDist2(x, z, ax, az, bx, bz) {
+  const dx = bx - ax, dz = bz - az
+  const len2 = dx * dx + dz * dz
+  const t = len2 > 0 ? Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / len2)) : 0
+  return (x - ax - dx * t) ** 2 + (z - az - dz * t) ** 2
+}
+
+function nearRoute(runs, x, z) {
+  const limit2 = DASH_ON_ROUTE_M * DASH_ON_ROUTE_M
+  for (const run of runs) {
+    for (let k = 0; k + 3 < run.length; k += 2) {
+      if (segmentDist2(x, z, run[k], run[k + 1], run[k + 2], run[k + 3]) <= limit2) return true
+    }
+  }
+  return false
+}
+
+const alongRoute = (runs, dash) => {
+  for (let k = 0; k < dash.length; k += 2) if (!nearRoute(runs, dash[k], dash[k + 1])) return false
+  return true
+}
+
+/**
+ * Garis tengah putus-putus yang berjalan di sepanjang rute, dipita lagi selebar CENTRE_LINE_W di
+ * tanah + ROUTE_DASH_LIFT, supaya tampil di atas garis rute kuning. Bertahap, DASH_CHUNK per potong.
+ * @returns {Generator<void, {pos: Float32Array, nrm: Float32Array, idx: Uint32Array}|null, void>}
+ */
+function* routeDashSteps(drape, runs, dashes) {
+  if (runs.length === 0) return null
+  const target = { drape, buf: drapeBuffer(), lift: ROUTE_DASH_LIFT }
+  for (let k = 0; k < dashes.length; k += DASH_CHUNK) {
+    for (const dash of dashes.slice(k, k + DASH_CHUNK)) {
+      if (alongRoute(runs, dash)) pushRibbon(target, dash, pointNormals(dash), 0, CENTRE_LINE_W / 2)
+    }
+    yield
+  }
+  const out = target.buf.finish()
+  return out.idx.length > 0 ? out : null
 }
 
 /**
@@ -361,8 +418,12 @@ export function* tileGeometrySteps(tile, toSession, baseHeight, routeLonLat = nu
     yield
   }
   const layers = roads.finish()
-  const route = yield* routeSteps(ctx, drape, routeLonLat)
-  return { ground, layers, route }
+  if (!routeLonLat) return { ground, layers, route: null, routeDashes: null }
+  const runs = routeRuns(ctx, routeLonLat)
+  yield
+  const route = yield* routeSteps(drape, runs)
+  const routeDashes = yield* routeDashSteps(drape, runs, roads.dashes())
+  return { ground, layers, route, routeDashes }
 }
 
 /**
@@ -372,10 +433,12 @@ export function* tileGeometrySteps(tile, toSession, baseHeight, routeLonLat = nu
  * @param {number} baseHeight index.baseHeight paket
  * @param {number[][]|null} [routeLonLat] index.route.lonlat paket, untuk garis rute di jalan
  * @returns {{ground: {pos: Float32Array, nrm: Float32Array, idx: Uint32Array},
- *   layers: Array<{width: number, asphalt: object, lines: object}>, route: object|null}}
+ *   layers: Array<{width: number, asphalt: object, lines: object}>, route: object|null,
+ *   routeDashes: object|null}}
  *   layers: satu per kelas lebar (widthClass), urut naik; asphalt dan lines masing-masing
  *   {pos, nrm, idx} dengan normal segitiga tanah di bawahnya. route: pita rute {pos, nrm, idx},
- *   atau null kalau tidak ada rute atau rute tidak lewat petak ini.
+ *   atau null kalau tidak ada rute atau rute tidak lewat petak ini. routeDashes: garis tengah
+ *   putus-putus di sepanjang rute untuk digambar di atas garis rute {pos, nrm, idx}, atau null.
  */
 export function tileGeometry(tile, toSession, baseHeight, routeLonLat = null) {
   const steps = tileGeometrySteps(tile, toSession, baseHeight, routeLonLat)
@@ -398,16 +461,19 @@ function fillColor(col, start, length, [r, g, b]) {
  * Semua jalan petak dalam satu penyangga untuk satu draw call: per kelas lebar dari yang sempit,
  * aspal lalu garisnya, lalu garis rute paling akhir. Digambar sesudah tanah tanpa menulis depth,
  * segitiga yang belakangan menimpa yang lebih dulu, jadi aspal jalan lebar menutup garis jalan
- * sempit di persilangan, dan garis rute tampil di atas semuanya.
+ * sempit di persilangan, dan garis rute tampil di atas semuanya, kecuali garis tengah putus-putus
+ * di sepanjang rute yang digambar sekali lagi di atasnya (routeDashes, warna garis).
  * @param {Array<{width: number, asphalt: object, lines: object}>} layers dari tileGeometry, urut naik
  * @param {{asphalt: number[], lines: number[], route?: number[]}} colors RGB linear per jenis
  * @param {{pos: Float32Array, nrm: Float32Array, idx: Uint32Array}|null} [route] pita rute tileGeometry
+ * @param {{pos: Float32Array, nrm: Float32Array, idx: Uint32Array}|null} [routeDashes] dari tileGeometry
  * @returns {{pos: Float32Array, nrm: Float32Array, idx: Uint32Array, col: Float32Array,
  *   parts: Array<{width: number|null, kind: string, start: number, count: number}>}} start/count di idx
  */
-export function roadDrawBuffer(layers, colors, route = null) {
+export function roadDrawBuffer(layers, colors, route = null, routeDashes = null) {
   const parts = layers.flatMap((l) => ['asphalt', 'lines'].map((kind) => ({ width: l.width, kind, buf: l[kind] })))
   if (route && route.idx.length > 0) parts.push({ width: null, kind: 'route', buf: route })
+  if (routeDashes && routeDashes.idx.length > 0) parts.push({ width: null, kind: 'route-dashes', buf: routeDashes })
   const vertices = parts.reduce((sum, p) => sum + p.buf.pos.length / 3, 0)
   const out = { pos: new Float32Array(vertices * 3), nrm: new Float32Array(vertices * 3), col: new Float32Array(vertices * 3),
     idx: new Uint32Array(parts.reduce((sum, p) => sum + p.buf.idx.length, 0)), parts: [] }
@@ -416,7 +482,7 @@ export function roadDrawBuffer(layers, colors, route = null) {
   for (const { width, kind, buf } of parts) {
     out.pos.set(buf.pos, v * 3)
     out.nrm.set(buf.nrm, v * 3)
-    fillColor(out.col, v * 3, buf.pos.length, colors[kind])
+    fillColor(out.col, v * 3, buf.pos.length, kind === 'route-dashes' ? colors.lines : colors[kind])
     for (let k = 0; k < buf.idx.length; k++) out.idx[t + k] = buf.idx[k] + v
     out.parts.push({ width, kind, start: t, count: buf.idx.length })
     v += buf.pos.length / 3

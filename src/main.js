@@ -16,7 +16,7 @@ import { createFpsOverlay } from './fps-overlay.js';
 import { initMapMenu } from './map-menu.js';
 import { mapStore } from './map-store.js';
 import { createMapLauncher } from './map-session.js';
-import { haltMessage, createPoseKeeper } from './sim-halt.js';
+import { haltMessage, createPoseKeeper, simulateOrHalt } from './sim-halt.js';
 import { drawMinimap } from './minimap.js';
 import { createRouteHud } from './route-hud.js';
 
@@ -486,11 +486,12 @@ function frame(now) {
   if (wizard?.active) wizard.tick();
   if (!$('menu').classList.contains('hidden')) renderDevicesMonitor();
 
-  if (running && !paused) {
-    try { simulate(inp, dt); poses.remember(car); } catch (e) { haltOnWorldError(e); }
-  } else if (!$('hud').classList.contains('hidden')) {
-    renderDash(inp);   // halted or paused: the speed panel follows the stopped car (0 after a halt)
-  }
+  // A halt redraws the speed panel once (0 km/j); a pause leaves the HUD as it was (sim-halt.js)
+  simulateOrHalt({ running, paused }, {
+    simulate: () => { simulate(inp, dt); poses.remember(car); },
+    halt: haltOnWorldError,
+    renderDash: () => renderDash(inp),
+  });
 
   // Head look (keyboard Z / C) for checking right at the give-way line, X glances down at the dials
   const lookTarget = input.keys.has('KeyZ') ? 1 : input.keys.has('KeyC') ? -1 : 0;

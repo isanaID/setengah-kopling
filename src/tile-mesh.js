@@ -6,6 +6,8 @@
 // whole; a tile dropped mid-build is closed and the meshes it had made are freed.
 // The map route is painted on the road as a thin yellow line (Task 10): it is part of the same
 // road buffer, drawn last, so it costs no extra draw call, and it is built in steps like a road.
+// The centre dashes along the route are drawn once more after it, in the line colour, so the lane
+// marking stays visible on top of the yellow line (fix round 1).
 import * as THREE from 'three';
 import { WORLD_COLORS } from './world-scene.js';
 import { tileGeometrySteps, tileToSession, roadDrawBuffer } from './tile-geometry.js';
@@ -71,10 +73,10 @@ function* tileMeshSteps(tile, toSession, baseHeight, routeLonLat) {
   group.name = `tile-${tile.key}`;
   let finished = false;
   try {
-    const { ground, layers, route } = yield* tileGeometrySteps(tile, toSession, baseHeight, routeLonLat);
+    const { ground, layers, route, routeDashes } = yield* tileGeometrySteps(tile, toSession, baseHeight, routeLonLat);
     group.add(new THREE.Mesh(toGeometry(ground), MATERIALS.grass));
     yield;
-    const roads = roadDrawBuffer(layers, ROAD_COLORS, route);
+    const roads = roadDrawBuffer(layers, ROAD_COLORS, route, routeDashes);
     if (roads.idx.length > 0) {
       const mesh = new THREE.Mesh(toGeometry(roads), MATERIALS.roads);
       mesh.renderOrder = ROAD_RENDER_ORDER;

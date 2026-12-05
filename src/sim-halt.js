@@ -29,3 +29,20 @@ export function createPoseKeeper() {
     },
   }
 }
+
+/**
+ * Satu frame simulasi: jalan hanya saat berjalan dan tidak dijeda. Galat di dalamnya menghentikan
+ * mobil (halt), lalu panel kecepatan digambar ulang sekali supaya menunjukkan mobil yang diam. Saat
+ * jeda panel tidak disentuh, jadi skenario bundaran yang dijeda dengan Esc tetap diam di balik menu.
+ * @param {{running: boolean, paused: boolean}} state
+ * @param {{simulate: () => void, halt: (e: unknown) => void, renderDash: () => void}} deps
+ */
+export function simulateOrHalt({ running, paused }, { simulate, halt, renderDash }) {
+  if (!running || paused) return
+  try {
+    simulate()
+  } catch (e) {
+    halt(e)
+    renderDash()
+  }
+}

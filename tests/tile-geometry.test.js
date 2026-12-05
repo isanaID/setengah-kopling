@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import {
   tileGeometry, tileGeometrySteps, roadRuns, dashRuns, minimapRoads, tileToSession, widthClass, roadDrawBuffer,
   GROUND_SUB, ASPHALT_LIFT, LINE_LIFT, EDGE_LINE_W, EDGE_LINE_INSET, CENTRE_LINE_W, DASH_ON, DASH_OFF,
-  ROUTE_LINE_W, ROUTE_LIFT, ROUTE_CHUNK_M,
+  ROUTE_LINE_W, ROUTE_LIFT, ROUTE_CHUNK_M, ROUTE_DASH_LIFT,
 } from '../src/tile-geometry.js'
 import { RealWorld } from '../src/real-world.js'
 import { buildTile, makeIndex, tileFrame, tileKey, lonLatToTile, tileToLonLat } from '../vendor/peta-inti/index.js'
@@ -444,6 +444,54 @@ test('roadDrawBuffer draws the route last, in its own colour, in the same buffer
   }
   assert.deepEqual(roadDrawBuffer(layers, COLORS, null).parts.map((p) => p.kind), draw.parts.slice(0, -1).map((p) => p.kind),
     'tanpa rute sama seperti sebelumnya')
+})
+
+// Fix round 1 (QA observation a): garis tengah putus-putus tetap tampak di atas garis rute.
+test('centre dashes under the route are drawn again on top of it, in white, on the route only', () => {
+  const tile = tileWith(TWO_WAY, WIDE)
+  const world = worldWith(tile)
+  const along = [lonLatIn(-0.1, 0.2), lonLatIn(1.1, 0.2)]   // rute tepat di garis tengah TWO_WAY
+  const { ground, layers, route, routeDashes } = tileGeometry(tile, toSessionFor(world), INDEX.baseHeight, along)
+  assert.ok(route && routeDashes && routeDashes.idx.length > 0, 'ada garis putus-putus di atas rute')
+  assert.ok(ROUTE_DASH_LIFT > ROUTE_LIFT && ROUTE_DASH_LIFT - ROUTE_LIFT <= 0.002, `lift ${ROUTE_DASH_LIFT}`)
+  const zc = FRAME.h * 0.2
+  for (let i = 0; i < vertexCount(routeDashes); i++) {
+    const [x, , z] = vertex(routeDashes, i)
+    const [, lz] = localOf(world, x, z)
+    assert.ok(Math.abs(lz - zc) <= CENTRE_LINE_W / 2 + 0.02, `verteks ${lz} di garis tengah TWO_WAY, bukan di WIDE`)
+  }
+  // Sama luasnya dengan garis tengah TWO_WAY sendiri: garis TWO_WAY dikurangi dua garis tepi selebar petak.
+  const own = layers.find((l) => l.width === widthClass(tile.roads[0].width))
+  const dashArea = areaOf(own.lines) - 2 * FRAME.w * EDGE_LINE_W
+  near(areaOf(routeDashes), dashArea, 0.03 * dashArea, 'semua garis tengah di bawah rute')
+  let worst = 0
+  for (const [x, y, z] of samplePoints(routeDashes)) worst = Math.max(worst, Math.abs(y - groundMeshAt(world, ground, x, z) - ROUTE_DASH_LIFT))
+  assert.ok(worst < 2e-3, `menempel di tanah + ${ROUTE_DASH_LIFT} m (simpangan ${worst} m)`)
+  assertFacesUp(routeDashes, 'garis tengah di atas rute')
+
+  const COLORS = { asphalt: [0.25, 0.25, 0.25], lines: [1, 1, 1], route: [0.5, 0.375, 0.0625] }
+  const draw = roadDrawBuffer(layers, COLORS, route, routeDashes)
+  assert.deepEqual(draw.parts.slice(-2).map((p) => p.kind), ['route', 'route-dashes'], 'rute, lalu garis tengah di atasnya')
+  const last = draw.parts.at(-1)
+  assert.equal(last.start + last.count, draw.idx.length)
+  const v = draw.idx[last.start]
+  assert.deepEqual([...draw.col.subarray(v * 3, v * 3 + 3)], COLORS.lines, 'putih seperti garis jalan')
+})
+
+test('a route across the centre line, not along it, draws no dashes on top', () => {
+  const tile = tileWith(TWO_WAY)
+  // Sisir: rute memotong TWO_WAY tegak lurus tiap 2 m sepanjang 20 m (lebih dari dua periode garis
+  // putus-putus 9 m), jadi pasti memotong garis tengah; sambungannya 6 m dari jalan.
+  const x0 = FRAME.w * 0.3, zc = FRAME.h * 0.2
+  const across = []
+  for (let i = 0; i <= 10; i++) {
+    const ends = [zc - 6, zc + 6]
+    for (const z of i % 2 ? ends.reverse() : ends) across.push(FRAME.toLonLat([x0 + 2 * i, z]))
+  }
+  const { route, routeDashes } = tileGeometry(tile, toSessionFor(worldWith(tile)), INDEX.baseHeight, across)
+  assert.ok(route, 'ada rute')
+  assert.equal(routeDashes, null)
+  assert.equal(tileGeometry(tile, toSessionFor(worldWith(tile)), INDEX.baseHeight).routeDashes, null, 'tanpa rute')
 })
 
 test('dashRuns cuts a run into 3 m dashes with 6 m gaps', () => {
