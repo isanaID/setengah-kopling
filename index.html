@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Setengah Kopling: latihan lajur kiri</title>
 <link rel="stylesheet" href="src/style.css">
-<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }</script>
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -19,7 +19,7 @@
   <canvas id="minimap" width="220" height="220"></canvas>
   <div id="dash">
     <div id="ind"><span id="indL">◀</span><span id="gear">N</span><span id="indR">▶</span></div>
-    <div id="spd">0</div><div id="unit">mph</div>
+    <div id="spd">0</div><div id="unit">km/j</div>
     <div id="rpmLine"><span id="rpm">800</span> <span id="rpmUnit">rpm</span></div>
     <div id="pedals">
       <div class="pd"><div class="pt"><i id="pC"></i></div><span>K</span></div>
@@ -61,7 +61,7 @@
         <label>Satuan <select id="units"><option value="mph">mph</option><option value="kmh">km/j</option></select></label>
       </section>
     </div>
-    <p class="keys">Keyboard: W/S gas-rem, A/D setir, Q/E sein, Shift kopling, 1–6/N/R gigi, I start mesin, Spasi rem tangan, Z/C lihat kiri/kanan, Esc jeda.</p>
+    <p class="keys">Keyboard: W/S gas-rem, A/D setir, Q/E sein, Shift kopling, 1–6/N/R gigi, I start mesin, Spasi rem tangan, Z/C lihat kiri/kanan, X menunduk, Esc jeda.</p>
   </div>
 </div>
 

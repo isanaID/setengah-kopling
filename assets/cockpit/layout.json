@@ -1,0 +1,110 @@
+{
+  "eye": [
+    -0.38,
+    1.22,
+    -0.1
+  ],
+  "parts": {
+    "wheel": {
+      "file": "wheel.glb",
+      "pivot": [
+        -0.38,
+        0.9,
+        0.5
+      ],
+      "axis": [
+        0.0,
+        -0.422618,
+        0.906308
+      ]
+    },
+    "lever": {
+      "file": "lever.glb",
+      "pivot": [
+        -0.03,
+        0.58,
+        0.27
+      ],
+      "boot": {
+        "node": "GearBoot",
+        "baseY": 0.535,
+        "topY": 0.7025
+      }
+    },
+    "pedalClutch": {
+      "file": "pedal-clutch.glb",
+      "pivot": [
+        -0.225,
+        0.579935,
+        1.0
+      ],
+      "axis": [
+        -1.0,
+        0.0,
+        0.0
+      ]
+    },
+    "pedalBrake": {
+      "file": "pedal-brake.glb",
+      "pivot": [
+        -0.395,
+        0.579935,
+        1.0
+      ],
+      "axis": [
+        -1.0,
+        0.0,
+        0.0
+      ]
+    },
+    "pedalGas": {
+      "file": "pedal-gas.glb",
+      "pivot": [
+        -0.51,
+        0.579942,
+        1.0
+      ],
+      "axis": [
+        -1.0,
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "dials": {
+    "speedo": {
+      "center": [
+        -0.429,
+        0.904,
+        0.748387
+      ],
+      "normal": [
+        0.0,
+        0.275637,
+        -0.961262
+      ],
+      "radius": 0.04507,
+      "markRingRadius": 0.04047,
+      "zeroMarkDeg": 236.88,
+      "lastMarkDeg": 123.38,
+      "sweepDeg": 246.5
+    },
+    "rpm": {
+      "center": [
+        -0.331,
+        0.904,
+        0.748387
+      ],
+      "normal": [
+        0.0,
+        0.275637,
+        -0.961262
+      ],
+      "radius": 0.04507,
+      "markRingRadius": 0.04066,
+      "zeroMarkDeg": 235.25,
+      "lastMarkDeg": 125.38,
+      "sweepDeg": 250.12
+    }
+  }
+}

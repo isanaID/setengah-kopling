@@ -1,0 +1,4426 @@
+{
+ "commands": [
+  {
+   "command": "parameters.change",
+   "params": {
+    "name": "DASH_W",
+    "expression": "1560 mm"
+   }
+  },
+  {
+   "command": "parameters.change",
+   "params": {
+    "name": "DASH_TOP",
+    "expression": "925 mm"
+   }
+  },
+  {
+   "command": "parameters.change",
+   "params": {
+    "name": "BIN_W",
+    "expression": "400 mm"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "CL_X0",
+    "expression": "-538.6 mm",
+    "unit": "mm",
+    "comment": "parts.json files.cluster.glb bboxMin x"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "CL_X1",
+    "expression": "-221.8 mm",
+    "unit": "mm",
+    "comment": "parts.json files.cluster.glb bboxMax x"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "CL_Y0",
+    "expression": "837.8 mm",
+    "unit": "mm",
+    "comment": "parts.json files.cluster.glb bboxMin y"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "CL_Y1",
+    "expression": "988.5 mm",
+    "unit": "mm",
+    "comment": "parts.json files.cluster.glb bboxMax y"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "CL_Z0",
+    "expression": "710.4 mm",
+    "unit": "mm",
+    "comment": "parts.json files.cluster.glb bboxMin z"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "CL_Z1",
+    "expression": "773 mm",
+    "unit": "mm",
+    "comment": "parts.json files.cluster.glb bboxMax z"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "HUB_BACK",
+    "expression": "78 mm",
+    "unit": "mm",
+    "comment": "measured on wheel.glb: the hub boss ends 77.8 mm forward of wheel.pivot along wheel.axis"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "BOOT_Y",
+    "expression": "535 mm",
+    "unit": "mm",
+    "comment": "parts.json lever.bootBaseY"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "BOOT_X0",
+    "expression": "-100 mm",
+    "unit": "mm",
+    "comment": "parts.json files.boot.glb bboxMin x"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "BOOT_X1",
+    "expression": "37.4 mm",
+    "unit": "mm",
+    "comment": "parts.json files.boot.glb bboxMax x"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "BOOT_Z0",
+    "expression": "200.1 mm",
+    "unit": "mm",
+    "comment": "parts.json files.boot.glb bboxMin z"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "BOOT_Z1",
+    "expression": "343.6 mm",
+    "unit": "mm",
+    "comment": "parts.json files.boot.glb bboxMax z"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "SEAT_IN",
+    "expression": "86 mm",
+    "unit": "mm",
+    "comment": "parts.json files.seats.glb: inner seat edge |x| (0.0861 measured on the mesh)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "SEAT_OUT",
+    "expression": "674 mm",
+    "unit": "mm",
+    "comment": "parts.json files.seats.glb bboxMax x"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "SEAT_FLOOR",
+    "expression": "261.8 mm",
+    "unit": "mm",
+    "comment": "parts.json files.seats.glb bboxMin y"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "CABIN_HALF",
+    "expression": "720 mm",
+    "unit": "mm",
+    "comment": "door card inner face |x|"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "DOOR_T",
+    "expression": "60 mm",
+    "unit": "mm",
+    "comment": "door card thickness"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "SILL_Y",
+    "expression": "1000 mm",
+    "unit": "mm",
+    "comment": "window sill height"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "FLOOR_Y",
+    "expression": "250 mm",
+    "unit": "mm",
+    "comment": "carpet top"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "ROOF_Y",
+    "expression": "1700 mm",
+    "unit": "mm",
+    "comment": "headliner underside"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "CAB_BACK_Z",
+    "expression": "-900 mm",
+    "unit": "mm",
+    "comment": "rear end of floor and headliner"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "DOOR_BACK_Z",
+    "expression": "-600 mm",
+    "unit": "mm",
+    "comment": "rear end of the door cards"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "BROW_Y",
+    "expression": "1035 mm",
+    "unit": "mm",
+    "comment": "binnacle brow tip height"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "BROW_Z",
+    "expression": "680 mm",
+    "unit": "mm",
+    "comment": "binnacle brow tip"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "BIN_WALL",
+    "expression": "8 mm",
+    "unit": "mm",
+    "comment": "binnacle hood wall above the pocket"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "CL_GAP",
+    "expression": "18 mm",
+    "unit": "mm",
+    "comment": "pocket margin around the cluster, sideways"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "POCKET_Y",
+    "expression": "826 mm",
+    "unit": "mm",
+    "comment": "pocket floor"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "POCKET_Z",
+    "expression": "792 mm",
+    "unit": "mm",
+    "comment": "pocket back wall"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "COL_W",
+    "expression": "110 mm",
+    "unit": "mm",
+    "comment": "column shroud width"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "COL_UP",
+    "expression": "12 mm",
+    "unit": "mm",
+    "comment": "shroud top above the wheel axis (kept low: the cluster sits 31 mm above the axis)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "COL_DOWN",
+    "expression": "60 mm",
+    "unit": "mm",
+    "comment": "shroud bottom below the wheel axis"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "COL_GAP",
+    "expression": "2 mm",
+    "unit": "mm",
+    "comment": "gap between the hub boss and the shroud"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "COL_END",
+    "expression": "250 mm",
+    "unit": "mm",
+    "comment": "shroud end along the axis, inside the dash"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "CON_SPINE",
+    "expression": "78 mm",
+    "unit": "mm",
+    "comment": "console half-width between the seats"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "CON_HALF",
+    "expression": "118 mm",
+    "unit": "mm",
+    "comment": "console half-width ahead of the seat backs"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "CON_SPINE_Y",
+    "expression": "500 mm",
+    "unit": "mm",
+    "comment": "console top between the seats"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "CON_TOP",
+    "expression": "545 mm",
+    "unit": "mm",
+    "comment": "console top around the boot"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "CON_BACK_Z",
+    "expression": "-450 mm",
+    "unit": "mm",
+    "comment": "console rear end"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "CON_STEP_Z",
+    "expression": "100 mm",
+    "unit": "mm",
+    "comment": "where the console widens"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "CON_RISE_Z",
+    "expression": "420 mm",
+    "unit": "mm",
+    "comment": "where the console starts to rise to the dash"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "BOOT_GAP",
+    "expression": "1.2 mm",
+    "unit": "mm",
+    "comment": "pocket wall outside the traced boot outline (boot-outline.json), all round"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "PIL_IN",
+    "expression": "780 mm",
+    "unit": "mm",
+    "comment": "A-pillar inner face |x| (old box pillar: centre 820, inner face 780)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "PIL_W",
+    "expression": "55 mm",
+    "unit": "mm",
+    "comment": "A-pillar width across the car"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "PIL_D",
+    "expression": "50 mm",
+    "unit": "mm",
+    "comment": "A-pillar depth in the side view"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "PIL_Y0",
+    "expression": "1000 mm",
+    "unit": "mm",
+    "comment": "pillar foot, on the window sill"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "PIL_Z0",
+    "expression": "1182.75 mm",
+    "unit": "mm",
+    "comment": "pillar centreline at the foot (old pillar line: y 1060 z 1146 to y 1700 z 754)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "PIL_Y1",
+    "expression": "1705 mm",
+    "unit": "mm",
+    "comment": "pillar head"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "PIL_RAKE",
+    "expression": "0.6125",
+    "unit": "",
+    "comment": "pillar centreline: z falls this much per unit of y"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "MIR_Y",
+    "expression": "1602 mm",
+    "unit": "mm",
+    "comment": "centre mirror housing bottom (old mirror centre 1600)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "SMIR_X",
+    "expression": "890 mm",
+    "unit": "mm",
+    "comment": "side mirror housing inner |x|"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "SMIR_W",
+    "expression": "170 mm",
+    "unit": "mm",
+    "comment": "side mirror housing width"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "SMIR_Y",
+    "expression": "1010 mm",
+    "unit": "mm",
+    "comment": "side mirror housing bottom"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "SMIR_H",
+    "expression": "110 mm",
+    "unit": "mm",
+    "comment": "side mirror housing height"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "SMIR_Z",
+    "expression": "1075 mm",
+    "unit": "mm",
+    "comment": "side mirror glass plane"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "HOOD_HALF",
+    "expression": "880 mm",
+    "unit": "mm",
+    "comment": "bonnet half-width"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "HOOD_Z0",
+    "expression": "1300 mm",
+    "unit": "mm",
+    "comment": "bonnet rear edge"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "HOOD_Z1",
+    "expression": "2150 mm",
+    "unit": "mm",
+    "comment": "bonnet front edge = CAR.length / 2"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "HOOD_Y0",
+    "expression": "930 mm",
+    "unit": "mm",
+    "comment": "bonnet height at the rear edge"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "HOOD_Y1",
+    "expression": "798 mm",
+    "unit": "mm",
+    "comment": "bonnet height at the front edge (-10.62 deg from the eye)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "PED_PIV_Y",
+    "expression": "580 mm",
+    "unit": "mm",
+    "comment": "pedal pivot height (under the dash bottom at 600)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "PED_PIV_Z",
+    "expression": "1000 mm",
+    "unit": "mm",
+    "comment": "pedal pivot"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "PAD_Y",
+    "expression": "420 mm",
+    "unit": "mm",
+    "comment": "clutch and brake pad centre height (170 above the carpet)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "PAD_Z",
+    "expression": "880 mm",
+    "unit": "mm",
+    "comment": "clutch and brake pad centre"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "GAS_PAD_Y",
+    "expression": "392 mm",
+    "unit": "mm",
+    "comment": "gas pad centre height (its top stays under the dash edge at the glance view)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "GAS_PAD_Z",
+    "expression": "880 mm",
+    "unit": "mm",
+    "comment": "gas pad centre (level with the brake: 25 mm further forward hid its top behind the dash)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "PAD_W",
+    "expression": "60 mm",
+    "unit": "mm",
+    "comment": "clutch and brake pad width"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "PAD_H",
+    "expression": "70 mm",
+    "unit": "mm",
+    "comment": "clutch and brake pad height"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "GAS_PAD_W",
+    "expression": "45 mm",
+    "unit": "mm",
+    "comment": "gas pad width"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "GAS_PAD_H",
+    "expression": "105 mm",
+    "unit": "mm",
+    "comment": "gas pad height"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "PAD_T",
+    "expression": "12 mm",
+    "unit": "mm",
+    "comment": "pad thickness"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "PAD_TILT",
+    "expression": "20 deg",
+    "unit": "deg",
+    "comment": "pad face leans back from vertical"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "CLUTCH_X",
+    "expression": "-225 mm",
+    "unit": "mm",
+    "comment": "clutch pad centre"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "BRAKE_X",
+    "expression": "-395 mm",
+    "unit": "mm",
+    "comment": "brake pad centre"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "GAS_X",
+    "expression": "-510 mm",
+    "unit": "mm",
+    "comment": "gas pad centre"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "BOOT_CX",
+    "expression": "-30.04 mm",
+    "unit": "mm",
+    "comment": "boot-outline.json centreMm x: centre of the boot foot in plan view"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "BOOT_CZ",
+    "expression": "271.83 mm",
+    "unit": "mm",
+    "comment": "boot-outline.json centreMm z: centre of the boot foot in plan view"
+   }
+  },
+  {
+   "command": "timeline.delete",
+   "params": {
+    "features": [
+     "Stalks",
+     "WheelPlace",
+     "HubFront",
+     "HubBoss",
+     "SpokeDown",
+     "SpokeBar",
+     "RimTorus",
+     "ColumnShroud",
+     "BinnacleEdges",
+     "DialRpm",
+     "DialSpeedo",
+     "BinnacleBlock",
+     "BinnacleProfile"
+    ]
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": {
+     "origin": [
+      "WHEEL_X",
+      "0 mm",
+      "0 mm"
+     ],
+     "x_dir": [
+      0,
+      1,
+      0
+     ],
+     "y_dir": [
+      0,
+      0,
+      1
+     ]
+    },
+    "name": "BinnacleProfile"
+   }
+  },
+  {
+   "command": "sketch.line",
+   "params": {
+    "points": [
+     [
+      "-(DASH_NEAR_Z)",
+      "DASH_LIP + (DASH_TOP - DASH_LIP)*((DASH_NEAR_Z) - DASH_NEAR_Z)/(DASH_FAR_Z - DASH_NEAR_Z) - 3 mm"
+     ],
+     [
+      "-(BROW_Z)",
+      "BROW_Y"
+     ],
+     [
+      "-(BIN_FAR_Z)",
+      "BIN_FAR_Y + 10 mm"
+     ],
+     [
+      "-(BIN_FAR_Z)",
+      "DASH_LIP + (DASH_TOP - DASH_LIP)*((BIN_FAR_Z) - DASH_NEAR_Z)/(DASH_FAR_Z - DASH_NEAR_Z) - 3 mm"
+     ]
+    ],
+    "closed": true
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "BinnacleProfile",
+    "distance": "BIN_W",
+    "direction": "symmetric",
+    "operation": "new",
+    "name": "Binnacle",
+    "body_name": "Binnacle"
+   }
+  },
+  {
+   "command": "solid.fillet",
+   "params": {
+    "body": "Binnacle",
+    "radius": "15 mm",
+    "name": "BinnacleHoodEdges",
+    "edges": [
+     [
+      -580.0,
+      -830.0,
+      985.0
+     ],
+     [
+      -180.0,
+      -830.0,
+      985.0
+     ]
+    ]
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": {
+     "origin": [
+      "((CL_X0) + (CL_X1))/2",
+      "0 mm",
+      "0 mm"
+     ],
+     "x_dir": [
+      0,
+      1,
+      0
+     ],
+     "y_dir": [
+      0,
+      0,
+      1
+     ]
+    },
+    "name": "ClusterPocketProfile"
+   }
+  },
+  {
+   "command": "sketch.line",
+   "params": {
+    "points": [
+     [
+      "-(BROW_Z - 20 mm)",
+      "POCKET_Y"
+     ],
+     [
+      "-(POCKET_Z)",
+      "POCKET_Y"
+     ],
+     [
+      "-(POCKET_Z)",
+      "BROW_Y - (BROW_Y - BIN_FAR_Y - 10 mm)*((POCKET_Z) - BROW_Z)/(BIN_FAR_Z - BROW_Z) - BIN_WALL"
+     ],
+     [
+      "-(BROW_Z - 20 mm)",
+      "BROW_Y - (BROW_Y - BIN_FAR_Y - 10 mm)*((BROW_Z - 20 mm) - BROW_Z)/(BIN_FAR_Z - BROW_Z) - BIN_WALL"
+     ]
+    ],
+    "closed": true
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "ClusterPocketProfile",
+    "distance": "CL_X1 - CL_X0 + 2*CL_GAP",
+    "direction": "symmetric",
+    "operation": "cut",
+    "name": "ClusterPocket",
+    "targets": [
+     "Dash",
+     "Binnacle"
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((250 mm) + (650 mm))/2",
+     "-(((DASH_NEAR_Z - 1 mm) + (DASH_NEAR_Z + 3 mm))/2)",
+     "((830 mm) + (830 mm + 3 mm))/2"
+    ],
+    "length": "(650 mm) - (250 mm)",
+    "width": "(DASH_NEAR_Z + 3 mm) - (DASH_NEAR_Z - 1 mm)",
+    "height": "(830 mm + 3 mm) - (830 mm)",
+    "operation": "cut",
+    "targets": [
+     "Dash"
+    ],
+    "name": "GloveTop"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((250 mm) + (650 mm))/2",
+     "-(((DASH_NEAR_Z - 1 mm) + (DASH_NEAR_Z + 3 mm))/2)",
+     "((690 mm - 3 mm) + (690 mm))/2"
+    ],
+    "length": "(650 mm) - (250 mm)",
+    "width": "(DASH_NEAR_Z + 3 mm) - (DASH_NEAR_Z - 1 mm)",
+    "height": "(690 mm) - (690 mm - 3 mm)",
+    "operation": "cut",
+    "targets": [
+     "Dash"
+    ],
+    "name": "GloveBottom"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((250 mm - 3 mm) + (250 mm))/2",
+     "-(((DASH_NEAR_Z - 1 mm) + (DASH_NEAR_Z + 3 mm))/2)",
+     "((690 mm - 3 mm) + (830 mm + 3 mm))/2"
+    ],
+    "length": "(250 mm) - (250 mm - 3 mm)",
+    "width": "(DASH_NEAR_Z + 3 mm) - (DASH_NEAR_Z - 1 mm)",
+    "height": "(830 mm + 3 mm) - (690 mm - 3 mm)",
+    "operation": "cut",
+    "targets": [
+     "Dash"
+    ],
+    "name": "GloveRight"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((650 mm) + (650 mm + 3 mm))/2",
+     "-(((DASH_NEAR_Z - 1 mm) + (DASH_NEAR_Z + 3 mm))/2)",
+     "((690 mm - 3 mm) + (830 mm + 3 mm))/2"
+    ],
+    "length": "(650 mm + 3 mm) - (650 mm)",
+    "width": "(DASH_NEAR_Z + 3 mm) - (DASH_NEAR_Z - 1 mm)",
+    "height": "(830 mm + 3 mm) - (690 mm - 3 mm)",
+    "operation": "cut",
+    "targets": [
+     "Dash"
+    ],
+    "name": "GloveLeft"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((420 mm) + (480 mm))/2",
+     "-(((DASH_NEAR_Z - 6 mm) + (DASH_NEAR_Z + 2 mm))/2)",
+     "((800 mm) + (812 mm))/2"
+    ],
+    "length": "(480 mm) - (420 mm)",
+    "width": "(DASH_NEAR_Z + 2 mm) - (DASH_NEAR_Z - 6 mm)",
+    "height": "(812 mm) - (800 mm)",
+    "operation": "join",
+    "targets": [
+     "Dash"
+    ],
+    "name": "GloveLatch"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": {
+     "origin": [
+      "WHEEL_X",
+      "0 mm",
+      "0 mm"
+     ],
+     "x_dir": [
+      0,
+      1,
+      0
+     ],
+     "y_dir": [
+      0,
+      0,
+      1
+     ]
+    },
+    "name": "ColumnShroudProfile"
+   }
+  },
+  {
+   "command": "sketch.line",
+   "params": {
+    "points": [
+     [
+      "-(WHEEL_Z + (HUB_BACK + COL_GAP)*cos(WHEEL_TILT) + (COL_UP)*sin(WHEEL_TILT))",
+      "WHEEL_Y - (HUB_BACK + COL_GAP)*sin(WHEEL_TILT) + (COL_UP)*cos(WHEEL_TILT)"
+     ],
+     [
+      "-(WHEEL_Z + (COL_END)*cos(WHEEL_TILT) + (COL_UP)*sin(WHEEL_TILT))",
+      "WHEEL_Y - (COL_END)*sin(WHEEL_TILT) + (COL_UP)*cos(WHEEL_TILT)"
+     ],
+     [
+      "-(WHEEL_Z + (COL_END)*cos(WHEEL_TILT) + (-COL_DOWN)*sin(WHEEL_TILT))",
+      "WHEEL_Y - (COL_END)*sin(WHEEL_TILT) + (-COL_DOWN)*cos(WHEEL_TILT)"
+     ],
+     [
+      "-(WHEEL_Z + (HUB_BACK + COL_GAP)*cos(WHEEL_TILT) + (-COL_DOWN)*sin(WHEEL_TILT))",
+      "WHEEL_Y - (HUB_BACK + COL_GAP)*sin(WHEEL_TILT) + (-COL_DOWN)*cos(WHEEL_TILT)"
+     ]
+    ],
+    "closed": true
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "ColumnShroudProfile",
+    "distance": "COL_W",
+    "direction": "symmetric",
+    "operation": "new",
+    "name": "ColumnShroud",
+    "body_name": "SteeringColumn"
+   }
+  },
+  {
+   "command": "solid.cylinder",
+   "params": {
+    "base": [
+     "WHEEL_X - 160 mm",
+     "-(WHEEL_Z + (130 mm)*cos(WHEEL_TILT) + (-18 mm)*sin(WHEEL_TILT))",
+     "WHEEL_Y - (130 mm)*sin(WHEEL_TILT) + (-18 mm)*cos(WHEEL_TILT)"
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "height": "(WHEEL_X + 160 mm) - (WHEEL_X - 160 mm)",
+    "radius": "7 mm",
+    "operation": "join",
+    "targets": [
+     "SteeringColumn"
+    ],
+    "name": "Stalks"
+   }
+  },
+  {
+   "command": "solid.cylinder",
+   "params": {
+    "base": [
+     "WHEEL_X - 175 mm",
+     "-(WHEEL_Z + (130 mm)*cos(WHEEL_TILT) + (-18 mm)*sin(WHEEL_TILT))",
+     "WHEEL_Y - (130 mm)*sin(WHEEL_TILT) + (-18 mm)*cos(WHEEL_TILT)"
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "height": "(WHEEL_X - 150 mm) - (WHEEL_X - 175 mm)",
+    "radius": "10 mm",
+    "operation": "join",
+    "targets": [
+     "SteeringColumn"
+    ],
+    "name": "StalkTipR"
+   }
+  },
+  {
+   "command": "solid.cylinder",
+   "params": {
+    "base": [
+     "WHEEL_X + 150 mm",
+     "-(WHEEL_Z + (130 mm)*cos(WHEEL_TILT) + (-18 mm)*sin(WHEEL_TILT))",
+     "WHEEL_Y - (130 mm)*sin(WHEEL_TILT) + (-18 mm)*cos(WHEEL_TILT)"
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "height": "(WHEEL_X + 175 mm) - (WHEEL_X + 150 mm)",
+    "radius": "10 mm",
+    "operation": "join",
+    "targets": [
+     "SteeringColumn"
+    ],
+    "name": "StalkTipL"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": {
+     "origin": [
+      "0 mm",
+      "0 mm",
+      "0 mm"
+     ],
+     "x_dir": [
+      0,
+      1,
+      0
+     ],
+     "y_dir": [
+      0,
+      0,
+      1
+     ]
+    },
+    "name": "ConsoleSpineProfile"
+   }
+  },
+  {
+   "command": "sketch.line",
+   "params": {
+    "points": [
+     [
+      "-(CON_BACK_Z)",
+      "FLOOR_Y"
+     ],
+     [
+      "-(CON_BACK_Z)",
+      "CON_SPINE_Y"
+     ],
+     [
+      "-(CON_STEP_Z)",
+      "CON_SPINE_Y"
+     ],
+     [
+      "-(CON_STEP_Z)",
+      "FLOOR_Y"
+     ]
+    ],
+    "closed": true
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "ConsoleSpineProfile",
+    "distance": "2*CON_SPINE",
+    "direction": "symmetric",
+    "operation": "new",
+    "name": "ConsoleSpine",
+    "body_name": "CentreConsole"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": {
+     "origin": [
+      "0 mm",
+      "0 mm",
+      "0 mm"
+     ],
+     "x_dir": [
+      0,
+      1,
+      0
+     ],
+     "y_dir": [
+      0,
+      0,
+      1
+     ]
+    },
+    "name": "ConsoleFrontProfile"
+   }
+  },
+  {
+   "command": "sketch.line",
+   "params": {
+    "points": [
+     [
+      "-(CON_STEP_Z)",
+      "FLOOR_Y"
+     ],
+     [
+      "-(CON_STEP_Z)",
+      "CON_TOP"
+     ],
+     [
+      "-(CON_RISE_Z)",
+      "CON_TOP"
+     ],
+     [
+      "-(DASH_KICK_Z + 5 mm)",
+      "DASH_BOTTOM"
+     ],
+     [
+      "-(DASH_KICK_Z + 5 mm)",
+      "FLOOR_Y"
+     ]
+    ],
+    "closed": true
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "ConsoleFrontProfile",
+    "distance": "2*CON_HALF",
+    "direction": "symmetric",
+    "operation": "join",
+    "name": "ConsoleFront",
+    "targets": [
+     "CentreConsole"
+    ]
+   }
+  },
+  {
+   "command": "solid.fillet",
+   "params": {
+    "body": "CentreConsole",
+    "radius": "10 mm",
+    "name": "ConsoleEdges",
+    "edges": [
+     [
+      118.0,
+      -260.0,
+      545.0
+     ],
+     [
+      -118.0,
+      -260.0,
+      545.0
+     ],
+     [
+      118.0,
+      -582.5,
+      572.5
+     ],
+     [
+      -118.0,
+      -582.5,
+      572.5
+     ]
+    ]
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": {
+     "origin": [
+      "0 mm",
+      "0 mm",
+      "BOOT_Y - 1 mm"
+     ],
+     "x_dir": [
+      1,
+      0,
+      0
+     ],
+     "y_dir": [
+      0,
+      1,
+      0
+     ]
+    },
+    "name": "BootOpeningProfile"
+   }
+  },
+  {
+   "command": "sketch.line",
+   "params": {
+    "points": [
+     [
+      "BOOT_CX + (67.02 mm + BOOT_GAP)*1.000000",
+      "-(BOOT_CZ + (67.02 mm + BOOT_GAP)*0.000000)"
+     ],
+     [
+      "BOOT_CX + (67.21 mm + BOOT_GAP)*0.999848",
+      "-(BOOT_CZ + (67.21 mm + BOOT_GAP)*0.017452)"
+     ],
+     [
+      "BOOT_CX + (67.41 mm + BOOT_GAP)*0.999391",
+      "-(BOOT_CZ + (67.41 mm + BOOT_GAP)*0.034899)"
+     ],
+     [
+      "BOOT_CX + (67.60 mm + BOOT_GAP)*0.998630",
+      "-(BOOT_CZ + (67.60 mm + BOOT_GAP)*0.052336)"
+     ],
+     [
+      "BOOT_CX + (67.67 mm + BOOT_GAP)*0.997564",
+      "-(BOOT_CZ + (67.67 mm + BOOT_GAP)*0.069756)"
+     ],
+     [
+      "BOOT_CX + (67.78 mm + BOOT_GAP)*0.996195",
+      "-(BOOT_CZ + (67.78 mm + BOOT_GAP)*0.087156)"
+     ],
+     [
+      "BOOT_CX + (67.88 mm + BOOT_GAP)*0.994522",
+      "-(BOOT_CZ + (67.88 mm + BOOT_GAP)*0.104528)"
+     ],
+     [
+      "BOOT_CX + (68.05 mm + BOOT_GAP)*0.992546",
+      "-(BOOT_CZ + (68.05 mm + BOOT_GAP)*0.121869)"
+     ],
+     [
+      "BOOT_CX + (68.19 mm + BOOT_GAP)*0.990268",
+      "-(BOOT_CZ + (68.19 mm + BOOT_GAP)*0.139173)"
+     ],
+     [
+      "BOOT_CX + (68.40 mm + BOOT_GAP)*0.987688",
+      "-(BOOT_CZ + (68.40 mm + BOOT_GAP)*0.156434)"
+     ],
+     [
+      "BOOT_CX + (68.46 mm + BOOT_GAP)*0.984808",
+      "-(BOOT_CZ + (68.46 mm + BOOT_GAP)*0.173648)"
+     ],
+     [
+      "BOOT_CX + (68.57 mm + BOOT_GAP)*0.981627",
+      "-(BOOT_CZ + (68.57 mm + BOOT_GAP)*0.190809)"
+     ],
+     [
+      "BOOT_CX + (68.67 mm + BOOT_GAP)*0.978148",
+      "-(BOOT_CZ + (68.67 mm + BOOT_GAP)*0.207912)"
+     ],
+     [
+      "BOOT_CX + (68.81 mm + BOOT_GAP)*0.974370",
+      "-(BOOT_CZ + (68.81 mm + BOOT_GAP)*0.224951)"
+     ],
+     [
+      "BOOT_CX + (68.98 mm + BOOT_GAP)*0.970296",
+      "-(BOOT_CZ + (68.98 mm + BOOT_GAP)*0.241922)"
+     ],
+     [
+      "BOOT_CX + (69.13 mm + BOOT_GAP)*0.965926",
+      "-(BOOT_CZ + (69.13 mm + BOOT_GAP)*0.258819)"
+     ],
+     [
+      "BOOT_CX + (69.20 mm + BOOT_GAP)*0.961262",
+      "-(BOOT_CZ + (69.20 mm + BOOT_GAP)*0.275637)"
+     ],
+     [
+      "BOOT_CX + (69.23 mm + BOOT_GAP)*0.956305",
+      "-(BOOT_CZ + (69.23 mm + BOOT_GAP)*0.292372)"
+     ],
+     [
+      "BOOT_CX + (69.30 mm + BOOT_GAP)*0.951057",
+      "-(BOOT_CZ + (69.30 mm + BOOT_GAP)*0.309017)"
+     ],
+     [
+      "BOOT_CX + (69.37 mm + BOOT_GAP)*0.945519",
+      "-(BOOT_CZ + (69.37 mm + BOOT_GAP)*0.325568)"
+     ],
+     [
+      "BOOT_CX + (69.49 mm + BOOT_GAP)*0.939693",
+      "-(BOOT_CZ + (69.49 mm + BOOT_GAP)*0.342020)"
+     ],
+     [
+      "BOOT_CX + (69.60 mm + BOOT_GAP)*0.933580",
+      "-(BOOT_CZ + (69.60 mm + BOOT_GAP)*0.358368)"
+     ],
+     [
+      "BOOT_CX + (69.76 mm + BOOT_GAP)*0.927184",
+      "-(BOOT_CZ + (69.76 mm + BOOT_GAP)*0.374607)"
+     ],
+     [
+      "BOOT_CX + (69.92 mm + BOOT_GAP)*0.920505",
+      "-(BOOT_CZ + (69.92 mm + BOOT_GAP)*0.390731)"
+     ],
+     [
+      "BOOT_CX + (70.12 mm + BOOT_GAP)*0.913545",
+      "-(BOOT_CZ + (70.12 mm + BOOT_GAP)*0.406737)"
+     ],
+     [
+      "BOOT_CX + (70.14 mm + BOOT_GAP)*0.906308",
+      "-(BOOT_CZ + (70.14 mm + BOOT_GAP)*0.422618)"
+     ],
+     [
+      "BOOT_CX + (70.19 mm + BOOT_GAP)*0.898794",
+      "-(BOOT_CZ + (70.19 mm + BOOT_GAP)*0.438371)"
+     ],
+     [
+      "BOOT_CX + (70.24 mm + BOOT_GAP)*0.891007",
+      "-(BOOT_CZ + (70.24 mm + BOOT_GAP)*0.453990)"
+     ],
+     [
+      "BOOT_CX + (70.34 mm + BOOT_GAP)*0.882948",
+      "-(BOOT_CZ + (70.34 mm + BOOT_GAP)*0.469472)"
+     ],
+     [
+      "BOOT_CX + (70.46 mm + BOOT_GAP)*0.874620",
+      "-(BOOT_CZ + (70.46 mm + BOOT_GAP)*0.484810)"
+     ],
+     [
+      "BOOT_CX + (70.58 mm + BOOT_GAP)*0.866025",
+      "-(BOOT_CZ + (70.58 mm + BOOT_GAP)*0.500000)"
+     ],
+     [
+      "BOOT_CX + (70.76 mm + BOOT_GAP)*0.857167",
+      "-(BOOT_CZ + (70.76 mm + BOOT_GAP)*0.515038)"
+     ],
+     [
+      "BOOT_CX + (70.89 mm + BOOT_GAP)*0.848048",
+      "-(BOOT_CZ + (70.89 mm + BOOT_GAP)*0.529919)"
+     ],
+     [
+      "BOOT_CX + (71.04 mm + BOOT_GAP)*0.838671",
+      "-(BOOT_CZ + (71.04 mm + BOOT_GAP)*0.544639)"
+     ],
+     [
+      "BOOT_CX + (71.04 mm + BOOT_GAP)*0.829038",
+      "-(BOOT_CZ + (71.04 mm + BOOT_GAP)*0.559193)"
+     ],
+     [
+      "BOOT_CX + (71.02 mm + BOOT_GAP)*0.819152",
+      "-(BOOT_CZ + (71.02 mm + BOOT_GAP)*0.573576)"
+     ],
+     [
+      "BOOT_CX + (71.02 mm + BOOT_GAP)*0.809017",
+      "-(BOOT_CZ + (71.02 mm + BOOT_GAP)*0.587785)"
+     ],
+     [
+      "BOOT_CX + (71.06 mm + BOOT_GAP)*0.798636",
+      "-(BOOT_CZ + (71.06 mm + BOOT_GAP)*0.601815)"
+     ],
+     [
+      "BOOT_CX + (71.12 mm + BOOT_GAP)*0.788011",
+      "-(BOOT_CZ + (71.12 mm + BOOT_GAP)*0.615661)"
+     ],
+     [
+      "BOOT_CX + (71.21 mm + BOOT_GAP)*0.777146",
+      "-(BOOT_CZ + (71.21 mm + BOOT_GAP)*0.629320)"
+     ],
+     [
+      "BOOT_CX + (71.31 mm + BOOT_GAP)*0.766044",
+      "-(BOOT_CZ + (71.31 mm + BOOT_GAP)*0.642788)"
+     ],
+     [
+      "BOOT_CX + (71.44 mm + BOOT_GAP)*0.754710",
+      "-(BOOT_CZ + (71.44 mm + BOOT_GAP)*0.656059)"
+     ],
+     [
+      "BOOT_CX + (71.59 mm + BOOT_GAP)*0.743145",
+      "-(BOOT_CZ + (71.59 mm + BOOT_GAP)*0.669131)"
+     ],
+     [
+      "BOOT_CX + (71.69 mm + BOOT_GAP)*0.731354",
+      "-(BOOT_CZ + (71.69 mm + BOOT_GAP)*0.681998)"
+     ],
+     [
+      "BOOT_CX + (71.69 mm + BOOT_GAP)*0.719340",
+      "-(BOOT_CZ + (71.69 mm + BOOT_GAP)*0.694658)"
+     ],
+     [
+      "BOOT_CX + (71.64 mm + BOOT_GAP)*0.707107",
+      "-(BOOT_CZ + (71.64 mm + BOOT_GAP)*0.707107)"
+     ],
+     [
+      "BOOT_CX + (71.56 mm + BOOT_GAP)*0.694658",
+      "-(BOOT_CZ + (71.56 mm + BOOT_GAP)*0.719340)"
+     ],
+     [
+      "BOOT_CX + (71.50 mm + BOOT_GAP)*0.681998",
+      "-(BOOT_CZ + (71.50 mm + BOOT_GAP)*0.731354)"
+     ],
+     [
+      "BOOT_CX + (71.47 mm + BOOT_GAP)*0.669131",
+      "-(BOOT_CZ + (71.47 mm + BOOT_GAP)*0.743145)"
+     ],
+     [
+      "BOOT_CX + (71.44 mm + BOOT_GAP)*0.656059",
+      "-(BOOT_CZ + (71.44 mm + BOOT_GAP)*0.754710)"
+     ],
+     [
+      "BOOT_CX + (71.48 mm + BOOT_GAP)*0.642788",
+      "-(BOOT_CZ + (71.48 mm + BOOT_GAP)*0.766044)"
+     ],
+     [
+      "BOOT_CX + (71.53 mm + BOOT_GAP)*0.629320",
+      "-(BOOT_CZ + (71.53 mm + BOOT_GAP)*0.777146)"
+     ],
+     [
+      "BOOT_CX + (71.61 mm + BOOT_GAP)*0.615661",
+      "-(BOOT_CZ + (71.61 mm + BOOT_GAP)*0.788011)"
+     ],
+     [
+      "BOOT_CX + (71.71 mm + BOOT_GAP)*0.601815",
+      "-(BOOT_CZ + (71.71 mm + BOOT_GAP)*0.798636)"
+     ],
+     [
+      "BOOT_CX + (71.83 mm + BOOT_GAP)*0.587785",
+      "-(BOOT_CZ + (71.83 mm + BOOT_GAP)*0.809017)"
+     ],
+     [
+      "BOOT_CX + (71.88 mm + BOOT_GAP)*0.573576",
+      "-(BOOT_CZ + (71.88 mm + BOOT_GAP)*0.819152)"
+     ],
+     [
+      "BOOT_CX + (71.88 mm + BOOT_GAP)*0.559193",
+      "-(BOOT_CZ + (71.88 mm + BOOT_GAP)*0.829038)"
+     ],
+     [
+      "BOOT_CX + (71.83 mm + BOOT_GAP)*0.544639",
+      "-(BOOT_CZ + (71.83 mm + BOOT_GAP)*0.838671)"
+     ],
+     [
+      "BOOT_CX + (71.78 mm + BOOT_GAP)*0.529919",
+      "-(BOOT_CZ + (71.78 mm + BOOT_GAP)*0.848048)"
+     ],
+     [
+      "BOOT_CX + (71.78 mm + BOOT_GAP)*0.515038",
+      "-(BOOT_CZ + (71.78 mm + BOOT_GAP)*0.857167)"
+     ],
+     [
+      "BOOT_CX + (71.81 mm + BOOT_GAP)*0.500000",
+      "-(BOOT_CZ + (71.81 mm + BOOT_GAP)*0.866025)"
+     ],
+     [
+      "BOOT_CX + (71.87 mm + BOOT_GAP)*0.484810",
+      "-(BOOT_CZ + (71.87 mm + BOOT_GAP)*0.874620)"
+     ],
+     [
+      "BOOT_CX + (71.96 mm + BOOT_GAP)*0.469472",
+      "-(BOOT_CZ + (71.96 mm + BOOT_GAP)*0.882948)"
+     ],
+     [
+      "BOOT_CX + (71.96 mm + BOOT_GAP)*0.453990",
+      "-(BOOT_CZ + (71.96 mm + BOOT_GAP)*0.891007)"
+     ],
+     [
+      "BOOT_CX + (71.92 mm + BOOT_GAP)*0.438371",
+      "-(BOOT_CZ + (71.92 mm + BOOT_GAP)*0.898794)"
+     ],
+     [
+      "BOOT_CX + (71.84 mm + BOOT_GAP)*0.422618",
+      "-(BOOT_CZ + (71.84 mm + BOOT_GAP)*0.906308)"
+     ],
+     [
+      "BOOT_CX + (71.74 mm + BOOT_GAP)*0.406737",
+      "-(BOOT_CZ + (71.74 mm + BOOT_GAP)*0.913545)"
+     ],
+     [
+      "BOOT_CX + (71.70 mm + BOOT_GAP)*0.390731",
+      "-(BOOT_CZ + (71.70 mm + BOOT_GAP)*0.920505)"
+     ],
+     [
+      "BOOT_CX + (71.66 mm + BOOT_GAP)*0.374607",
+      "-(BOOT_CZ + (71.66 mm + BOOT_GAP)*0.927184)"
+     ],
+     [
+      "BOOT_CX + (71.67 mm + BOOT_GAP)*0.358368",
+      "-(BOOT_CZ + (71.67 mm + BOOT_GAP)*0.933580)"
+     ],
+     [
+      "BOOT_CX + (71.72 mm + BOOT_GAP)*0.342020",
+      "-(BOOT_CZ + (71.72 mm + BOOT_GAP)*0.939693)"
+     ],
+     [
+      "BOOT_CX + (71.80 mm + BOOT_GAP)*0.325568",
+      "-(BOOT_CZ + (71.80 mm + BOOT_GAP)*0.945519)"
+     ],
+     [
+      "BOOT_CX + (71.80 mm + BOOT_GAP)*0.309017",
+      "-(BOOT_CZ + (71.80 mm + BOOT_GAP)*0.951057)"
+     ],
+     [
+      "BOOT_CX + (71.80 mm + BOOT_GAP)*0.292372",
+      "-(BOOT_CZ + (71.80 mm + BOOT_GAP)*0.956305)"
+     ],
+     [
+      "BOOT_CX + (71.70 mm + BOOT_GAP)*0.275637",
+      "-(BOOT_CZ + (71.70 mm + BOOT_GAP)*0.961262)"
+     ],
+     [
+      "BOOT_CX + (71.62 mm + BOOT_GAP)*0.258819",
+      "-(BOOT_CZ + (71.62 mm + BOOT_GAP)*0.965926)"
+     ],
+     [
+      "BOOT_CX + (71.57 mm + BOOT_GAP)*0.241922",
+      "-(BOOT_CZ + (71.57 mm + BOOT_GAP)*0.970296)"
+     ],
+     [
+      "BOOT_CX + (71.55 mm + BOOT_GAP)*0.224951",
+      "-(BOOT_CZ + (71.55 mm + BOOT_GAP)*0.974370)"
+     ],
+     [
+      "BOOT_CX + (71.58 mm + BOOT_GAP)*0.207912",
+      "-(BOOT_CZ + (71.58 mm + BOOT_GAP)*0.978148)"
+     ],
+     [
+      "BOOT_CX + (71.63 mm + BOOT_GAP)*0.190809",
+      "-(BOOT_CZ + (71.63 mm + BOOT_GAP)*0.981627)"
+     ],
+     [
+      "BOOT_CX + (71.71 mm + BOOT_GAP)*0.173648",
+      "-(BOOT_CZ + (71.71 mm + BOOT_GAP)*0.984808)"
+     ],
+     [
+      "BOOT_CX + (71.82 mm + BOOT_GAP)*0.156434",
+      "-(BOOT_CZ + (71.82 mm + BOOT_GAP)*0.987688)"
+     ],
+     [
+      "BOOT_CX + (71.91 mm + BOOT_GAP)*0.139173",
+      "-(BOOT_CZ + (71.91 mm + BOOT_GAP)*0.990268)"
+     ],
+     [
+      "BOOT_CX + (71.96 mm + BOOT_GAP)*0.121869",
+      "-(BOOT_CZ + (71.96 mm + BOOT_GAP)*0.992546)"
+     ],
+     [
+      "BOOT_CX + (71.96 mm + BOOT_GAP)*0.104528",
+      "-(BOOT_CZ + (71.96 mm + BOOT_GAP)*0.994522)"
+     ],
+     [
+      "BOOT_CX + (71.87 mm + BOOT_GAP)*0.087156",
+      "-(BOOT_CZ + (71.87 mm + BOOT_GAP)*0.996195)"
+     ],
+     [
+      "BOOT_CX + (71.79 mm + BOOT_GAP)*0.069756",
+      "-(BOOT_CZ + (71.79 mm + BOOT_GAP)*0.997564)"
+     ],
+     [
+      "BOOT_CX + (71.72 mm + BOOT_GAP)*0.052336",
+      "-(BOOT_CZ + (71.72 mm + BOOT_GAP)*0.998630)"
+     ],
+     [
+      "BOOT_CX + (71.70 mm + BOOT_GAP)*0.034899",
+      "-(BOOT_CZ + (71.70 mm + BOOT_GAP)*0.999391)"
+     ],
+     [
+      "BOOT_CX + (71.70 mm + BOOT_GAP)*0.017452",
+      "-(BOOT_CZ + (71.70 mm + BOOT_GAP)*0.999848)"
+     ],
+     [
+      "BOOT_CX + (71.75 mm + BOOT_GAP)*0.000000",
+      "-(BOOT_CZ + (71.75 mm + BOOT_GAP)*1.000000)"
+     ],
+     [
+      "BOOT_CX + (71.83 mm + BOOT_GAP)*-0.017452",
+      "-(BOOT_CZ + (71.83 mm + BOOT_GAP)*0.999848)"
+     ],
+     [
+      "BOOT_CX + (71.87 mm + BOOT_GAP)*-0.034899",
+      "-(BOOT_CZ + (71.87 mm + BOOT_GAP)*0.999391)"
+     ],
+     [
+      "BOOT_CX + (71.87 mm + BOOT_GAP)*-0.052336",
+      "-(BOOT_CZ + (71.87 mm + BOOT_GAP)*0.998630)"
+     ],
+     [
+      "BOOT_CX + (71.80 mm + BOOT_GAP)*-0.069756",
+      "-(BOOT_CZ + (71.80 mm + BOOT_GAP)*0.997564)"
+     ],
+     [
+      "BOOT_CX + (71.74 mm + BOOT_GAP)*-0.087156",
+      "-(BOOT_CZ + (71.74 mm + BOOT_GAP)*0.996195)"
+     ],
+     [
+      "BOOT_CX + (71.69 mm + BOOT_GAP)*-0.104528",
+      "-(BOOT_CZ + (71.69 mm + BOOT_GAP)*0.994522)"
+     ],
+     [
+      "BOOT_CX + (71.67 mm + BOOT_GAP)*-0.121869",
+      "-(BOOT_CZ + (71.67 mm + BOOT_GAP)*0.992546)"
+     ],
+     [
+      "BOOT_CX + (71.71 mm + BOOT_GAP)*-0.139173",
+      "-(BOOT_CZ + (71.71 mm + BOOT_GAP)*0.990268)"
+     ],
+     [
+      "BOOT_CX + (71.77 mm + BOOT_GAP)*-0.156434",
+      "-(BOOT_CZ + (71.77 mm + BOOT_GAP)*0.987688)"
+     ],
+     [
+      "BOOT_CX + (71.81 mm + BOOT_GAP)*-0.173648",
+      "-(BOOT_CZ + (71.81 mm + BOOT_GAP)*0.984808)"
+     ],
+     [
+      "BOOT_CX + (71.81 mm + BOOT_GAP)*-0.190809",
+      "-(BOOT_CZ + (71.81 mm + BOOT_GAP)*0.981627)"
+     ],
+     [
+      "BOOT_CX + (71.76 mm + BOOT_GAP)*-0.207912",
+      "-(BOOT_CZ + (71.76 mm + BOOT_GAP)*0.978148)"
+     ],
+     [
+      "BOOT_CX + (71.72 mm + BOOT_GAP)*-0.224951",
+      "-(BOOT_CZ + (71.72 mm + BOOT_GAP)*0.974370)"
+     ],
+     [
+      "BOOT_CX + (71.68 mm + BOOT_GAP)*-0.241922",
+      "-(BOOT_CZ + (71.68 mm + BOOT_GAP)*0.970296)"
+     ],
+     [
+      "BOOT_CX + (71.72 mm + BOOT_GAP)*-0.258819",
+      "-(BOOT_CZ + (71.72 mm + BOOT_GAP)*0.965926)"
+     ],
+     [
+      "BOOT_CX + (71.76 mm + BOOT_GAP)*-0.275637",
+      "-(BOOT_CZ + (71.76 mm + BOOT_GAP)*0.961262)"
+     ],
+     [
+      "BOOT_CX + (71.85 mm + BOOT_GAP)*-0.292372",
+      "-(BOOT_CZ + (71.85 mm + BOOT_GAP)*0.956305)"
+     ],
+     [
+      "BOOT_CX + (71.88 mm + BOOT_GAP)*-0.309017",
+      "-(BOOT_CZ + (71.88 mm + BOOT_GAP)*0.951057)"
+     ],
+     [
+      "BOOT_CX + (71.88 mm + BOOT_GAP)*-0.325568",
+      "-(BOOT_CZ + (71.88 mm + BOOT_GAP)*0.945519)"
+     ],
+     [
+      "BOOT_CX + (71.84 mm + BOOT_GAP)*-0.342020",
+      "-(BOOT_CZ + (71.84 mm + BOOT_GAP)*0.939693)"
+     ],
+     [
+      "BOOT_CX + (71.81 mm + BOOT_GAP)*-0.358368",
+      "-(BOOT_CZ + (71.81 mm + BOOT_GAP)*0.933580)"
+     ],
+     [
+      "BOOT_CX + (71.84 mm + BOOT_GAP)*-0.374607",
+      "-(BOOT_CZ + (71.84 mm + BOOT_GAP)*0.927184)"
+     ],
+     [
+      "BOOT_CX + (71.90 mm + BOOT_GAP)*-0.390731",
+      "-(BOOT_CZ + (71.90 mm + BOOT_GAP)*0.920505)"
+     ],
+     [
+      "BOOT_CX + (71.97 mm + BOOT_GAP)*-0.406737",
+      "-(BOOT_CZ + (71.97 mm + BOOT_GAP)*0.913545)"
+     ],
+     [
+      "BOOT_CX + (72.06 mm + BOOT_GAP)*-0.422618",
+      "-(BOOT_CZ + (72.06 mm + BOOT_GAP)*0.906308)"
+     ],
+     [
+      "BOOT_CX + (72.20 mm + BOOT_GAP)*-0.438371",
+      "-(BOOT_CZ + (72.20 mm + BOOT_GAP)*0.898794)"
+     ],
+     [
+      "BOOT_CX + (72.20 mm + BOOT_GAP)*-0.453990",
+      "-(BOOT_CZ + (72.20 mm + BOOT_GAP)*0.891007)"
+     ],
+     [
+      "BOOT_CX + (72.19 mm + BOOT_GAP)*-0.469472",
+      "-(BOOT_CZ + (72.19 mm + BOOT_GAP)*0.882948)"
+     ],
+     [
+      "BOOT_CX + (72.13 mm + BOOT_GAP)*-0.484810",
+      "-(BOOT_CZ + (72.13 mm + BOOT_GAP)*0.874620)"
+     ],
+     [
+      "BOOT_CX + (72.09 mm + BOOT_GAP)*-0.500000",
+      "-(BOOT_CZ + (72.09 mm + BOOT_GAP)*0.866025)"
+     ],
+     [
+      "BOOT_CX + (72.09 mm + BOOT_GAP)*-0.515038",
+      "-(BOOT_CZ + (72.09 mm + BOOT_GAP)*0.857167)"
+     ],
+     [
+      "BOOT_CX + (72.14 mm + BOOT_GAP)*-0.529919",
+      "-(BOOT_CZ + (72.14 mm + BOOT_GAP)*0.848048)"
+     ],
+     [
+      "BOOT_CX + (72.21 mm + BOOT_GAP)*-0.544639",
+      "-(BOOT_CZ + (72.21 mm + BOOT_GAP)*0.838671)"
+     ],
+     [
+      "BOOT_CX + (72.28 mm + BOOT_GAP)*-0.559193",
+      "-(BOOT_CZ + (72.28 mm + BOOT_GAP)*0.829038)"
+     ],
+     [
+      "BOOT_CX + (72.32 mm + BOOT_GAP)*-0.573576",
+      "-(BOOT_CZ + (72.32 mm + BOOT_GAP)*0.819152)"
+     ],
+     [
+      "BOOT_CX + (72.32 mm + BOOT_GAP)*-0.587785",
+      "-(BOOT_CZ + (72.32 mm + BOOT_GAP)*0.809017)"
+     ],
+     [
+      "BOOT_CX + (72.25 mm + BOOT_GAP)*-0.601815",
+      "-(BOOT_CZ + (72.25 mm + BOOT_GAP)*0.798636)"
+     ],
+     [
+      "BOOT_CX + (72.22 mm + BOOT_GAP)*-0.615661",
+      "-(BOOT_CZ + (72.22 mm + BOOT_GAP)*0.788011)"
+     ],
+     [
+      "BOOT_CX + (72.22 mm + BOOT_GAP)*-0.629320",
+      "-(BOOT_CZ + (72.22 mm + BOOT_GAP)*0.777146)"
+     ],
+     [
+      "BOOT_CX + (72.25 mm + BOOT_GAP)*-0.642788",
+      "-(BOOT_CZ + (72.25 mm + BOOT_GAP)*0.766044)"
+     ],
+     [
+      "BOOT_CX + (72.32 mm + BOOT_GAP)*-0.656059",
+      "-(BOOT_CZ + (72.32 mm + BOOT_GAP)*0.754710)"
+     ],
+     [
+      "BOOT_CX + (72.35 mm + BOOT_GAP)*-0.669131",
+      "-(BOOT_CZ + (72.35 mm + BOOT_GAP)*0.743145)"
+     ],
+     [
+      "BOOT_CX + (72.35 mm + BOOT_GAP)*-0.681998",
+      "-(BOOT_CZ + (72.35 mm + BOOT_GAP)*0.731354)"
+     ],
+     [
+      "BOOT_CX + (72.28 mm + BOOT_GAP)*-0.694658",
+      "-(BOOT_CZ + (72.28 mm + BOOT_GAP)*0.719340)"
+     ],
+     [
+      "BOOT_CX + (72.21 mm + BOOT_GAP)*-0.707107",
+      "-(BOOT_CZ + (72.21 mm + BOOT_GAP)*0.707107)"
+     ],
+     [
+      "BOOT_CX + (72.16 mm + BOOT_GAP)*-0.719340",
+      "-(BOOT_CZ + (72.16 mm + BOOT_GAP)*0.694658)"
+     ],
+     [
+      "BOOT_CX + (72.16 mm + BOOT_GAP)*-0.731354",
+      "-(BOOT_CZ + (72.16 mm + BOOT_GAP)*0.681998)"
+     ],
+     [
+      "BOOT_CX + (72.20 mm + BOOT_GAP)*-0.743145",
+      "-(BOOT_CZ + (72.20 mm + BOOT_GAP)*0.669131)"
+     ],
+     [
+      "BOOT_CX + (72.25 mm + BOOT_GAP)*-0.754710",
+      "-(BOOT_CZ + (72.25 mm + BOOT_GAP)*0.656059)"
+     ],
+     [
+      "BOOT_CX + (72.34 mm + BOOT_GAP)*-0.766044",
+      "-(BOOT_CZ + (72.34 mm + BOOT_GAP)*0.642788)"
+     ],
+     [
+      "BOOT_CX + (72.43 mm + BOOT_GAP)*-0.777146",
+      "-(BOOT_CZ + (72.43 mm + BOOT_GAP)*0.629320)"
+     ],
+     [
+      "BOOT_CX + (72.47 mm + BOOT_GAP)*-0.788011",
+      "-(BOOT_CZ + (72.47 mm + BOOT_GAP)*0.615661)"
+     ],
+     [
+      "BOOT_CX + (72.47 mm + BOOT_GAP)*-0.798636",
+      "-(BOOT_CZ + (72.47 mm + BOOT_GAP)*0.601815)"
+     ],
+     [
+      "BOOT_CX + (72.46 mm + BOOT_GAP)*-0.809017",
+      "-(BOOT_CZ + (72.46 mm + BOOT_GAP)*0.587785)"
+     ],
+     [
+      "BOOT_CX + (72.40 mm + BOOT_GAP)*-0.819152",
+      "-(BOOT_CZ + (72.40 mm + BOOT_GAP)*0.573576)"
+     ],
+     [
+      "BOOT_CX + (72.32 mm + BOOT_GAP)*-0.829038",
+      "-(BOOT_CZ + (72.32 mm + BOOT_GAP)*0.559193)"
+     ],
+     [
+      "BOOT_CX + (72.25 mm + BOOT_GAP)*-0.838671",
+      "-(BOOT_CZ + (72.25 mm + BOOT_GAP)*0.544639)"
+     ],
+     [
+      "BOOT_CX + (72.20 mm + BOOT_GAP)*-0.848048",
+      "-(BOOT_CZ + (72.20 mm + BOOT_GAP)*0.529919)"
+     ],
+     [
+      "BOOT_CX + (72.18 mm + BOOT_GAP)*-0.857167",
+      "-(BOOT_CZ + (72.18 mm + BOOT_GAP)*0.515038)"
+     ],
+     [
+      "BOOT_CX + (72.08 mm + BOOT_GAP)*-0.866025",
+      "-(BOOT_CZ + (72.08 mm + BOOT_GAP)*0.500000)"
+     ],
+     [
+      "BOOT_CX + (71.95 mm + BOOT_GAP)*-0.874620",
+      "-(BOOT_CZ + (71.95 mm + BOOT_GAP)*0.484810)"
+     ],
+     [
+      "BOOT_CX + (71.87 mm + BOOT_GAP)*-0.882948",
+      "-(BOOT_CZ + (71.87 mm + BOOT_GAP)*0.469472)"
+     ],
+     [
+      "BOOT_CX + (71.80 mm + BOOT_GAP)*-0.891007",
+      "-(BOOT_CZ + (71.80 mm + BOOT_GAP)*0.453990)"
+     ],
+     [
+      "BOOT_CX + (71.75 mm + BOOT_GAP)*-0.898794",
+      "-(BOOT_CZ + (71.75 mm + BOOT_GAP)*0.438371)"
+     ],
+     [
+      "BOOT_CX + (71.73 mm + BOOT_GAP)*-0.906308",
+      "-(BOOT_CZ + (71.73 mm + BOOT_GAP)*0.422618)"
+     ],
+     [
+      "BOOT_CX + (71.77 mm + BOOT_GAP)*-0.913545",
+      "-(BOOT_CZ + (71.77 mm + BOOT_GAP)*0.406737)"
+     ],
+     [
+      "BOOT_CX + (71.81 mm + BOOT_GAP)*-0.920505",
+      "-(BOOT_CZ + (71.81 mm + BOOT_GAP)*0.390731)"
+     ],
+     [
+      "BOOT_CX + (71.81 mm + BOOT_GAP)*-0.927184",
+      "-(BOOT_CZ + (71.81 mm + BOOT_GAP)*0.374607)"
+     ],
+     [
+      "BOOT_CX + (71.68 mm + BOOT_GAP)*-0.933580",
+      "-(BOOT_CZ + (71.68 mm + BOOT_GAP)*0.358368)"
+     ],
+     [
+      "BOOT_CX + (71.46 mm + BOOT_GAP)*-0.939693",
+      "-(BOOT_CZ + (71.46 mm + BOOT_GAP)*0.342020)"
+     ],
+     [
+      "BOOT_CX + (71.26 mm + BOOT_GAP)*-0.945519",
+      "-(BOOT_CZ + (71.26 mm + BOOT_GAP)*0.325568)"
+     ],
+     [
+      "BOOT_CX + (71.01 mm + BOOT_GAP)*-0.951057",
+      "-(BOOT_CZ + (71.01 mm + BOOT_GAP)*0.309017)"
+     ],
+     [
+      "BOOT_CX + (70.77 mm + BOOT_GAP)*-0.956305",
+      "-(BOOT_CZ + (70.77 mm + BOOT_GAP)*0.292372)"
+     ],
+     [
+      "BOOT_CX + (70.52 mm + BOOT_GAP)*-0.961262",
+      "-(BOOT_CZ + (70.52 mm + BOOT_GAP)*0.275637)"
+     ],
+     [
+      "BOOT_CX + (70.09 mm + BOOT_GAP)*-0.965926",
+      "-(BOOT_CZ + (70.09 mm + BOOT_GAP)*0.258819)"
+     ],
+     [
+      "BOOT_CX + (69.76 mm + BOOT_GAP)*-0.970296",
+      "-(BOOT_CZ + (69.76 mm + BOOT_GAP)*0.241922)"
+     ],
+     [
+      "BOOT_CX + (69.41 mm + BOOT_GAP)*-0.974370",
+      "-(BOOT_CZ + (69.41 mm + BOOT_GAP)*0.224951)"
+     ],
+     [
+      "BOOT_CX + (69.08 mm + BOOT_GAP)*-0.978148",
+      "-(BOOT_CZ + (69.08 mm + BOOT_GAP)*0.207912)"
+     ],
+     [
+      "BOOT_CX + (68.83 mm + BOOT_GAP)*-0.981627",
+      "-(BOOT_CZ + (68.83 mm + BOOT_GAP)*0.190809)"
+     ],
+     [
+      "BOOT_CX + (68.59 mm + BOOT_GAP)*-0.984808",
+      "-(BOOT_CZ + (68.59 mm + BOOT_GAP)*0.173648)"
+     ],
+     [
+      "BOOT_CX + (68.29 mm + BOOT_GAP)*-0.987688",
+      "-(BOOT_CZ + (68.29 mm + BOOT_GAP)*0.156434)"
+     ],
+     [
+      "BOOT_CX + (68.01 mm + BOOT_GAP)*-0.990268",
+      "-(BOOT_CZ + (68.01 mm + BOOT_GAP)*0.139173)"
+     ],
+     [
+      "BOOT_CX + (67.46 mm + BOOT_GAP)*-0.992546",
+      "-(BOOT_CZ + (67.46 mm + BOOT_GAP)*0.121869)"
+     ],
+     [
+      "BOOT_CX + (66.96 mm + BOOT_GAP)*-0.994522",
+      "-(BOOT_CZ + (66.96 mm + BOOT_GAP)*0.104528)"
+     ],
+     [
+      "BOOT_CX + (66.46 mm + BOOT_GAP)*-0.996195",
+      "-(BOOT_CZ + (66.46 mm + BOOT_GAP)*0.087156)"
+     ],
+     [
+      "BOOT_CX + (66.01 mm + BOOT_GAP)*-0.997564",
+      "-(BOOT_CZ + (66.01 mm + BOOT_GAP)*0.069756)"
+     ],
+     [
+      "BOOT_CX + (65.58 mm + BOOT_GAP)*-0.998630",
+      "-(BOOT_CZ + (65.58 mm + BOOT_GAP)*0.052336)"
+     ],
+     [
+      "BOOT_CX + (65.18 mm + BOOT_GAP)*-0.999391",
+      "-(BOOT_CZ + (65.18 mm + BOOT_GAP)*0.034899)"
+     ],
+     [
+      "BOOT_CX + (64.82 mm + BOOT_GAP)*-0.999848",
+      "-(BOOT_CZ + (64.82 mm + BOOT_GAP)*0.017452)"
+     ],
+     [
+      "BOOT_CX + (64.44 mm + BOOT_GAP)*-1.000000",
+      "-(BOOT_CZ + (64.44 mm + BOOT_GAP)*0.000000)"
+     ],
+     [
+      "BOOT_CX + (64.10 mm + BOOT_GAP)*-0.999848",
+      "-(BOOT_CZ + (64.10 mm + BOOT_GAP)*-0.017452)"
+     ],
+     [
+      "BOOT_CX + (63.80 mm + BOOT_GAP)*-0.999391",
+      "-(BOOT_CZ + (63.80 mm + BOOT_GAP)*-0.034899)"
+     ],
+     [
+      "BOOT_CX + (63.59 mm + BOOT_GAP)*-0.998630",
+      "-(BOOT_CZ + (63.59 mm + BOOT_GAP)*-0.052336)"
+     ],
+     [
+      "BOOT_CX + (63.42 mm + BOOT_GAP)*-0.997564",
+      "-(BOOT_CZ + (63.42 mm + BOOT_GAP)*-0.069756)"
+     ],
+     [
+      "BOOT_CX + (63.23 mm + BOOT_GAP)*-0.996195",
+      "-(BOOT_CZ + (63.23 mm + BOOT_GAP)*-0.087156)"
+     ],
+     [
+      "BOOT_CX + (63.09 mm + BOOT_GAP)*-0.994522",
+      "-(BOOT_CZ + (63.09 mm + BOOT_GAP)*-0.104528)"
+     ],
+     [
+      "BOOT_CX + (62.96 mm + BOOT_GAP)*-0.992546",
+      "-(BOOT_CZ + (62.96 mm + BOOT_GAP)*-0.121869)"
+     ],
+     [
+      "BOOT_CX + (62.85 mm + BOOT_GAP)*-0.990268",
+      "-(BOOT_CZ + (62.85 mm + BOOT_GAP)*-0.139173)"
+     ],
+     [
+      "BOOT_CX + (62.76 mm + BOOT_GAP)*-0.987688",
+      "-(BOOT_CZ + (62.76 mm + BOOT_GAP)*-0.156434)"
+     ],
+     [
+      "BOOT_CX + (62.68 mm + BOOT_GAP)*-0.984808",
+      "-(BOOT_CZ + (62.68 mm + BOOT_GAP)*-0.173648)"
+     ],
+     [
+      "BOOT_CX + (62.63 mm + BOOT_GAP)*-0.981627",
+      "-(BOOT_CZ + (62.63 mm + BOOT_GAP)*-0.190809)"
+     ],
+     [
+      "BOOT_CX + (62.59 mm + BOOT_GAP)*-0.978148",
+      "-(BOOT_CZ + (62.59 mm + BOOT_GAP)*-0.207912)"
+     ],
+     [
+      "BOOT_CX + (62.70 mm + BOOT_GAP)*-0.974370",
+      "-(BOOT_CZ + (62.70 mm + BOOT_GAP)*-0.224951)"
+     ],
+     [
+      "BOOT_CX + (62.88 mm + BOOT_GAP)*-0.970296",
+      "-(BOOT_CZ + (62.88 mm + BOOT_GAP)*-0.241922)"
+     ],
+     [
+      "BOOT_CX + (63.05 mm + BOOT_GAP)*-0.965926",
+      "-(BOOT_CZ + (63.05 mm + BOOT_GAP)*-0.258819)"
+     ],
+     [
+      "BOOT_CX + (63.23 mm + BOOT_GAP)*-0.961262",
+      "-(BOOT_CZ + (63.23 mm + BOOT_GAP)*-0.275637)"
+     ],
+     [
+      "BOOT_CX + (63.47 mm + BOOT_GAP)*-0.956305",
+      "-(BOOT_CZ + (63.47 mm + BOOT_GAP)*-0.292372)"
+     ],
+     [
+      "BOOT_CX + (63.71 mm + BOOT_GAP)*-0.951057",
+      "-(BOOT_CZ + (63.71 mm + BOOT_GAP)*-0.309017)"
+     ],
+     [
+      "BOOT_CX + (63.93 mm + BOOT_GAP)*-0.945519",
+      "-(BOOT_CZ + (63.93 mm + BOOT_GAP)*-0.325568)"
+     ],
+     [
+      "BOOT_CX + (64.26 mm + BOOT_GAP)*-0.939693",
+      "-(BOOT_CZ + (64.26 mm + BOOT_GAP)*-0.342020)"
+     ],
+     [
+      "BOOT_CX + (64.45 mm + BOOT_GAP)*-0.933580",
+      "-(BOOT_CZ + (64.45 mm + BOOT_GAP)*-0.358368)"
+     ],
+     [
+      "BOOT_CX + (64.61 mm + BOOT_GAP)*-0.927184",
+      "-(BOOT_CZ + (64.61 mm + BOOT_GAP)*-0.374607)"
+     ],
+     [
+      "BOOT_CX + (64.77 mm + BOOT_GAP)*-0.920505",
+      "-(BOOT_CZ + (64.77 mm + BOOT_GAP)*-0.390731)"
+     ],
+     [
+      "BOOT_CX + (64.96 mm + BOOT_GAP)*-0.913545",
+      "-(BOOT_CZ + (64.96 mm + BOOT_GAP)*-0.406737)"
+     ],
+     [
+      "BOOT_CX + (65.18 mm + BOOT_GAP)*-0.906308",
+      "-(BOOT_CZ + (65.18 mm + BOOT_GAP)*-0.422618)"
+     ],
+     [
+      "BOOT_CX + (65.42 mm + BOOT_GAP)*-0.898794",
+      "-(BOOT_CZ + (65.42 mm + BOOT_GAP)*-0.438371)"
+     ],
+     [
+      "BOOT_CX + (65.67 mm + BOOT_GAP)*-0.891007",
+      "-(BOOT_CZ + (65.67 mm + BOOT_GAP)*-0.453990)"
+     ],
+     [
+      "BOOT_CX + (65.93 mm + BOOT_GAP)*-0.882948",
+      "-(BOOT_CZ + (65.93 mm + BOOT_GAP)*-0.469472)"
+     ],
+     [
+      "BOOT_CX + (66.16 mm + BOOT_GAP)*-0.874620",
+      "-(BOOT_CZ + (66.16 mm + BOOT_GAP)*-0.484810)"
+     ],
+     [
+      "BOOT_CX + (66.17 mm + BOOT_GAP)*-0.866025",
+      "-(BOOT_CZ + (66.17 mm + BOOT_GAP)*-0.500000)"
+     ],
+     [
+      "BOOT_CX + (66.21 mm + BOOT_GAP)*-0.857167",
+      "-(BOOT_CZ + (66.21 mm + BOOT_GAP)*-0.515038)"
+     ],
+     [
+      "BOOT_CX + (66.26 mm + BOOT_GAP)*-0.848048",
+      "-(BOOT_CZ + (66.26 mm + BOOT_GAP)*-0.529919)"
+     ],
+     [
+      "BOOT_CX + (66.34 mm + BOOT_GAP)*-0.838671",
+      "-(BOOT_CZ + (66.34 mm + BOOT_GAP)*-0.544639)"
+     ],
+     [
+      "BOOT_CX + (66.44 mm + BOOT_GAP)*-0.829038",
+      "-(BOOT_CZ + (66.44 mm + BOOT_GAP)*-0.559193)"
+     ],
+     [
+      "BOOT_CX + (66.55 mm + BOOT_GAP)*-0.819152",
+      "-(BOOT_CZ + (66.55 mm + BOOT_GAP)*-0.573576)"
+     ],
+     [
+      "BOOT_CX + (66.69 mm + BOOT_GAP)*-0.809017",
+      "-(BOOT_CZ + (66.69 mm + BOOT_GAP)*-0.587785)"
+     ],
+     [
+      "BOOT_CX + (66.84 mm + BOOT_GAP)*-0.798636",
+      "-(BOOT_CZ + (66.84 mm + BOOT_GAP)*-0.601815)"
+     ],
+     [
+      "BOOT_CX + (67.03 mm + BOOT_GAP)*-0.788011",
+      "-(BOOT_CZ + (67.03 mm + BOOT_GAP)*-0.615661)"
+     ],
+     [
+      "BOOT_CX + (67.24 mm + BOOT_GAP)*-0.777146",
+      "-(BOOT_CZ + (67.24 mm + BOOT_GAP)*-0.629320)"
+     ],
+     [
+      "BOOT_CX + (67.42 mm + BOOT_GAP)*-0.766044",
+      "-(BOOT_CZ + (67.42 mm + BOOT_GAP)*-0.642788)"
+     ],
+     [
+      "BOOT_CX + (67.57 mm + BOOT_GAP)*-0.754710",
+      "-(BOOT_CZ + (67.57 mm + BOOT_GAP)*-0.656059)"
+     ],
+     [
+      "BOOT_CX + (67.75 mm + BOOT_GAP)*-0.743145",
+      "-(BOOT_CZ + (67.75 mm + BOOT_GAP)*-0.669131)"
+     ],
+     [
+      "BOOT_CX + (67.97 mm + BOOT_GAP)*-0.731354",
+      "-(BOOT_CZ + (67.97 mm + BOOT_GAP)*-0.681998)"
+     ],
+     [
+      "BOOT_CX + (68.16 mm + BOOT_GAP)*-0.719340",
+      "-(BOOT_CZ + (68.16 mm + BOOT_GAP)*-0.694658)"
+     ],
+     [
+      "BOOT_CX + (68.44 mm + BOOT_GAP)*-0.707107",
+      "-(BOOT_CZ + (68.44 mm + BOOT_GAP)*-0.707107)"
+     ],
+     [
+      "BOOT_CX + (68.72 mm + BOOT_GAP)*-0.694658",
+      "-(BOOT_CZ + (68.72 mm + BOOT_GAP)*-0.719340)"
+     ],
+     [
+      "BOOT_CX + (69.01 mm + BOOT_GAP)*-0.681998",
+      "-(BOOT_CZ + (69.01 mm + BOOT_GAP)*-0.731354)"
+     ],
+     [
+      "BOOT_CX + (69.29 mm + BOOT_GAP)*-0.669131",
+      "-(BOOT_CZ + (69.29 mm + BOOT_GAP)*-0.743145)"
+     ],
+     [
+      "BOOT_CX + (69.67 mm + BOOT_GAP)*-0.656059",
+      "-(BOOT_CZ + (69.67 mm + BOOT_GAP)*-0.754710)"
+     ],
+     [
+      "BOOT_CX + (70.03 mm + BOOT_GAP)*-0.642788",
+      "-(BOOT_CZ + (70.03 mm + BOOT_GAP)*-0.766044)"
+     ],
+     [
+      "BOOT_CX + (70.43 mm + BOOT_GAP)*-0.629320",
+      "-(BOOT_CZ + (70.43 mm + BOOT_GAP)*-0.777146)"
+     ],
+     [
+      "BOOT_CX + (70.86 mm + BOOT_GAP)*-0.615661",
+      "-(BOOT_CZ + (70.86 mm + BOOT_GAP)*-0.788011)"
+     ],
+     [
+      "BOOT_CX + (71.30 mm + BOOT_GAP)*-0.601815",
+      "-(BOOT_CZ + (71.30 mm + BOOT_GAP)*-0.798636)"
+     ],
+     [
+      "BOOT_CX + (71.78 mm + BOOT_GAP)*-0.587785",
+      "-(BOOT_CZ + (71.78 mm + BOOT_GAP)*-0.809017)"
+     ],
+     [
+      "BOOT_CX + (72.27 mm + BOOT_GAP)*-0.573576",
+      "-(BOOT_CZ + (72.27 mm + BOOT_GAP)*-0.819152)"
+     ],
+     [
+      "BOOT_CX + (72.82 mm + BOOT_GAP)*-0.559193",
+      "-(BOOT_CZ + (72.82 mm + BOOT_GAP)*-0.829038)"
+     ],
+     [
+      "BOOT_CX + (73.37 mm + BOOT_GAP)*-0.544639",
+      "-(BOOT_CZ + (73.37 mm + BOOT_GAP)*-0.838671)"
+     ],
+     [
+      "BOOT_CX + (73.87 mm + BOOT_GAP)*-0.529919",
+      "-(BOOT_CZ + (73.87 mm + BOOT_GAP)*-0.848048)"
+     ],
+     [
+      "BOOT_CX + (74.25 mm + BOOT_GAP)*-0.515038",
+      "-(BOOT_CZ + (74.25 mm + BOOT_GAP)*-0.857167)"
+     ],
+     [
+      "BOOT_CX + (74.44 mm + BOOT_GAP)*-0.500000",
+      "-(BOOT_CZ + (74.44 mm + BOOT_GAP)*-0.866025)"
+     ],
+     [
+      "BOOT_CX + (74.62 mm + BOOT_GAP)*-0.484810",
+      "-(BOOT_CZ + (74.62 mm + BOOT_GAP)*-0.874620)"
+     ],
+     [
+      "BOOT_CX + (74.81 mm + BOOT_GAP)*-0.469472",
+      "-(BOOT_CZ + (74.81 mm + BOOT_GAP)*-0.882948)"
+     ],
+     [
+      "BOOT_CX + (75.02 mm + BOOT_GAP)*-0.453990",
+      "-(BOOT_CZ + (75.02 mm + BOOT_GAP)*-0.891007)"
+     ],
+     [
+      "BOOT_CX + (75.27 mm + BOOT_GAP)*-0.438371",
+      "-(BOOT_CZ + (75.27 mm + BOOT_GAP)*-0.898794)"
+     ],
+     [
+      "BOOT_CX + (75.51 mm + BOOT_GAP)*-0.422618",
+      "-(BOOT_CZ + (75.51 mm + BOOT_GAP)*-0.906308)"
+     ],
+     [
+      "BOOT_CX + (75.79 mm + BOOT_GAP)*-0.406737",
+      "-(BOOT_CZ + (75.79 mm + BOOT_GAP)*-0.913545)"
+     ],
+     [
+      "BOOT_CX + (75.97 mm + BOOT_GAP)*-0.390731",
+      "-(BOOT_CZ + (75.97 mm + BOOT_GAP)*-0.920505)"
+     ],
+     [
+      "BOOT_CX + (75.97 mm + BOOT_GAP)*-0.374607",
+      "-(BOOT_CZ + (75.97 mm + BOOT_GAP)*-0.927184)"
+     ],
+     [
+      "BOOT_CX + (75.83 mm + BOOT_GAP)*-0.358368",
+      "-(BOOT_CZ + (75.83 mm + BOOT_GAP)*-0.933580)"
+     ],
+     [
+      "BOOT_CX + (75.63 mm + BOOT_GAP)*-0.342020",
+      "-(BOOT_CZ + (75.63 mm + BOOT_GAP)*-0.939693)"
+     ],
+     [
+      "BOOT_CX + (75.46 mm + BOOT_GAP)*-0.325568",
+      "-(BOOT_CZ + (75.46 mm + BOOT_GAP)*-0.945519)"
+     ],
+     [
+      "BOOT_CX + (75.32 mm + BOOT_GAP)*-0.309017",
+      "-(BOOT_CZ + (75.32 mm + BOOT_GAP)*-0.951057)"
+     ],
+     [
+      "BOOT_CX + (75.14 mm + BOOT_GAP)*-0.292372",
+      "-(BOOT_CZ + (75.14 mm + BOOT_GAP)*-0.956305)"
+     ],
+     [
+      "BOOT_CX + (74.79 mm + BOOT_GAP)*-0.275637",
+      "-(BOOT_CZ + (74.79 mm + BOOT_GAP)*-0.961262)"
+     ],
+     [
+      "BOOT_CX + (74.45 mm + BOOT_GAP)*-0.258819",
+      "-(BOOT_CZ + (74.45 mm + BOOT_GAP)*-0.965926)"
+     ],
+     [
+      "BOOT_CX + (74.17 mm + BOOT_GAP)*-0.241922",
+      "-(BOOT_CZ + (74.17 mm + BOOT_GAP)*-0.970296)"
+     ],
+     [
+      "BOOT_CX + (73.89 mm + BOOT_GAP)*-0.224951",
+      "-(BOOT_CZ + (73.89 mm + BOOT_GAP)*-0.974370)"
+     ],
+     [
+      "BOOT_CX + (73.64 mm + BOOT_GAP)*-0.207912",
+      "-(BOOT_CZ + (73.64 mm + BOOT_GAP)*-0.978148)"
+     ],
+     [
+      "BOOT_CX + (73.30 mm + BOOT_GAP)*-0.190809",
+      "-(BOOT_CZ + (73.30 mm + BOOT_GAP)*-0.981627)"
+     ],
+     [
+      "BOOT_CX + (72.92 mm + BOOT_GAP)*-0.173648",
+      "-(BOOT_CZ + (72.92 mm + BOOT_GAP)*-0.984808)"
+     ],
+     [
+      "BOOT_CX + (72.53 mm + BOOT_GAP)*-0.156434",
+      "-(BOOT_CZ + (72.53 mm + BOOT_GAP)*-0.987688)"
+     ],
+     [
+      "BOOT_CX + (72.21 mm + BOOT_GAP)*-0.139173",
+      "-(BOOT_CZ + (72.21 mm + BOOT_GAP)*-0.990268)"
+     ],
+     [
+      "BOOT_CX + (71.90 mm + BOOT_GAP)*-0.121869",
+      "-(BOOT_CZ + (71.90 mm + BOOT_GAP)*-0.992546)"
+     ],
+     [
+      "BOOT_CX + (71.62 mm + BOOT_GAP)*-0.104528",
+      "-(BOOT_CZ + (71.62 mm + BOOT_GAP)*-0.994522)"
+     ],
+     [
+      "BOOT_CX + (71.36 mm + BOOT_GAP)*-0.087156",
+      "-(BOOT_CZ + (71.36 mm + BOOT_GAP)*-0.996195)"
+     ],
+     [
+      "BOOT_CX + (71.08 mm + BOOT_GAP)*-0.069756",
+      "-(BOOT_CZ + (71.08 mm + BOOT_GAP)*-0.997564)"
+     ],
+     [
+      "BOOT_CX + (70.68 mm + BOOT_GAP)*-0.052336",
+      "-(BOOT_CZ + (70.68 mm + BOOT_GAP)*-0.998630)"
+     ],
+     [
+      "BOOT_CX + (70.32 mm + BOOT_GAP)*-0.034899",
+      "-(BOOT_CZ + (70.32 mm + BOOT_GAP)*-0.999391)"
+     ],
+     [
+      "BOOT_CX + (69.98 mm + BOOT_GAP)*-0.017452",
+      "-(BOOT_CZ + (69.98 mm + BOOT_GAP)*-0.999848)"
+     ],
+     [
+      "BOOT_CX + (69.68 mm + BOOT_GAP)*-0.000000",
+      "-(BOOT_CZ + (69.68 mm + BOOT_GAP)*-1.000000)"
+     ],
+     [
+      "BOOT_CX + (69.39 mm + BOOT_GAP)*0.017452",
+      "-(BOOT_CZ + (69.39 mm + BOOT_GAP)*-0.999848)"
+     ],
+     [
+      "BOOT_CX + (69.11 mm + BOOT_GAP)*0.034899",
+      "-(BOOT_CZ + (69.11 mm + BOOT_GAP)*-0.999391)"
+     ],
+     [
+      "BOOT_CX + (68.84 mm + BOOT_GAP)*0.052336",
+      "-(BOOT_CZ + (68.84 mm + BOOT_GAP)*-0.998630)"
+     ],
+     [
+      "BOOT_CX + (68.63 mm + BOOT_GAP)*0.069756",
+      "-(BOOT_CZ + (68.63 mm + BOOT_GAP)*-0.997564)"
+     ],
+     [
+      "BOOT_CX + (68.21 mm + BOOT_GAP)*0.087156",
+      "-(BOOT_CZ + (68.21 mm + BOOT_GAP)*-0.996195)"
+     ],
+     [
+      "BOOT_CX + (67.79 mm + BOOT_GAP)*0.104528",
+      "-(BOOT_CZ + (67.79 mm + BOOT_GAP)*-0.994522)"
+     ],
+     [
+      "BOOT_CX + (67.45 mm + BOOT_GAP)*0.121869",
+      "-(BOOT_CZ + (67.45 mm + BOOT_GAP)*-0.992546)"
+     ],
+     [
+      "BOOT_CX + (67.13 mm + BOOT_GAP)*0.139173",
+      "-(BOOT_CZ + (67.13 mm + BOOT_GAP)*-0.990268)"
+     ],
+     [
+      "BOOT_CX + (66.83 mm + BOOT_GAP)*0.156434",
+      "-(BOOT_CZ + (66.83 mm + BOOT_GAP)*-0.987688)"
+     ],
+     [
+      "BOOT_CX + (66.58 mm + BOOT_GAP)*0.173648",
+      "-(BOOT_CZ + (66.58 mm + BOOT_GAP)*-0.984808)"
+     ],
+     [
+      "BOOT_CX + (66.35 mm + BOOT_GAP)*0.190809",
+      "-(BOOT_CZ + (66.35 mm + BOOT_GAP)*-0.981627)"
+     ],
+     [
+      "BOOT_CX + (66.17 mm + BOOT_GAP)*0.207912",
+      "-(BOOT_CZ + (66.17 mm + BOOT_GAP)*-0.978148)"
+     ],
+     [
+      "BOOT_CX + (65.99 mm + BOOT_GAP)*0.224951",
+      "-(BOOT_CZ + (65.99 mm + BOOT_GAP)*-0.974370)"
+     ],
+     [
+      "BOOT_CX + (65.85 mm + BOOT_GAP)*0.241922",
+      "-(BOOT_CZ + (65.85 mm + BOOT_GAP)*-0.970296)"
+     ],
+     [
+      "BOOT_CX + (65.71 mm + BOOT_GAP)*0.258819",
+      "-(BOOT_CZ + (65.71 mm + BOOT_GAP)*-0.965926)"
+     ],
+     [
+      "BOOT_CX + (65.61 mm + BOOT_GAP)*0.275637",
+      "-(BOOT_CZ + (65.61 mm + BOOT_GAP)*-0.961262)"
+     ],
+     [
+      "BOOT_CX + (65.45 mm + BOOT_GAP)*0.292372",
+      "-(BOOT_CZ + (65.45 mm + BOOT_GAP)*-0.956305)"
+     ],
+     [
+      "BOOT_CX + (65.20 mm + BOOT_GAP)*0.309017",
+      "-(BOOT_CZ + (65.20 mm + BOOT_GAP)*-0.951057)"
+     ],
+     [
+      "BOOT_CX + (64.97 mm + BOOT_GAP)*0.325568",
+      "-(BOOT_CZ + (64.97 mm + BOOT_GAP)*-0.945519)"
+     ],
+     [
+      "BOOT_CX + (64.78 mm + BOOT_GAP)*0.342020",
+      "-(BOOT_CZ + (64.78 mm + BOOT_GAP)*-0.939693)"
+     ],
+     [
+      "BOOT_CX + (64.57 mm + BOOT_GAP)*0.358368",
+      "-(BOOT_CZ + (64.57 mm + BOOT_GAP)*-0.933580)"
+     ],
+     [
+      "BOOT_CX + (64.41 mm + BOOT_GAP)*0.374607",
+      "-(BOOT_CZ + (64.41 mm + BOOT_GAP)*-0.927184)"
+     ],
+     [
+      "BOOT_CX + (64.29 mm + BOOT_GAP)*0.390731",
+      "-(BOOT_CZ + (64.29 mm + BOOT_GAP)*-0.920505)"
+     ],
+     [
+      "BOOT_CX + (64.03 mm + BOOT_GAP)*0.406737",
+      "-(BOOT_CZ + (64.03 mm + BOOT_GAP)*-0.913545)"
+     ],
+     [
+      "BOOT_CX + (63.82 mm + BOOT_GAP)*0.422618",
+      "-(BOOT_CZ + (63.82 mm + BOOT_GAP)*-0.906308)"
+     ],
+     [
+      "BOOT_CX + (63.61 mm + BOOT_GAP)*0.438371",
+      "-(BOOT_CZ + (63.61 mm + BOOT_GAP)*-0.898794)"
+     ],
+     [
+      "BOOT_CX + (63.42 mm + BOOT_GAP)*0.453990",
+      "-(BOOT_CZ + (63.42 mm + BOOT_GAP)*-0.891007)"
+     ],
+     [
+      "BOOT_CX + (63.25 mm + BOOT_GAP)*0.469472",
+      "-(BOOT_CZ + (63.25 mm + BOOT_GAP)*-0.882948)"
+     ],
+     [
+      "BOOT_CX + (63.11 mm + BOOT_GAP)*0.484810",
+      "-(BOOT_CZ + (63.11 mm + BOOT_GAP)*-0.874620)"
+     ],
+     [
+      "BOOT_CX + (62.98 mm + BOOT_GAP)*0.500000",
+      "-(BOOT_CZ + (62.98 mm + BOOT_GAP)*-0.866025)"
+     ],
+     [
+      "BOOT_CX + (62.83 mm + BOOT_GAP)*0.515038",
+      "-(BOOT_CZ + (62.83 mm + BOOT_GAP)*-0.857167)"
+     ],
+     [
+      "BOOT_CX + (62.72 mm + BOOT_GAP)*0.529919",
+      "-(BOOT_CZ + (62.72 mm + BOOT_GAP)*-0.848048)"
+     ],
+     [
+      "BOOT_CX + (62.61 mm + BOOT_GAP)*0.544639",
+      "-(BOOT_CZ + (62.61 mm + BOOT_GAP)*-0.838671)"
+     ],
+     [
+      "BOOT_CX + (62.53 mm + BOOT_GAP)*0.559193",
+      "-(BOOT_CZ + (62.53 mm + BOOT_GAP)*-0.829038)"
+     ],
+     [
+      "BOOT_CX + (62.46 mm + BOOT_GAP)*0.573576",
+      "-(BOOT_CZ + (62.46 mm + BOOT_GAP)*-0.819152)"
+     ],
+     [
+      "BOOT_CX + (62.42 mm + BOOT_GAP)*0.587785",
+      "-(BOOT_CZ + (62.42 mm + BOOT_GAP)*-0.809017)"
+     ],
+     [
+      "BOOT_CX + (62.40 mm + BOOT_GAP)*0.601815",
+      "-(BOOT_CZ + (62.40 mm + BOOT_GAP)*-0.798636)"
+     ],
+     [
+      "BOOT_CX + (62.42 mm + BOOT_GAP)*0.615661",
+      "-(BOOT_CZ + (62.42 mm + BOOT_GAP)*-0.788011)"
+     ],
+     [
+      "BOOT_CX + (62.42 mm + BOOT_GAP)*0.629320",
+      "-(BOOT_CZ + (62.42 mm + BOOT_GAP)*-0.777146)"
+     ],
+     [
+      "BOOT_CX + (62.38 mm + BOOT_GAP)*0.642788",
+      "-(BOOT_CZ + (62.38 mm + BOOT_GAP)*-0.766044)"
+     ],
+     [
+      "BOOT_CX + (62.29 mm + BOOT_GAP)*0.656059",
+      "-(BOOT_CZ + (62.29 mm + BOOT_GAP)*-0.754710)"
+     ],
+     [
+      "BOOT_CX + (62.21 mm + BOOT_GAP)*0.669131",
+      "-(BOOT_CZ + (62.21 mm + BOOT_GAP)*-0.743145)"
+     ],
+     [
+      "BOOT_CX + (62.14 mm + BOOT_GAP)*0.681998",
+      "-(BOOT_CZ + (62.14 mm + BOOT_GAP)*-0.731354)"
+     ],
+     [
+      "BOOT_CX + (62.09 mm + BOOT_GAP)*0.694658",
+      "-(BOOT_CZ + (62.09 mm + BOOT_GAP)*-0.719340)"
+     ],
+     [
+      "BOOT_CX + (62.05 mm + BOOT_GAP)*0.707107",
+      "-(BOOT_CZ + (62.05 mm + BOOT_GAP)*-0.707107)"
+     ],
+     [
+      "BOOT_CX + (62.06 mm + BOOT_GAP)*0.719340",
+      "-(BOOT_CZ + (62.06 mm + BOOT_GAP)*-0.694658)"
+     ],
+     [
+      "BOOT_CX + (62.11 mm + BOOT_GAP)*0.731354",
+      "-(BOOT_CZ + (62.11 mm + BOOT_GAP)*-0.681998)"
+     ],
+     [
+      "BOOT_CX + (62.17 mm + BOOT_GAP)*0.743145",
+      "-(BOOT_CZ + (62.17 mm + BOOT_GAP)*-0.669131)"
+     ],
+     [
+      "BOOT_CX + (62.25 mm + BOOT_GAP)*0.754710",
+      "-(BOOT_CZ + (62.25 mm + BOOT_GAP)*-0.656059)"
+     ],
+     [
+      "BOOT_CX + (62.32 mm + BOOT_GAP)*0.766044",
+      "-(BOOT_CZ + (62.32 mm + BOOT_GAP)*-0.642788)"
+     ],
+     [
+      "BOOT_CX + (62.32 mm + BOOT_GAP)*0.777146",
+      "-(BOOT_CZ + (62.32 mm + BOOT_GAP)*-0.629320)"
+     ],
+     [
+      "BOOT_CX + (62.32 mm + BOOT_GAP)*0.788011",
+      "-(BOOT_CZ + (62.32 mm + BOOT_GAP)*-0.615661)"
+     ],
+     [
+      "BOOT_CX + (62.35 mm + BOOT_GAP)*0.798636",
+      "-(BOOT_CZ + (62.35 mm + BOOT_GAP)*-0.601815)"
+     ],
+     [
+      "BOOT_CX + (62.40 mm + BOOT_GAP)*0.809017",
+      "-(BOOT_CZ + (62.40 mm + BOOT_GAP)*-0.587785)"
+     ],
+     [
+      "BOOT_CX + (62.46 mm + BOOT_GAP)*0.819152",
+      "-(BOOT_CZ + (62.46 mm + BOOT_GAP)*-0.573576)"
+     ],
+     [
+      "BOOT_CX + (62.56 mm + BOOT_GAP)*0.829038",
+      "-(BOOT_CZ + (62.56 mm + BOOT_GAP)*-0.559193)"
+     ],
+     [
+      "BOOT_CX + (62.67 mm + BOOT_GAP)*0.838671",
+      "-(BOOT_CZ + (62.67 mm + BOOT_GAP)*-0.544639)"
+     ],
+     [
+      "BOOT_CX + (62.78 mm + BOOT_GAP)*0.848048",
+      "-(BOOT_CZ + (62.78 mm + BOOT_GAP)*-0.529919)"
+     ],
+     [
+      "BOOT_CX + (62.91 mm + BOOT_GAP)*0.857167",
+      "-(BOOT_CZ + (62.91 mm + BOOT_GAP)*-0.515038)"
+     ],
+     [
+      "BOOT_CX + (63.11 mm + BOOT_GAP)*0.866025",
+      "-(BOOT_CZ + (63.11 mm + BOOT_GAP)*-0.500000)"
+     ],
+     [
+      "BOOT_CX + (63.27 mm + BOOT_GAP)*0.874620",
+      "-(BOOT_CZ + (63.27 mm + BOOT_GAP)*-0.484810)"
+     ],
+     [
+      "BOOT_CX + (63.30 mm + BOOT_GAP)*0.882948",
+      "-(BOOT_CZ + (63.30 mm + BOOT_GAP)*-0.469472)"
+     ],
+     [
+      "BOOT_CX + (63.34 mm + BOOT_GAP)*0.891007",
+      "-(BOOT_CZ + (63.34 mm + BOOT_GAP)*-0.453990)"
+     ],
+     [
+      "BOOT_CX + (63.41 mm + BOOT_GAP)*0.898794",
+      "-(BOOT_CZ + (63.41 mm + BOOT_GAP)*-0.438371)"
+     ],
+     [
+      "BOOT_CX + (63.48 mm + BOOT_GAP)*0.906308",
+      "-(BOOT_CZ + (63.48 mm + BOOT_GAP)*-0.422618)"
+     ],
+     [
+      "BOOT_CX + (63.57 mm + BOOT_GAP)*0.913545",
+      "-(BOOT_CZ + (63.57 mm + BOOT_GAP)*-0.406737)"
+     ],
+     [
+      "BOOT_CX + (63.72 mm + BOOT_GAP)*0.920505",
+      "-(BOOT_CZ + (63.72 mm + BOOT_GAP)*-0.390731)"
+     ],
+     [
+      "BOOT_CX + (63.84 mm + BOOT_GAP)*0.927184",
+      "-(BOOT_CZ + (63.84 mm + BOOT_GAP)*-0.374607)"
+     ],
+     [
+      "BOOT_CX + (64.00 mm + BOOT_GAP)*0.933580",
+      "-(BOOT_CZ + (64.00 mm + BOOT_GAP)*-0.358368)"
+     ],
+     [
+      "BOOT_CX + (64.22 mm + BOOT_GAP)*0.939693",
+      "-(BOOT_CZ + (64.22 mm + BOOT_GAP)*-0.342020)"
+     ],
+     [
+      "BOOT_CX + (64.25 mm + BOOT_GAP)*0.945519",
+      "-(BOOT_CZ + (64.25 mm + BOOT_GAP)*-0.325568)"
+     ],
+     [
+      "BOOT_CX + (64.30 mm + BOOT_GAP)*0.951057",
+      "-(BOOT_CZ + (64.30 mm + BOOT_GAP)*-0.309017)"
+     ],
+     [
+      "BOOT_CX + (64.37 mm + BOOT_GAP)*0.956305",
+      "-(BOOT_CZ + (64.37 mm + BOOT_GAP)*-0.292372)"
+     ],
+     [
+      "BOOT_CX + (64.48 mm + BOOT_GAP)*0.961262",
+      "-(BOOT_CZ + (64.48 mm + BOOT_GAP)*-0.275637)"
+     ],
+     [
+      "BOOT_CX + (64.59 mm + BOOT_GAP)*0.965926",
+      "-(BOOT_CZ + (64.59 mm + BOOT_GAP)*-0.258819)"
+     ],
+     [
+      "BOOT_CX + (64.71 mm + BOOT_GAP)*0.970296",
+      "-(BOOT_CZ + (64.71 mm + BOOT_GAP)*-0.241922)"
+     ],
+     [
+      "BOOT_CX + (64.88 mm + BOOT_GAP)*0.974370",
+      "-(BOOT_CZ + (64.88 mm + BOOT_GAP)*-0.224951)"
+     ],
+     [
+      "BOOT_CX + (65.06 mm + BOOT_GAP)*0.978148",
+      "-(BOOT_CZ + (65.06 mm + BOOT_GAP)*-0.207912)"
+     ],
+     [
+      "BOOT_CX + (65.25 mm + BOOT_GAP)*0.981627",
+      "-(BOOT_CZ + (65.25 mm + BOOT_GAP)*-0.190809)"
+     ],
+     [
+      "BOOT_CX + (65.47 mm + BOOT_GAP)*0.984808",
+      "-(BOOT_CZ + (65.47 mm + BOOT_GAP)*-0.173648)"
+     ],
+     [
+      "BOOT_CX + (65.71 mm + BOOT_GAP)*0.987688",
+      "-(BOOT_CZ + (65.71 mm + BOOT_GAP)*-0.156434)"
+     ],
+     [
+      "BOOT_CX + (65.99 mm + BOOT_GAP)*0.990268",
+      "-(BOOT_CZ + (65.99 mm + BOOT_GAP)*-0.139173)"
+     ],
+     [
+      "BOOT_CX + (66.27 mm + BOOT_GAP)*0.992546",
+      "-(BOOT_CZ + (66.27 mm + BOOT_GAP)*-0.121869)"
+     ],
+     [
+      "BOOT_CX + (66.38 mm + BOOT_GAP)*0.994522",
+      "-(BOOT_CZ + (66.38 mm + BOOT_GAP)*-0.104528)"
+     ],
+     [
+      "BOOT_CX + (66.43 mm + BOOT_GAP)*0.996195",
+      "-(BOOT_CZ + (66.43 mm + BOOT_GAP)*-0.087156)"
+     ],
+     [
+      "BOOT_CX + (66.50 mm + BOOT_GAP)*0.997564",
+      "-(BOOT_CZ + (66.50 mm + BOOT_GAP)*-0.069756)"
+     ],
+     [
+      "BOOT_CX + (66.61 mm + BOOT_GAP)*0.998630",
+      "-(BOOT_CZ + (66.61 mm + BOOT_GAP)*-0.052336)"
+     ],
+     [
+      "BOOT_CX + (66.72 mm + BOOT_GAP)*0.999391",
+      "-(BOOT_CZ + (66.72 mm + BOOT_GAP)*-0.034899)"
+     ],
+     [
+      "BOOT_CX + (66.85 mm + BOOT_GAP)*0.999848",
+      "-(BOOT_CZ + (66.85 mm + BOOT_GAP)*-0.017452)"
+     ]
+    ],
+    "closed": true
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "BootOpeningProfile",
+    "distance": "(CON_TOP + 1 mm) - (BOOT_Y - 1 mm)",
+    "direction": "positive",
+    "operation": "cut",
+    "targets": [
+     "CentreConsole"
+    ],
+    "name": "BootOpening"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((-16 mm) + (16 mm))/2",
+     "-(((-310 mm) + (-40 mm))/2)",
+     "((CON_SPINE_Y - 12 mm) + (CON_SPINE_Y + 1 mm))/2"
+    ],
+    "length": "(16 mm) - (-16 mm)",
+    "width": "(-40 mm) - (-310 mm)",
+    "height": "(CON_SPINE_Y + 1 mm) - (CON_SPINE_Y - 12 mm)",
+    "operation": "cut",
+    "targets": [
+     "CentreConsole"
+    ],
+    "name": "HandbrakeSlot"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((-10 mm) + (10 mm))/2",
+     "-(((-180 mm) + (-55 mm))/2)",
+     "((CON_SPINE_Y - 12 mm) + (CON_SPINE_Y + 16 mm))/2"
+    ],
+    "length": "(10 mm) - (-10 mm)",
+    "width": "(-55 mm) - (-180 mm)",
+    "height": "(CON_SPINE_Y + 16 mm) - (CON_SPINE_Y - 12 mm)",
+    "operation": "join",
+    "targets": [
+     "CentreConsole"
+    ],
+    "name": "HandbrakeArm"
+   }
+  },
+  {
+   "command": "solid.cylinder",
+   "params": {
+    "base": [
+     "0 mm",
+     "170 mm",
+     "CON_SPINE_Y + 8 mm"
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "height": "130 mm",
+    "radius": "14 mm",
+    "operation": "join",
+    "targets": [
+     "CentreConsole"
+    ],
+    "name": "HandbrakeGrip"
+   }
+  },
+  {
+   "command": "solid.cylinder",
+   "params": {
+    "base": [
+     "0 mm",
+     "-150 mm",
+     "CON_TOP - 30 mm"
+    ],
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "height": "31 mm",
+    "radius": "34 mm",
+    "operation": "cut",
+    "targets": [
+     "CentreConsole"
+    ],
+    "name": "CupHolder"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((-PIL_IN - 20 mm) + (PIL_IN + 20 mm))/2",
+     "-(((CAB_BACK_Z) + (1000 mm))/2)",
+     "((FLOOR_Y - 22 mm) + (FLOOR_Y))/2"
+    ],
+    "length": "(PIL_IN + 20 mm) - (-PIL_IN - 20 mm)",
+    "width": "(1000 mm) - (CAB_BACK_Z)",
+    "height": "(FLOOR_Y) - (FLOOR_Y - 22 mm)",
+    "operation": "new",
+    "body_name": "Floor",
+    "name": "FloorSlab"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": {
+     "origin": [
+      "0 mm",
+      "0 mm",
+      "0 mm"
+     ],
+     "x_dir": [
+      0,
+      1,
+      0
+     ],
+     "y_dir": [
+      0,
+      0,
+      1
+     ]
+    },
+    "name": "ToeBoardProfile"
+   }
+  },
+  {
+   "command": "sketch.line",
+   "params": {
+    "points": [
+     [
+      "-(1000 mm)",
+      "FLOOR_Y"
+     ],
+     [
+      "-(1199 mm)",
+      "DASH_BOTTOM"
+     ],
+     [
+      "-(1224 mm)",
+      "DASH_BOTTOM"
+     ],
+     [
+      "-(1012 mm)",
+      "FLOOR_Y - 22 mm"
+     ]
+    ],
+    "closed": true
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "ToeBoardProfile",
+    "distance": "2*PIL_IN",
+    "direction": "symmetric",
+    "operation": "new",
+    "name": "ToeBoard",
+    "body_name": "Firewall"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((-(PIL_IN + 20 mm)) + (-PIL_IN))/2",
+     "-(((DASH_NEAR_Z) + (1224 mm))/2)",
+     "((FLOOR_Y) + (DASH_BOTTOM))/2"
+    ],
+    "length": "(-PIL_IN) - (-(PIL_IN + 20 mm))",
+    "width": "(1224 mm) - (DASH_NEAR_Z)",
+    "height": "(DASH_BOTTOM) - (FLOOR_Y)",
+    "operation": "join",
+    "targets": [
+     "Firewall"
+    ],
+    "name": "FootwellSideR"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((PIL_IN) + ((PIL_IN + 20 mm)))/2",
+     "-(((DASH_NEAR_Z) + (1224 mm))/2)",
+     "((FLOOR_Y) + (DASH_BOTTOM))/2"
+    ],
+    "length": "((PIL_IN + 20 mm)) - (PIL_IN)",
+    "width": "(1224 mm) - (DASH_NEAR_Z)",
+    "height": "(DASH_BOTTOM) - (FLOOR_Y)",
+    "operation": "join",
+    "targets": [
+     "Firewall"
+    ],
+    "name": "FootwellSideL"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((-(CABIN_HALF + DOOR_T)) + (-(CABIN_HALF)))/2",
+     "-(((DOOR_BACK_Z) + (DASH_NEAR_Z))/2)",
+     "((FLOOR_Y) + (SILL_Y))/2"
+    ],
+    "length": "(-(CABIN_HALF)) - (-(CABIN_HALF + DOOR_T))",
+    "width": "(DASH_NEAR_Z) - (DOOR_BACK_Z)",
+    "height": "(SILL_Y) - (FLOOR_Y)",
+    "operation": "new",
+    "body_name": "DoorPanelR",
+    "name": "DoorCardR"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((-(CABIN_HALF + 1 mm)) + (-(CABIN_HALF - 30 mm)))/2",
+     "-(((-250 mm) + (450 mm))/2)",
+     "((640 mm) + (700 mm))/2"
+    ],
+    "length": "(-(CABIN_HALF - 30 mm)) - (-(CABIN_HALF + 1 mm))",
+    "width": "(450 mm) - (-250 mm)",
+    "height": "(700 mm) - (640 mm)",
+    "operation": "join",
+    "targets": [
+     "DoorPanelR"
+    ],
+    "name": "ArmrestR"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((-(CABIN_HALF + 1 mm)) + (-(CABIN_HALF - 8 mm)))/2",
+     "-(((DOOR_BACK_Z) + (DASH_NEAR_Z))/2)",
+     "((960 mm) + (SILL_Y))/2"
+    ],
+    "length": "(-(CABIN_HALF - 8 mm)) - (-(CABIN_HALF + 1 mm))",
+    "width": "(DASH_NEAR_Z) - (DOOR_BACK_Z)",
+    "height": "(SILL_Y) - (960 mm)",
+    "operation": "join",
+    "targets": [
+     "DoorPanelR"
+    ],
+    "name": "SillRollR"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((-(CABIN_HALF + 14 mm)) + (-(CABIN_HALF - 1 mm)))/2",
+     "-(((230 mm) + (400 mm))/2)",
+     "((790 mm) + (850 mm))/2"
+    ],
+    "length": "(-(CABIN_HALF - 1 mm)) - (-(CABIN_HALF + 14 mm))",
+    "width": "(400 mm) - (230 mm)",
+    "height": "(850 mm) - (790 mm)",
+    "operation": "cut",
+    "targets": [
+     "DoorPanelR"
+    ],
+    "name": "HandleRecessR"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((-(CABIN_HALF + 14 mm)) + (-(CABIN_HALF + 2 mm)))/2",
+     "-(((260 mm) + (370 mm))/2)",
+     "((808 mm) + (832 mm))/2"
+    ],
+    "length": "(-(CABIN_HALF + 2 mm)) - (-(CABIN_HALF + 14 mm))",
+    "width": "(370 mm) - (260 mm)",
+    "height": "(832 mm) - (808 mm)",
+    "operation": "join",
+    "targets": [
+     "DoorPanelR"
+    ],
+    "name": "HandleR"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((-(CABIN_HALF + 25 mm)) + (-(CABIN_HALF - 1 mm)))/2",
+     "-(((-150 mm) + (500 mm))/2)",
+     "((330 mm) + (440 mm))/2"
+    ],
+    "length": "(-(CABIN_HALF - 1 mm)) - (-(CABIN_HALF + 25 mm))",
+    "width": "(500 mm) - (-150 mm)",
+    "height": "(440 mm) - (330 mm)",
+    "operation": "cut",
+    "targets": [
+     "DoorPanelR"
+    ],
+    "name": "MapPocketR"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((-(PIL_IN + PIL_W)) + (-(PIL_IN)))/2",
+     "-(((DASH_NEAR_Z - 10 mm) + (PIL_Z0 - PIL_RAKE*((PIL_Y0) - PIL_Y0) + (PIL_D/2*1.1727)))/2)",
+     "((DASH_BOTTOM) + (SILL_Y))/2"
+    ],
+    "length": "(-(PIL_IN)) - (-(PIL_IN + PIL_W))",
+    "width": "(PIL_Z0 - PIL_RAKE*((PIL_Y0) - PIL_Y0) + (PIL_D/2*1.1727)) - (DASH_NEAR_Z - 10 mm)",
+    "height": "(SILL_Y) - (DASH_BOTTOM)",
+    "operation": "join",
+    "targets": [
+     "DoorPanelR"
+    ],
+    "name": "DoorQuarterR"
+   }
+  },
+  {
+   "command": "solid.fillet",
+   "params": {
+    "body": "DoorPanelR",
+    "radius": "12 mm",
+    "name": "ArmrestEdgesR",
+    "edges": [
+     [
+      -690.0,
+      -100.0,
+      700.0
+     ],
+     [
+      -690.0,
+      -100.0,
+      640.0
+     ]
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((CABIN_HALF) + (CABIN_HALF + DOOR_T))/2",
+     "-(((DOOR_BACK_Z) + (DASH_NEAR_Z))/2)",
+     "((FLOOR_Y) + (SILL_Y))/2"
+    ],
+    "length": "(CABIN_HALF + DOOR_T) - (CABIN_HALF)",
+    "width": "(DASH_NEAR_Z) - (DOOR_BACK_Z)",
+    "height": "(SILL_Y) - (FLOOR_Y)",
+    "operation": "new",
+    "body_name": "DoorPanelL",
+    "name": "DoorCardL"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((CABIN_HALF - 30 mm) + (CABIN_HALF + 1 mm))/2",
+     "-(((-250 mm) + (450 mm))/2)",
+     "((640 mm) + (700 mm))/2"
+    ],
+    "length": "(CABIN_HALF + 1 mm) - (CABIN_HALF - 30 mm)",
+    "width": "(450 mm) - (-250 mm)",
+    "height": "(700 mm) - (640 mm)",
+    "operation": "join",
+    "targets": [
+     "DoorPanelL"
+    ],
+    "name": "ArmrestL"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((CABIN_HALF - 8 mm) + (CABIN_HALF + 1 mm))/2",
+     "-(((DOOR_BACK_Z) + (DASH_NEAR_Z))/2)",
+     "((960 mm) + (SILL_Y))/2"
+    ],
+    "length": "(CABIN_HALF + 1 mm) - (CABIN_HALF - 8 mm)",
+    "width": "(DASH_NEAR_Z) - (DOOR_BACK_Z)",
+    "height": "(SILL_Y) - (960 mm)",
+    "operation": "join",
+    "targets": [
+     "DoorPanelL"
+    ],
+    "name": "SillRollL"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((CABIN_HALF - 1 mm) + (CABIN_HALF + 14 mm))/2",
+     "-(((230 mm) + (400 mm))/2)",
+     "((790 mm) + (850 mm))/2"
+    ],
+    "length": "(CABIN_HALF + 14 mm) - (CABIN_HALF - 1 mm)",
+    "width": "(400 mm) - (230 mm)",
+    "height": "(850 mm) - (790 mm)",
+    "operation": "cut",
+    "targets": [
+     "DoorPanelL"
+    ],
+    "name": "HandleRecessL"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((CABIN_HALF + 2 mm) + (CABIN_HALF + 14 mm))/2",
+     "-(((260 mm) + (370 mm))/2)",
+     "((808 mm) + (832 mm))/2"
+    ],
+    "length": "(CABIN_HALF + 14 mm) - (CABIN_HALF + 2 mm)",
+    "width": "(370 mm) - (260 mm)",
+    "height": "(832 mm) - (808 mm)",
+    "operation": "join",
+    "targets": [
+     "DoorPanelL"
+    ],
+    "name": "HandleL"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((CABIN_HALF - 1 mm) + (CABIN_HALF + 25 mm))/2",
+     "-(((-150 mm) + (500 mm))/2)",
+     "((330 mm) + (440 mm))/2"
+    ],
+    "length": "(CABIN_HALF + 25 mm) - (CABIN_HALF - 1 mm)",
+    "width": "(500 mm) - (-150 mm)",
+    "height": "(440 mm) - (330 mm)",
+    "operation": "cut",
+    "targets": [
+     "DoorPanelL"
+    ],
+    "name": "MapPocketL"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((PIL_IN) + (PIL_IN + PIL_W))/2",
+     "-(((DASH_NEAR_Z - 10 mm) + (PIL_Z0 - PIL_RAKE*((PIL_Y0) - PIL_Y0) + (PIL_D/2*1.1727)))/2)",
+     "((DASH_BOTTOM) + (SILL_Y))/2"
+    ],
+    "length": "(PIL_IN + PIL_W) - (PIL_IN)",
+    "width": "(PIL_Z0 - PIL_RAKE*((PIL_Y0) - PIL_Y0) + (PIL_D/2*1.1727)) - (DASH_NEAR_Z - 10 mm)",
+    "height": "(SILL_Y) - (DASH_BOTTOM)",
+    "operation": "join",
+    "targets": [
+     "DoorPanelL"
+    ],
+    "name": "DoorQuarterL"
+   }
+  },
+  {
+   "command": "solid.fillet",
+   "params": {
+    "body": "DoorPanelL",
+    "radius": "12 mm",
+    "name": "ArmrestEdgesL",
+    "edges": [
+     [
+      690.0,
+      -100.0,
+      700.0
+     ],
+     [
+      690.0,
+      -100.0,
+      640.0
+     ]
+    ]
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": {
+     "origin": [
+      "-(PIL_IN + PIL_W/2)",
+      "0 mm",
+      "0 mm"
+     ],
+     "x_dir": [
+      0,
+      1,
+      0
+     ],
+     "y_dir": [
+      0,
+      0,
+      1
+     ]
+    },
+    "name": "APillarRProfile"
+   }
+  },
+  {
+   "command": "sketch.line",
+   "params": {
+    "points": [
+     [
+      "-(PIL_Z0 - PIL_RAKE*((PIL_Y0) - PIL_Y0) + (-PIL_D/2*1.1727))",
+      "PIL_Y0"
+     ],
+     [
+      "-(PIL_Z0 - PIL_RAKE*((PIL_Y1) - PIL_Y0) + (-PIL_D/2*1.1727))",
+      "PIL_Y1"
+     ],
+     [
+      "-(PIL_Z0 - PIL_RAKE*((PIL_Y1) - PIL_Y0) + (PIL_D/2*1.1727))",
+      "PIL_Y1"
+     ],
+     [
+      "-(PIL_Z0 - PIL_RAKE*((PIL_Y0) - PIL_Y0) + (PIL_D/2*1.1727))",
+      "PIL_Y0"
+     ]
+    ],
+    "closed": true
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "APillarRProfile",
+    "distance": "PIL_W",
+    "direction": "symmetric",
+    "operation": "new",
+    "name": "APillarR",
+    "body_name": "APillarR"
+   }
+  },
+  {
+   "command": "solid.fillet",
+   "params": {
+    "body": "APillarR",
+    "radius": "12 mm",
+    "name": "PillarTrimR",
+    "edges": [
+     [
+      -780.0,
+      -937.52625,
+      1352.5
+     ],
+     [
+      -835.0,
+      -937.52625,
+      1352.5
+     ]
+    ]
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": {
+     "origin": [
+      "(PIL_IN + PIL_W/2)",
+      "0 mm",
+      "0 mm"
+     ],
+     "x_dir": [
+      0,
+      1,
+      0
+     ],
+     "y_dir": [
+      0,
+      0,
+      1
+     ]
+    },
+    "name": "APillarLProfile"
+   }
+  },
+  {
+   "command": "sketch.line",
+   "params": {
+    "points": [
+     [
+      "-(PIL_Z0 - PIL_RAKE*((PIL_Y0) - PIL_Y0) + (-PIL_D/2*1.1727))",
+      "PIL_Y0"
+     ],
+     [
+      "-(PIL_Z0 - PIL_RAKE*((PIL_Y1) - PIL_Y0) + (-PIL_D/2*1.1727))",
+      "PIL_Y1"
+     ],
+     [
+      "-(PIL_Z0 - PIL_RAKE*((PIL_Y1) - PIL_Y0) + (PIL_D/2*1.1727))",
+      "PIL_Y1"
+     ],
+     [
+      "-(PIL_Z0 - PIL_RAKE*((PIL_Y0) - PIL_Y0) + (PIL_D/2*1.1727))",
+      "PIL_Y0"
+     ]
+    ],
+    "closed": true
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "APillarLProfile",
+    "distance": "PIL_W",
+    "direction": "symmetric",
+    "operation": "new",
+    "name": "APillarL",
+    "body_name": "APillarL"
+   }
+  },
+  {
+   "command": "solid.fillet",
+   "params": {
+    "body": "APillarL",
+    "radius": "12 mm",
+    "name": "PillarTrimL",
+    "edges": [
+     [
+      780.0,
+      -937.52625,
+      1352.5
+     ],
+     [
+      835.0,
+      -937.52625,
+      1352.5
+     ]
+    ]
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": {
+     "origin": [
+      "0 mm",
+      "0 mm",
+      "0 mm"
+     ],
+     "x_dir": [
+      0,
+      1,
+      0
+     ],
+     "y_dir": [
+      0,
+      0,
+      1
+     ]
+    },
+    "name": "HeadlinerProfile"
+   }
+  },
+  {
+   "command": "sketch.line",
+   "params": {
+    "points": [
+     [
+      "-(CAB_BACK_Z)",
+      "ROOF_Y"
+     ],
+     [
+      "-(760 mm)",
+      "ROOF_Y"
+     ],
+     [
+      "-(800 mm)",
+      "ROOF_Y - 15 mm"
+     ],
+     [
+      "-(800 mm)",
+      "ROOF_Y + 30 mm"
+     ],
+     [
+      "-(CAB_BACK_Z)",
+      "ROOF_Y + 30 mm"
+     ]
+    ],
+    "closed": true
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "HeadlinerProfile",
+    "distance": "2*(PIL_IN + PIL_W)",
+    "direction": "symmetric",
+    "operation": "new",
+    "name": "Headliner",
+    "body_name": "Headliner"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((-530 mm) + (-230 mm))/2",
+     "-(((600 mm) + (745 mm))/2)",
+     "((ROOF_Y - 20 mm) + (ROOF_Y - 2 mm))/2"
+    ],
+    "length": "(-230 mm) - (-530 mm)",
+    "width": "(745 mm) - (600 mm)",
+    "height": "(ROOF_Y - 2 mm) - (ROOF_Y - 20 mm)",
+    "operation": "new",
+    "body_name": "SunVisorR",
+    "name": "VisorR"
+   }
+  },
+  {
+   "command": "solid.fillet",
+   "params": {
+    "body": "SunVisorR",
+    "radius": "22 mm",
+    "name": "VisorCornersR",
+    "edges": [
+     [
+      -530.0,
+      -600.0,
+      1689.0
+     ],
+     [
+      -230.0,
+      -600.0,
+      1689.0
+     ],
+     [
+      -530.0,
+      -745.0,
+      1689.0
+     ],
+     [
+      -230.0,
+      -745.0,
+      1689.0
+     ]
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((230 mm) + (530 mm))/2",
+     "-(((600 mm) + (745 mm))/2)",
+     "((ROOF_Y - 20 mm) + (ROOF_Y - 2 mm))/2"
+    ],
+    "length": "(530 mm) - (230 mm)",
+    "width": "(745 mm) - (600 mm)",
+    "height": "(ROOF_Y - 2 mm) - (ROOF_Y - 20 mm)",
+    "operation": "new",
+    "body_name": "SunVisorL",
+    "name": "VisorL"
+   }
+  },
+  {
+   "command": "solid.fillet",
+   "params": {
+    "body": "SunVisorL",
+    "radius": "22 mm",
+    "name": "VisorCornersL",
+    "edges": [
+     [
+      230.0,
+      -600.0,
+      1689.0
+     ],
+     [
+      530.0,
+      -600.0,
+      1689.0
+     ],
+     [
+      230.0,
+      -745.0,
+      1689.0
+     ],
+     [
+      530.0,
+      -745.0,
+      1689.0
+     ]
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((-110 mm) + (110 mm))/2",
+     "-(((732 mm) + (760 mm))/2)",
+     "((MIR_Y) + (MIR_Y + 60 mm))/2"
+    ],
+    "length": "(110 mm) - (-110 mm)",
+    "width": "(760 mm) - (732 mm)",
+    "height": "(MIR_Y + 60 mm) - (MIR_Y)",
+    "operation": "new",
+    "body_name": "MirrorCentre",
+    "name": "MirrorCentreHousing"
+   }
+  },
+  {
+   "command": "solid.fillet",
+   "params": {
+    "body": "MirrorCentre",
+    "radius": "14 mm",
+    "name": "MirrorCentreCorners",
+    "edges": [
+     [
+      -110.0,
+      -732.0,
+      1632.0
+     ],
+     [
+      110.0,
+      -732.0,
+      1632.0
+     ],
+     [
+      -110.0,
+      -760.0,
+      1632.0
+     ],
+     [
+      110.0,
+      -760.0,
+      1632.0
+     ]
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((-12 mm) + (12 mm))/2",
+     "-(((759 mm) + (790 mm))/2)",
+     "((MIR_Y + 40 mm) + (ROOF_Y - 15 mm))/2"
+    ],
+    "length": "(12 mm) - (-12 mm)",
+    "width": "(790 mm) - (759 mm)",
+    "height": "(ROOF_Y - 15 mm) - (MIR_Y + 40 mm)",
+    "operation": "join",
+    "targets": [
+     "MirrorCentre"
+    ],
+    "name": "MirrorStalk"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((-100 mm) + (100 mm))/2",
+     "-(((730.5 mm) + (732 mm))/2)",
+     "((MIR_Y + 6 mm) + (MIR_Y + 54 mm))/2"
+    ],
+    "length": "(100 mm) - (-100 mm)",
+    "width": "(732 mm) - (730.5 mm)",
+    "height": "(MIR_Y + 54 mm) - (MIR_Y + 6 mm)",
+    "operation": "new",
+    "body_name": "MirrorGlass",
+    "name": "GlassCentre"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((-(SMIR_X + SMIR_W)) + (-(SMIR_X)))/2",
+     "-(((SMIR_Z) + (SMIR_Z + 70 mm))/2)",
+     "((SMIR_Y) + (SMIR_Y + SMIR_H))/2"
+    ],
+    "length": "(-(SMIR_X)) - (-(SMIR_X + SMIR_W))",
+    "width": "(SMIR_Z + 70 mm) - (SMIR_Z)",
+    "height": "(SMIR_Y + SMIR_H) - (SMIR_Y)",
+    "operation": "new",
+    "body_name": "MirrorR",
+    "name": "MirrorHousingR"
+   }
+  },
+  {
+   "command": "solid.fillet",
+   "params": {
+    "body": "MirrorR",
+    "radius": "25 mm",
+    "name": "MirrorRoundR",
+    "edges": [
+     [
+      -1060.0,
+      -1110.0,
+      1010.0
+     ],
+     [
+      -1060.0,
+      -1110.0,
+      1120.0
+     ]
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((-(SMIR_X + 1 mm)) + (-(PIL_IN + PIL_W - 5 mm)))/2",
+     "-(((SMIR_Z + 20 mm) + (SMIR_Z + 60 mm))/2)",
+     "((SMIR_Y + 15 mm) + (SMIR_Y + 50 mm))/2"
+    ],
+    "length": "(-(PIL_IN + PIL_W - 5 mm)) - (-(SMIR_X + 1 mm))",
+    "width": "(SMIR_Z + 60 mm) - (SMIR_Z + 20 mm)",
+    "height": "(SMIR_Y + 50 mm) - (SMIR_Y + 15 mm)",
+    "operation": "join",
+    "targets": [
+     "MirrorR"
+    ],
+    "name": "MirrorArmR"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((-(SMIR_X + SMIR_W - 22 mm)) + (-(SMIR_X + 10 mm)))/2",
+     "-(((SMIR_Z - 1.5 mm) + (SMIR_Z))/2)",
+     "((SMIR_Y + 10 mm) + (SMIR_Y + SMIR_H - 10 mm))/2"
+    ],
+    "length": "(-(SMIR_X + 10 mm)) - (-(SMIR_X + SMIR_W - 22 mm))",
+    "width": "(SMIR_Z) - (SMIR_Z - 1.5 mm)",
+    "height": "(SMIR_Y + SMIR_H - 10 mm) - (SMIR_Y + 10 mm)",
+    "operation": "join",
+    "targets": [
+     "MirrorGlass"
+    ],
+    "name": "GlassR"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((SMIR_X) + (SMIR_X + SMIR_W))/2",
+     "-(((SMIR_Z) + (SMIR_Z + 70 mm))/2)",
+     "((SMIR_Y) + (SMIR_Y + SMIR_H))/2"
+    ],
+    "length": "(SMIR_X + SMIR_W) - (SMIR_X)",
+    "width": "(SMIR_Z + 70 mm) - (SMIR_Z)",
+    "height": "(SMIR_Y + SMIR_H) - (SMIR_Y)",
+    "operation": "new",
+    "body_name": "MirrorL",
+    "name": "MirrorHousingL"
+   }
+  },
+  {
+   "command": "solid.fillet",
+   "params": {
+    "body": "MirrorL",
+    "radius": "25 mm",
+    "name": "MirrorRoundL",
+    "edges": [
+     [
+      1060.0,
+      -1110.0,
+      1010.0
+     ],
+     [
+      1060.0,
+      -1110.0,
+      1120.0
+     ]
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((PIL_IN + PIL_W - 5 mm) + (SMIR_X + 1 mm))/2",
+     "-(((SMIR_Z + 20 mm) + (SMIR_Z + 60 mm))/2)",
+     "((SMIR_Y + 15 mm) + (SMIR_Y + 50 mm))/2"
+    ],
+    "length": "(SMIR_X + 1 mm) - (PIL_IN + PIL_W - 5 mm)",
+    "width": "(SMIR_Z + 60 mm) - (SMIR_Z + 20 mm)",
+    "height": "(SMIR_Y + 50 mm) - (SMIR_Y + 15 mm)",
+    "operation": "join",
+    "targets": [
+     "MirrorL"
+    ],
+    "name": "MirrorArmL"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "center": [
+     "((SMIR_X + 10 mm) + (SMIR_X + SMIR_W - 22 mm))/2",
+     "-(((SMIR_Z - 1.5 mm) + (SMIR_Z))/2)",
+     "((SMIR_Y + 10 mm) + (SMIR_Y + SMIR_H - 10 mm))/2"
+    ],
+    "length": "(SMIR_X + SMIR_W - 22 mm) - (SMIR_X + 10 mm)",
+    "width": "(SMIR_Z) - (SMIR_Z - 1.5 mm)",
+    "height": "(SMIR_Y + SMIR_H - 10 mm) - (SMIR_Y + 10 mm)",
+    "operation": "join",
+    "targets": [
+     "MirrorGlass"
+    ],
+    "name": "GlassL"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": {
+     "origin": [
+      "0 mm",
+      "0 mm",
+      "0 mm"
+     ],
+     "x_dir": [
+      0,
+      1,
+      0
+     ],
+     "y_dir": [
+      0,
+      0,
+      1
+     ]
+    },
+    "name": "HoodProfile"
+   }
+  },
+  {
+   "command": "sketch.line",
+   "params": {
+    "points": [
+     [
+      "-(HOOD_Z0)",
+      "HOOD_Y0"
+     ],
+     [
+      "-(HOOD_Z1)",
+      "HOOD_Y1"
+     ],
+     [
+      "-(HOOD_Z1)",
+      "HOOD_Y1 - 40 mm"
+     ],
+     [
+      "-(HOOD_Z0)",
+      "HOOD_Y0 - 40 mm"
+     ]
+    ],
+    "closed": true
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "HoodProfile",
+    "distance": "2*HOOD_HALF",
+    "direction": "symmetric",
+    "operation": "new",
+    "name": "Hood",
+    "body_name": "Hood"
+   }
+  },
+  {
+   "command": "solid.fillet",
+   "params": {
+    "body": "Hood",
+    "radius": "30 mm",
+    "name": "HoodEdges",
+    "edges": [
+     [
+      880.0,
+      -1725.0,
+      864.0
+     ],
+     [
+      -880.0,
+      -1725.0,
+      864.0
+     ]
+    ]
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": {
+     "origin": [
+      "CLUTCH_X",
+      "0 mm",
+      "0 mm"
+     ],
+     "x_dir": [
+      0,
+      1,
+      0
+     ],
+     "y_dir": [
+      0,
+      0,
+      1
+     ]
+    },
+    "name": "PedalClutchPadProfile"
+   }
+  },
+  {
+   "command": "sketch.line",
+   "params": {
+    "points": [
+     [
+      "-(PAD_Z + (-(PAD_H)/2)*sin(PAD_TILT) - (0 mm)*cos(PAD_TILT))",
+      "PAD_Y + (-(PAD_H)/2)*cos(PAD_TILT) + (0 mm)*sin(PAD_TILT)"
+     ],
+     [
+      "-(PAD_Z + ((PAD_H)/2)*sin(PAD_TILT) - (0 mm)*cos(PAD_TILT))",
+      "PAD_Y + ((PAD_H)/2)*cos(PAD_TILT) + (0 mm)*sin(PAD_TILT)"
+     ],
+     [
+      "-(PAD_Z + ((PAD_H)/2)*sin(PAD_TILT) - (-PAD_T)*cos(PAD_TILT))",
+      "PAD_Y + ((PAD_H)/2)*cos(PAD_TILT) + (-PAD_T)*sin(PAD_TILT)"
+     ],
+     [
+      "-(PAD_Z + (-(PAD_H)/2)*sin(PAD_TILT) - (-PAD_T)*cos(PAD_TILT))",
+      "PAD_Y + (-(PAD_H)/2)*cos(PAD_TILT) + (-PAD_T)*sin(PAD_TILT)"
+     ]
+    ],
+    "closed": true
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "PedalClutchPadProfile",
+    "distance": "PAD_W",
+    "direction": "symmetric",
+    "operation": "new",
+    "name": "PedalClutchPad",
+    "body_name": "PedalClutchPad"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": {
+     "origin": [
+      "CLUTCH_X",
+      "0 mm",
+      "0 mm"
+     ],
+     "x_dir": [
+      0,
+      1,
+      0
+     ],
+     "y_dir": [
+      0,
+      0,
+      1
+     ]
+    },
+    "name": "PedalClutchArmProfile"
+   }
+  },
+  {
+   "command": "sketch.line",
+   "params": {
+    "points": [
+     [
+      "-(PED_PIV_Z - 5 mm)",
+      "PED_PIV_Y + 7 mm"
+     ],
+     [
+      "-(PED_PIV_Z + 6 mm)",
+      "PED_PIV_Y + 7 mm"
+     ],
+     [
+      "-(PAD_Z + (-12 mm)*sin(PAD_TILT) - (-PAD_T + 1 mm)*cos(PAD_TILT))",
+      "PAD_Y + (-12 mm)*cos(PAD_TILT) + (-PAD_T + 1 mm)*sin(PAD_TILT)"
+     ],
+     [
+      "-(PAD_Z + (12 mm)*sin(PAD_TILT) - (-PAD_T + 1 mm)*cos(PAD_TILT))",
+      "PAD_Y + (12 mm)*cos(PAD_TILT) + (-PAD_T + 1 mm)*sin(PAD_TILT)"
+     ]
+    ],
+    "closed": true
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "PedalClutchArmProfile",
+    "distance": "14 mm",
+    "direction": "symmetric",
+    "operation": "new",
+    "name": "PedalClutchArm",
+    "body_name": "PedalClutchArm"
+   }
+  },
+  {
+   "command": "solid.cylinder",
+   "params": {
+    "base": [
+     "CLUTCH_X - 11 mm",
+     "-(PED_PIV_Z)",
+     "PED_PIV_Y"
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "height": "(CLUTCH_X + 11 mm) - (CLUTCH_X - 11 mm)",
+    "radius": "10 mm",
+    "operation": "join",
+    "targets": [
+     "PedalClutchArm"
+    ],
+    "name": "PedalClutchBoss"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": {
+     "origin": [
+      "BRAKE_X",
+      "0 mm",
+      "0 mm"
+     ],
+     "x_dir": [
+      0,
+      1,
+      0
+     ],
+     "y_dir": [
+      0,
+      0,
+      1
+     ]
+    },
+    "name": "PedalBrakePadProfile"
+   }
+  },
+  {
+   "command": "sketch.line",
+   "params": {
+    "points": [
+     [
+      "-(PAD_Z + (-(PAD_H)/2)*sin(PAD_TILT) - (0 mm)*cos(PAD_TILT))",
+      "PAD_Y + (-(PAD_H)/2)*cos(PAD_TILT) + (0 mm)*sin(PAD_TILT)"
+     ],
+     [
+      "-(PAD_Z + ((PAD_H)/2)*sin(PAD_TILT) - (0 mm)*cos(PAD_TILT))",
+      "PAD_Y + ((PAD_H)/2)*cos(PAD_TILT) + (0 mm)*sin(PAD_TILT)"
+     ],
+     [
+      "-(PAD_Z + ((PAD_H)/2)*sin(PAD_TILT) - (-PAD_T)*cos(PAD_TILT))",
+      "PAD_Y + ((PAD_H)/2)*cos(PAD_TILT) + (-PAD_T)*sin(PAD_TILT)"
+     ],
+     [
+      "-(PAD_Z + (-(PAD_H)/2)*sin(PAD_TILT) - (-PAD_T)*cos(PAD_TILT))",
+      "PAD_Y + (-(PAD_H)/2)*cos(PAD_TILT) + (-PAD_T)*sin(PAD_TILT)"
+     ]
+    ],
+    "closed": true
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "PedalBrakePadProfile",
+    "distance": "PAD_W",
+    "direction": "symmetric",
+    "operation": "new",
+    "name": "PedalBrakePad",
+    "body_name": "PedalBrakePad"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": {
+     "origin": [
+      "BRAKE_X",
+      "0 mm",
+      "0 mm"
+     ],
+     "x_dir": [
+      0,
+      1,
+      0
+     ],
+     "y_dir": [
+      0,
+      0,
+      1
+     ]
+    },
+    "name": "PedalBrakeArmProfile"
+   }
+  },
+  {
+   "command": "sketch.line",
+   "params": {
+    "points": [
+     [
+      "-(PED_PIV_Z - 5 mm)",
+      "PED_PIV_Y + 7 mm"
+     ],
+     [
+      "-(PED_PIV_Z + 6 mm)",
+      "PED_PIV_Y + 7 mm"
+     ],
+     [
+      "-(PAD_Z + (-12 mm)*sin(PAD_TILT) - (-PAD_T + 1 mm)*cos(PAD_TILT))",
+      "PAD_Y + (-12 mm)*cos(PAD_TILT) + (-PAD_T + 1 mm)*sin(PAD_TILT)"
+     ],
+     [
+      "-(PAD_Z + (12 mm)*sin(PAD_TILT) - (-PAD_T + 1 mm)*cos(PAD_TILT))",
+      "PAD_Y + (12 mm)*cos(PAD_TILT) + (-PAD_T + 1 mm)*sin(PAD_TILT)"
+     ]
+    ],
+    "closed": true
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "PedalBrakeArmProfile",
+    "distance": "14 mm",
+    "direction": "symmetric",
+    "operation": "new",
+    "name": "PedalBrakeArm",
+    "body_name": "PedalBrakeArm"
+   }
+  },
+  {
+   "command": "solid.cylinder",
+   "params": {
+    "base": [
+     "BRAKE_X - 11 mm",
+     "-(PED_PIV_Z)",
+     "PED_PIV_Y"
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "height": "(BRAKE_X + 11 mm) - (BRAKE_X - 11 mm)",
+    "radius": "10 mm",
+    "operation": "join",
+    "targets": [
+     "PedalBrakeArm"
+    ],
+    "name": "PedalBrakeBoss"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": {
+     "origin": [
+      "GAS_X",
+      "0 mm",
+      "0 mm"
+     ],
+     "x_dir": [
+      0,
+      1,
+      0
+     ],
+     "y_dir": [
+      0,
+      0,
+      1
+     ]
+    },
+    "name": "PedalGasPadProfile"
+   }
+  },
+  {
+   "command": "sketch.line",
+   "params": {
+    "points": [
+     [
+      "-(GAS_PAD_Z + (-(GAS_PAD_H)/2)*sin(PAD_TILT) - (0 mm)*cos(PAD_TILT))",
+      "GAS_PAD_Y + (-(GAS_PAD_H)/2)*cos(PAD_TILT) + (0 mm)*sin(PAD_TILT)"
+     ],
+     [
+      "-(GAS_PAD_Z + ((GAS_PAD_H)/2)*sin(PAD_TILT) - (0 mm)*cos(PAD_TILT))",
+      "GAS_PAD_Y + ((GAS_PAD_H)/2)*cos(PAD_TILT) + (0 mm)*sin(PAD_TILT)"
+     ],
+     [
+      "-(GAS_PAD_Z + ((GAS_PAD_H)/2)*sin(PAD_TILT) - (-PAD_T)*cos(PAD_TILT))",
+      "GAS_PAD_Y + ((GAS_PAD_H)/2)*cos(PAD_TILT) + (-PAD_T)*sin(PAD_TILT)"
+     ],
+     [
+      "-(GAS_PAD_Z + (-(GAS_PAD_H)/2)*sin(PAD_TILT) - (-PAD_T)*cos(PAD_TILT))",
+      "GAS_PAD_Y + (-(GAS_PAD_H)/2)*cos(PAD_TILT) + (-PAD_T)*sin(PAD_TILT)"
+     ]
+    ],
+    "closed": true
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "PedalGasPadProfile",
+    "distance": "GAS_PAD_W",
+    "direction": "symmetric",
+    "operation": "new",
+    "name": "PedalGasPad",
+    "body_name": "PedalGasPad"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": {
+     "origin": [
+      "GAS_X",
+      "0 mm",
+      "0 mm"
+     ],
+     "x_dir": [
+      0,
+      1,
+      0
+     ],
+     "y_dir": [
+      0,
+      0,
+      1
+     ]
+    },
+    "name": "PedalGasArmProfile"
+   }
+  },
+  {
+   "command": "sketch.line",
+   "params": {
+    "points": [
+     [
+      "-(PED_PIV_Z - 5 mm)",
+      "PED_PIV_Y + 7 mm"
+     ],
+     [
+      "-(PED_PIV_Z + 6 mm)",
+      "PED_PIV_Y + 7 mm"
+     ],
+     [
+      "-(GAS_PAD_Z + (-12 mm)*sin(PAD_TILT) - (-PAD_T + 1 mm)*cos(PAD_TILT))",
+      "GAS_PAD_Y + (-12 mm)*cos(PAD_TILT) + (-PAD_T + 1 mm)*sin(PAD_TILT)"
+     ],
+     [
+      "-(GAS_PAD_Z + (12 mm)*sin(PAD_TILT) - (-PAD_T + 1 mm)*cos(PAD_TILT))",
+      "GAS_PAD_Y + (12 mm)*cos(PAD_TILT) + (-PAD_T + 1 mm)*sin(PAD_TILT)"
+     ]
+    ],
+    "closed": true
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "PedalGasArmProfile",
+    "distance": "14 mm",
+    "direction": "symmetric",
+    "operation": "new",
+    "name": "PedalGasArm",
+    "body_name": "PedalGasArm"
+   }
+  },
+  {
+   "command": "solid.cylinder",
+   "params": {
+    "base": [
+     "GAS_X - 11 mm",
+     "-(PED_PIV_Z)",
+     "PED_PIV_Y"
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "height": "(GAS_X + 11 mm) - (GAS_X - 11 mm)",
+    "radius": "10 mm",
+    "operation": "join",
+    "targets": [
+     "PedalGasArm"
+    ],
+    "name": "PedalGasBoss"
+   }
+  },
+  {
+   "command": "appearance.assign",
+   "params": {
+    "bodies": [
+     "Dash",
+     "Binnacle",
+     "SteeringColumn",
+     "CentreConsole",
+     "APillarL",
+     "APillarR",
+     "DoorPanelL",
+     "DoorPanelR"
+    ],
+    "color": "#23272d",
+    "name": "dash-plastic",
+    "pbr": {
+     "metallic": 0.0,
+     "roughness": 0.7,
+     "dielectric_ior": 1.5
+    }
+   }
+  },
+  {
+   "command": "appearance.assign",
+   "params": {
+    "bodies": [
+     "Headliner",
+     "SunVisorL",
+     "SunVisorR"
+    ],
+    "color": "#b9bcc0",
+    "name": "headliner-fabric",
+    "pbr": {
+     "metallic": 0.0,
+     "roughness": 0.95,
+     "dielectric_ior": 1.5
+    }
+   }
+  },
+  {
+   "command": "appearance.assign",
+   "params": {
+    "bodies": [
+     "MirrorCentre",
+     "MirrorL",
+     "MirrorR"
+    ],
+    "color": "#101113",
+    "name": "mirror-plastic",
+    "pbr": {
+     "metallic": 0.0,
+     "roughness": 0.5,
+     "dielectric_ior": 1.5
+    }
+   }
+  },
+  {
+   "command": "appearance.assign",
+   "params": {
+    "bodies": [
+     "MirrorGlass"
+    ],
+    "color": "#1a2026",
+    "name": "mirror-glass",
+    "pbr": {
+     "metallic": 0.0,
+     "roughness": 0.1,
+     "dielectric_ior": 1.5
+    }
+   }
+  },
+  {
+   "command": "appearance.assign",
+   "params": {
+    "bodies": [
+     "Floor",
+     "Firewall"
+    ],
+    "color": "#17181a",
+    "name": "carpet",
+    "pbr": {
+     "metallic": 0.0,
+     "roughness": 1.0,
+     "dielectric_ior": 1.5
+    }
+   }
+  },
+  {
+   "command": "appearance.assign",
+   "params": {
+    "bodies": [
+     "Hood"
+    ],
+    "color": "#2b5fae",
+    "name": "hood-paint",
+    "pbr": {
+     "metallic": 0.0,
+     "roughness": 0.4,
+     "dielectric_ior": 1.5
+    }
+   }
+  },
+  {
+   "command": "appearance.assign",
+   "params": {
+    "bodies": [
+     "PedalClutchPad",
+     "PedalBrakePad",
+     "PedalGasPad"
+    ],
+    "color": "#1b1c1e",
+    "name": "rubber",
+    "pbr": {
+     "metallic": 0.0,
+     "roughness": 0.9,
+     "dielectric_ior": 1.5
+    }
+   }
+  },
+  {
+   "command": "appearance.assign",
+   "params": {
+    "bodies": [
+     "PedalClutchArm",
+     "PedalBrakeArm",
+     "PedalGasArm"
+    ],
+    "color": "#6b6e72",
+    "name": "metal",
+    "pbr": {
+     "metallic": 0.9,
+     "roughness": 0.45,
+     "dielectric_ior": 1.5
+    }
+   }
+  }
+ ]
+}

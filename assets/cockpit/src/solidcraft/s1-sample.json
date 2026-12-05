@@ -1,0 +1,1682 @@
+{
+  "about": {
+    "design": "kokpit",
+    "format": "solidcraft/77",
+    "replay": "solidcraft-cli eval script.json (timeline.add steps need a build that reads this design format)",
+    "version": "0.54.1"
+  },
+  "commands": [
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "-380 mm",
+        "name": "EYE_X",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "1220 mm",
+        "name": "EYE_Y",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "-100 mm",
+        "name": "EYE_Z",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "1600 mm",
+        "name": "DASH_W",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "700 mm",
+        "name": "DASH_NEAR_Z",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "1275 mm",
+        "name": "DASH_FAR_Z",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "915 mm",
+        "name": "DASH_LIP",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "955 mm",
+        "name": "DASH_TOP",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "600 mm",
+        "name": "DASH_BOTTOM",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "660 mm",
+        "name": "DASH_KICK_Y",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "740 mm",
+        "name": "DASH_KICK_Z",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "25 mm",
+        "name": "DASH_LIP_R",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "120 mm",
+        "name": "VENT_W",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "50 mm",
+        "name": "VENT_H",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "25 mm",
+        "name": "VENT_DEPTH",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "850 mm",
+        "name": "VENT_Y",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "700 mm",
+        "name": "VENT_OUT_X",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "80 mm",
+        "name": "VENT_MID_X",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "300 mm",
+        "name": "STACK_W",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "135 mm",
+        "name": "STACK_H",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "737.5 mm",
+        "name": "STACK_Y",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "-380 mm",
+        "name": "WHEEL_X",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "900 mm",
+        "name": "WHEEL_Y",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "500 mm",
+        "name": "WHEEL_Z",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "370 mm",
+        "name": "WHEEL_D",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "30 mm",
+        "name": "RIM_T",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "25 deg",
+        "name": "WHEEL_TILT",
+        "unit": "deg"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "380 mm",
+        "name": "BIN_W",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "705 mm",
+        "name": "BIN_NEAR_Z",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "980 mm",
+        "name": "BIN_FAR_Z",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "885 mm",
+        "name": "BIN_BOTTOM",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "1020 mm",
+        "name": "BIN_TOP",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "925 mm",
+        "name": "BIN_FAR_Y",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "16 deg",
+        "name": "DIAL_TILT",
+        "unit": "deg"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "50 mm",
+        "name": "DIAL_R",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "25 mm",
+        "name": "DIAL_DEPTH",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "62 mm",
+        "name": "DIAL_DX",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "25 mm",
+        "name": "BIN_EDGE_R",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "45 mm",
+        "name": "COL_R",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "250 mm",
+        "name": "COL_LEN",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "50 mm",
+        "name": "HUB_R",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "45 mm",
+        "name": "HUB_T",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "36 mm",
+        "name": "SPOKE_W",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "expression": "14 mm",
+        "name": "SPOKE_T",
+        "unit": "mm"
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "id": 1,
+          "name": "DashProfile",
+          "plane": {
+            "name": "YZ",
+            "type": "origin"
+          },
+          "sketch": {
+            "constraints": [],
+            "counters": {
+              "l": 5,
+              "p": 6
+            },
+            "curves": [
+              {
+                "a": 1,
+                "b": 2,
+                "construction": false,
+                "id": "l1",
+                "type": "line"
+              },
+              {
+                "a": 2,
+                "b": 3,
+                "construction": false,
+                "id": "l2",
+                "type": "line"
+              },
+              {
+                "a": 3,
+                "b": 4,
+                "construction": false,
+                "id": "l3",
+                "type": "line"
+              },
+              {
+                "a": 4,
+                "b": 5,
+                "construction": false,
+                "id": "l4",
+                "type": "line"
+              },
+              {
+                "a": 5,
+                "b": 6,
+                "construction": false,
+                "id": "l5",
+                "type": "line"
+              }
+            ],
+            "points": [
+              {
+                "fixed": true,
+                "id": "origin",
+                "pos": [
+                  0.0,
+                  0.0
+                ]
+              },
+              {
+                "exprs": {
+                  "x": "-DASH_NEAR_Z",
+                  "y": "DASH_LIP"
+                },
+                "fixed": true,
+                "id": "p1",
+                "pos": [
+                  -700.0,
+                  915.0
+                ]
+              },
+              {
+                "exprs": {
+                  "x": "-DASH_FAR_Z",
+                  "y": "DASH_TOP"
+                },
+                "fixed": true,
+                "id": "p2",
+                "pos": [
+                  -1275.0,
+                  955.0
+                ]
+              },
+              {
+                "exprs": {
+                  "x": "-DASH_FAR_Z",
+                  "y": "DASH_BOTTOM"
+                },
+                "fixed": true,
+                "id": "p3",
+                "pos": [
+                  -1275.0,
+                  600.0
+                ]
+              },
+              {
+                "exprs": {
+                  "x": "-DASH_KICK_Z",
+                  "y": "DASH_BOTTOM"
+                },
+                "fixed": true,
+                "id": "p4",
+                "pos": [
+                  -740.0,
+                  600.0
+                ]
+              },
+              {
+                "exprs": {
+                  "x": "-DASH_NEAR_Z",
+                  "y": "DASH_KICK_Y"
+                },
+                "fixed": true,
+                "id": "p5",
+                "pos": [
+                  -700.0,
+                  660.0
+                ]
+              },
+              {
+                "exprs": {
+                  "x": "-DASH_NEAR_Z",
+                  "y": "DASH_LIP"
+                },
+                "fixed": true,
+                "id": "p6",
+                "pos": [
+                  -700.0,
+                  915.0
+                ]
+              }
+            ]
+          },
+          "suppressed": false,
+          "type": "sketch"
+        }
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "body_names": [
+            "Dash"
+          ],
+          "extent": {
+            "convention": "total_distance",
+            "direction": "symmetric",
+            "distance": "DASH_W"
+          },
+          "id": 2,
+          "name": "DashBlock",
+          "operation": "new_body",
+          "param_names": [
+            "d1"
+          ],
+          "profiles": {
+            "type": "all"
+          },
+          "requested_body_names": [
+            "Dash"
+          ],
+          "sketch": 1,
+          "suppressed": false,
+          "type": "extrude"
+        }
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "edge_names": [
+            "F2:side:l1|F2:side:l5"
+          ],
+          "edge_refs": [
+            {
+              "dir": [
+                1.0,
+                0.0,
+                0.0
+              ],
+              "max": [
+                800.0,
+                -700.0,
+                955.0
+              ],
+              "min": [
+                -800.0,
+                -1275.0,
+                600.0
+              ]
+            }
+          ],
+          "edges": [
+            [
+              0.0,
+              -700.0,
+              915.0
+            ]
+          ],
+          "id": 3,
+          "name": "DashLip",
+          "param_names": [
+            "d2"
+          ],
+          "radius": "DASH_LIP_R",
+          "suppressed": false,
+          "turn": "auto",
+          "type": "fillet"
+        }
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "centred": true,
+          "corner": [
+            "-VENT_OUT_X",
+            "-DASH_NEAR_Z - VENT_DEPTH/2 + 5 mm",
+            "VENT_Y"
+          ],
+          "height": "VENT_H",
+          "id": 4,
+          "length": "VENT_W",
+          "name": "VentRight",
+          "operation": "cut",
+          "param_names": [
+            "d3",
+            "d4",
+            "d5"
+          ],
+          "participants": [
+            "Dash"
+          ],
+          "suppressed": false,
+          "type": "box",
+          "width": "VENT_DEPTH + 10 mm"
+        }
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "centred": true,
+          "corner": [
+            "-VENT_MID_X",
+            "-DASH_NEAR_Z - VENT_DEPTH/2 + 5 mm",
+            "VENT_Y"
+          ],
+          "height": "VENT_H",
+          "id": 5,
+          "length": "VENT_W",
+          "name": "VentMidRight",
+          "operation": "cut",
+          "param_names": [
+            "d6",
+            "d7",
+            "d8"
+          ],
+          "participants": [
+            "Dash"
+          ],
+          "suppressed": false,
+          "type": "box",
+          "width": "VENT_DEPTH + 10 mm"
+        }
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "centred": true,
+          "corner": [
+            "VENT_MID_X",
+            "-DASH_NEAR_Z - VENT_DEPTH/2 + 5 mm",
+            "VENT_Y"
+          ],
+          "height": "VENT_H",
+          "id": 6,
+          "length": "VENT_W",
+          "name": "VentMidLeft",
+          "operation": "cut",
+          "param_names": [
+            "d9",
+            "d10",
+            "d11"
+          ],
+          "participants": [
+            "Dash"
+          ],
+          "suppressed": false,
+          "type": "box",
+          "width": "VENT_DEPTH + 10 mm"
+        }
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "centred": true,
+          "corner": [
+            "VENT_OUT_X",
+            "-DASH_NEAR_Z - VENT_DEPTH/2 + 5 mm",
+            "VENT_Y"
+          ],
+          "height": "VENT_H",
+          "id": 7,
+          "length": "VENT_W",
+          "name": "VentLeft",
+          "operation": "cut",
+          "param_names": [
+            "d12",
+            "d13",
+            "d14"
+          ],
+          "participants": [
+            "Dash"
+          ],
+          "suppressed": false,
+          "type": "box",
+          "width": "VENT_DEPTH + 10 mm"
+        }
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "centred": true,
+          "corner": [
+            "0 mm",
+            "-DASH_NEAR_Z + 1.5 mm",
+            "STACK_Y"
+          ],
+          "height": "STACK_H",
+          "id": 8,
+          "length": "STACK_W",
+          "name": "StackBezel",
+          "operation": "join",
+          "param_names": [
+            "d15",
+            "d16",
+            "d17"
+          ],
+          "participants": [
+            "Dash"
+          ],
+          "suppressed": false,
+          "type": "box",
+          "width": "13 mm"
+        }
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "centred": true,
+          "corner": [
+            "0 mm",
+            "-DASH_NEAR_Z + 9.5 mm",
+            "STACK_Y"
+          ],
+          "height": "STACK_H - 30 mm",
+          "id": 9,
+          "length": "STACK_W - 30 mm",
+          "name": "StackRecess",
+          "operation": "cut",
+          "param_names": [
+            "d18",
+            "d19",
+            "d20"
+          ],
+          "participants": [
+            "Dash"
+          ],
+          "suppressed": false,
+          "type": "box",
+          "width": "11 mm"
+        }
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "centred": true,
+          "corner": [
+            "-VENT_OUT_X",
+            "-DASH_NEAR_Z - VENT_DEPTH/2 - 3 mm",
+            "VENT_Y + 9 mm"
+          ],
+          "height": "5 mm",
+          "id": 10,
+          "length": "VENT_W + 4 mm",
+          "name": "LouvreR1",
+          "operation": "join",
+          "param_names": [
+            "d21",
+            "d22",
+            "d23"
+          ],
+          "participants": [
+            "Dash"
+          ],
+          "suppressed": false,
+          "type": "box",
+          "width": "VENT_DEPTH - 2 mm"
+        }
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "centred": true,
+          "corner": [
+            "-VENT_OUT_X",
+            "-DASH_NEAR_Z - VENT_DEPTH/2 - 3 mm",
+            "VENT_Y - 9 mm"
+          ],
+          "height": "5 mm",
+          "id": 11,
+          "length": "VENT_W + 4 mm",
+          "name": "LouvreR2",
+          "operation": "join",
+          "param_names": [
+            "d24",
+            "d25",
+            "d26"
+          ],
+          "participants": [
+            "Dash"
+          ],
+          "suppressed": false,
+          "type": "box",
+          "width": "VENT_DEPTH - 2 mm"
+        }
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "centred": true,
+          "corner": [
+            "-VENT_MID_X",
+            "-DASH_NEAR_Z - VENT_DEPTH/2 - 3 mm",
+            "VENT_Y + 9 mm"
+          ],
+          "height": "5 mm",
+          "id": 12,
+          "length": "VENT_W + 4 mm",
+          "name": "LouvreMR1",
+          "operation": "join",
+          "param_names": [
+            "d27",
+            "d28",
+            "d29"
+          ],
+          "participants": [
+            "Dash"
+          ],
+          "suppressed": false,
+          "type": "box",
+          "width": "VENT_DEPTH - 2 mm"
+        }
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "centred": true,
+          "corner": [
+            "-VENT_MID_X",
+            "-DASH_NEAR_Z - VENT_DEPTH/2 - 3 mm",
+            "VENT_Y - 9 mm"
+          ],
+          "height": "5 mm",
+          "id": 13,
+          "length": "VENT_W + 4 mm",
+          "name": "LouvreMR2",
+          "operation": "join",
+          "param_names": [
+            "d30",
+            "d31",
+            "d32"
+          ],
+          "participants": [
+            "Dash"
+          ],
+          "suppressed": false,
+          "type": "box",
+          "width": "VENT_DEPTH - 2 mm"
+        }
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "centred": true,
+          "corner": [
+            "VENT_MID_X",
+            "-DASH_NEAR_Z - VENT_DEPTH/2 - 3 mm",
+            "VENT_Y + 9 mm"
+          ],
+          "height": "5 mm",
+          "id": 14,
+          "length": "VENT_W + 4 mm",
+          "name": "LouvreML1",
+          "operation": "join",
+          "param_names": [
+            "d33",
+            "d34",
+            "d35"
+          ],
+          "participants": [
+            "Dash"
+          ],
+          "suppressed": false,
+          "type": "box",
+          "width": "VENT_DEPTH - 2 mm"
+        }
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "centred": true,
+          "corner": [
+            "VENT_MID_X",
+            "-DASH_NEAR_Z - VENT_DEPTH/2 - 3 mm",
+            "VENT_Y - 9 mm"
+          ],
+          "height": "5 mm",
+          "id": 15,
+          "length": "VENT_W + 4 mm",
+          "name": "LouvreML2",
+          "operation": "join",
+          "param_names": [
+            "d36",
+            "d37",
+            "d38"
+          ],
+          "participants": [
+            "Dash"
+          ],
+          "suppressed": false,
+          "type": "box",
+          "width": "VENT_DEPTH - 2 mm"
+        }
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "centred": true,
+          "corner": [
+            "VENT_OUT_X",
+            "-DASH_NEAR_Z - VENT_DEPTH/2 - 3 mm",
+            "VENT_Y + 9 mm"
+          ],
+          "height": "5 mm",
+          "id": 16,
+          "length": "VENT_W + 4 mm",
+          "name": "LouvreL1",
+          "operation": "join",
+          "param_names": [
+            "d39",
+            "d40",
+            "d41"
+          ],
+          "participants": [
+            "Dash"
+          ],
+          "suppressed": false,
+          "type": "box",
+          "width": "VENT_DEPTH - 2 mm"
+        }
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "centred": true,
+          "corner": [
+            "VENT_OUT_X",
+            "-DASH_NEAR_Z - VENT_DEPTH/2 - 3 mm",
+            "VENT_Y - 9 mm"
+          ],
+          "height": "5 mm",
+          "id": 17,
+          "length": "VENT_W + 4 mm",
+          "name": "LouvreL2",
+          "operation": "join",
+          "param_names": [
+            "d42",
+            "d43",
+            "d44"
+          ],
+          "participants": [
+            "Dash"
+          ],
+          "suppressed": false,
+          "type": "box",
+          "width": "VENT_DEPTH - 2 mm"
+        }
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "axis": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "base": [
+            "-80 mm",
+            "-DASH_NEAR_Z + 3 mm",
+            "STACK_Y - 25 mm"
+          ],
+          "height": "9 mm",
+          "id": 18,
+          "name": "KnobRight",
+          "operation": "join",
+          "param_names": [
+            "d45",
+            "d46"
+          ],
+          "participants": [
+            "Dash"
+          ],
+          "radius": "14 mm",
+          "suppressed": false,
+          "type": "cylinder"
+        }
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "axis": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "base": [
+            "0 mm",
+            "-DASH_NEAR_Z + 3 mm",
+            "STACK_Y - 25 mm"
+          ],
+          "height": "9 mm",
+          "id": 19,
+          "name": "KnobMid",
+          "operation": "join",
+          "param_names": [
+            "d47",
+            "d48"
+          ],
+          "participants": [
+            "Dash"
+          ],
+          "radius": "14 mm",
+          "suppressed": false,
+          "type": "cylinder"
+        }
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "axis": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "base": [
+            "80 mm",
+            "-DASH_NEAR_Z + 3 mm",
+            "STACK_Y - 25 mm"
+          ],
+          "height": "9 mm",
+          "id": 20,
+          "name": "KnobLeft",
+          "operation": "join",
+          "param_names": [
+            "d49",
+            "d50"
+          ],
+          "participants": [
+            "Dash"
+          ],
+          "radius": "14 mm",
+          "suppressed": false,
+          "type": "cylinder"
+        }
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "id": 21,
+          "name": "BinnacleProfile",
+          "param_names": [
+            "d51"
+          ],
+          "plane": {
+            "base": {
+              "name": "YZ",
+              "type": "origin"
+            },
+            "distance": "WHEEL_X",
+            "type": "offset"
+          },
+          "sketch": {
+            "constraints": [],
+            "counters": {
+              "l": 4,
+              "p": 5
+            },
+            "curves": [
+              {
+                "a": 1,
+                "b": 2,
+                "construction": false,
+                "id": "l1",
+                "type": "line"
+              },
+              {
+                "a": 2,
+                "b": 3,
+                "construction": false,
+                "id": "l2",
+                "type": "line"
+              },
+              {
+                "a": 3,
+                "b": 4,
+                "construction": false,
+                "id": "l3",
+                "type": "line"
+              },
+              {
+                "a": 4,
+                "b": 5,
+                "construction": false,
+                "id": "l4",
+                "type": "line"
+              }
+            ],
+            "points": [
+              {
+                "fixed": true,
+                "id": "origin",
+                "pos": [
+                  0.0,
+                  0.0
+                ]
+              },
+              {
+                "exprs": {
+                  "x": "-BIN_NEAR_Z",
+                  "y": "BIN_BOTTOM"
+                },
+                "fixed": true,
+                "id": "p1",
+                "pos": [
+                  -705.0,
+                  885.0
+                ]
+              },
+              {
+                "exprs": {
+                  "x": "-(BIN_NEAR_Z + (BIN_TOP - BIN_BOTTOM)*tan(DIAL_TILT))",
+                  "y": "BIN_TOP"
+                },
+                "fixed": true,
+                "id": "p2",
+                "pos": [
+                  -743.7106270774391,
+                  1020.0
+                ]
+              },
+              {
+                "exprs": {
+                  "x": "-BIN_FAR_Z",
+                  "y": "BIN_FAR_Y"
+                },
+                "fixed": true,
+                "id": "p3",
+                "pos": [
+                  -980.0,
+                  925.0
+                ]
+              },
+              {
+                "exprs": {
+                  "x": "-BIN_FAR_Z",
+                  "y": "BIN_BOTTOM"
+                },
+                "fixed": true,
+                "id": "p4",
+                "pos": [
+                  -980.0,
+                  885.0
+                ]
+              },
+              {
+                "exprs": {
+                  "x": "-BIN_NEAR_Z",
+                  "y": "BIN_BOTTOM"
+                },
+                "fixed": true,
+                "id": "p5",
+                "pos": [
+                  -705.0,
+                  885.0
+                ]
+              }
+            ]
+          },
+          "suppressed": false,
+          "type": "sketch"
+        }
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "body_names": [
+            "Binnacle"
+          ],
+          "extent": {
+            "convention": "total_distance",
+            "direction": "symmetric",
+            "distance": "BIN_W"
+          },
+          "id": 22,
+          "name": "BinnacleBlock",
+          "operation": "new_body",
+          "param_names": [
+            "d52"
+          ],
+          "profiles": {
+            "type": "all"
+          },
+          "requested_body_names": [
+            "Binnacle"
+          ],
+          "sketch": 21,
+          "suppressed": false,
+          "type": "extrude"
+        }
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "axis": [
+            0.0,
+            "cos(DIAL_TILT)",
+            "sin(DIAL_TILT)"
+          ],
+          "base": [
+            "WHEEL_X - DIAL_DX",
+            "-(BIN_NEAR_Z + (BIN_TOP - BIN_BOTTOM)/2*tan(DIAL_TILT)) - DIAL_DEPTH*cos(DIAL_TILT)",
+            "(BIN_TOP + BIN_BOTTOM)/2 - DIAL_DEPTH*sin(DIAL_TILT)"
+          ],
+          "height": "DIAL_DEPTH + 15 mm",
+          "id": 23,
+          "name": "DialSpeedo",
+          "operation": "cut",
+          "param_names": [
+            "d53",
+            "d54"
+          ],
+          "participants": [
+            "Binnacle"
+          ],
+          "radius": "DIAL_R",
+          "suppressed": false,
+          "type": "cylinder"
+        }
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "axis": [
+            0.0,
+            "cos(DIAL_TILT)",
+            "sin(DIAL_TILT)"
+          ],
+          "base": [
+            "WHEEL_X + DIAL_DX",
+            "-(BIN_NEAR_Z + (BIN_TOP - BIN_BOTTOM)/2*tan(DIAL_TILT)) - DIAL_DEPTH*cos(DIAL_TILT)",
+            "(BIN_TOP + BIN_BOTTOM)/2 - DIAL_DEPTH*sin(DIAL_TILT)"
+          ],
+          "height": "DIAL_DEPTH + 15 mm",
+          "id": 24,
+          "name": "DialRpm",
+          "operation": "cut",
+          "param_names": [
+            "d55",
+            "d56"
+          ],
+          "participants": [
+            "Binnacle"
+          ],
+          "radius": "DIAL_R",
+          "suppressed": false,
+          "type": "cylinder"
+        }
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "body": "Binnacle",
+          "edge_names": [
+            "F22:bottom|F22:side:l2",
+            "F22:side:l2|F22:top",
+            "F22:bottom|F22:side:l1",
+            "F22:side:l1|F22:top"
+          ],
+          "edge_refs": [
+            {
+              "dir": [
+                0.0,
+                -0.9278195642423013,
+                -0.37302929671706253
+              ],
+              "max": [
+                -190.0,
+                -705.0,
+                1020.0
+              ],
+              "min": [
+                -570.0,
+                -980.0,
+                885.0
+              ]
+            },
+            {
+              "dir": [
+                0.0,
+                -0.9278195642423013,
+                -0.37302929671706253
+              ],
+              "max": [
+                -190.0,
+                -705.0,
+                1020.0
+              ],
+              "min": [
+                -570.0,
+                -980.0,
+                885.0
+              ]
+            },
+            {
+              "dir": [
+                0.0,
+                -0.2756373558169993,
+                0.9612616959383188
+              ],
+              "max": [
+                -190.0,
+                -705.0,
+                1020.0
+              ],
+              "min": [
+                -570.0,
+                -980.0,
+                885.0
+              ]
+            },
+            {
+              "dir": [
+                0.0,
+                -0.2756373558169993,
+                0.9612616959383188
+              ],
+              "max": [
+                -190.0,
+                -705.0,
+                1020.0
+              ],
+              "min": [
+                -570.0,
+                -980.0,
+                885.0
+              ]
+            }
+          ],
+          "edges": [
+            [
+              -570.0,
+              -861.86,
+              972.5
+            ],
+            [
+              -190.0,
+              -861.86,
+              972.5
+            ],
+            [
+              -570.0,
+              -724.36,
+              952.5
+            ],
+            [
+              -190.0,
+              -724.36,
+              952.5
+            ]
+          ],
+          "id": 25,
+          "name": "BinnacleEdges",
+          "param_names": [
+            "d57"
+          ],
+          "radius": "BIN_EDGE_R",
+          "suppressed": false,
+          "turn": "auto",
+          "type": "fillet"
+        }
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "axis": [
+            0.0,
+            "-cos(WHEEL_TILT)",
+            "-sin(WHEEL_TILT)"
+          ],
+          "base": [
+            "WHEEL_X",
+            "-WHEEL_Z - 20 mm*cos(WHEEL_TILT)",
+            "WHEEL_Y - 20 mm*sin(WHEEL_TILT)"
+          ],
+          "body_names": [
+            "SteeringColumn"
+          ],
+          "height": "COL_LEN",
+          "id": 26,
+          "name": "ColumnShroud",
+          "operation": "new_body",
+          "param_names": [
+            "d58",
+            "d59"
+          ],
+          "radius": "COL_R",
+          "requested_body_names": [
+            "SteeringColumn"
+          ],
+          "suppressed": false,
+          "type": "cylinder"
+        }
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "body_names": [
+            "WheelRim"
+          ],
+          "center": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "id": 27,
+          "major": "(WHEEL_D - RIM_T)/2",
+          "minor": "RIM_T/2",
+          "name": "RimTorus",
+          "operation": "new_body",
+          "param_names": [
+            "d60",
+            "d61"
+          ],
+          "requested_body_names": [
+            "WheelRim"
+          ],
+          "suppressed": false,
+          "type": "torus"
+        }
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "body_names": [
+            "WheelHub"
+          ],
+          "centred": true,
+          "corner": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "height": "SPOKE_T",
+          "id": 28,
+          "length": "WHEEL_D - RIM_T",
+          "name": "SpokeBar",
+          "operation": "new_body",
+          "param_names": [
+            "d62",
+            "d63",
+            "d64"
+          ],
+          "requested_body_names": [
+            "WheelHub"
+          ],
+          "suppressed": false,
+          "type": "box",
+          "width": "SPOKE_W"
+        }
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "centred": true,
+          "corner": [
+            "0 mm",
+            "(WHEEL_D - RIM_T)/4",
+            "0 mm"
+          ],
+          "height": "SPOKE_T",
+          "id": 29,
+          "length": "SPOKE_W",
+          "name": "SpokeDown",
+          "operation": "join",
+          "param_names": [
+            "d65",
+            "d66",
+            "d67"
+          ],
+          "participants": [
+            "WheelHub"
+          ],
+          "suppressed": false,
+          "type": "box",
+          "width": "(WHEEL_D - RIM_T)/2"
+        }
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "axis": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "base": [
+            "0 mm",
+            "0 mm",
+            "-25 mm"
+          ],
+          "height": "HUB_T",
+          "id": 30,
+          "name": "HubBoss",
+          "operation": "join",
+          "param_names": [
+            "d68",
+            "d69"
+          ],
+          "participants": [
+            "WheelHub"
+          ],
+          "radius": "HUB_R",
+          "suppressed": false,
+          "type": "cylinder"
+        }
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "body": "WheelHub",
+          "edge_names": [
+            "F30:side|F30:top"
+          ],
+          "edge_refs": [
+            {
+              "dir": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "max": [
+                170.0,
+                170.0,
+                20.000000000000004
+              ],
+              "min": [
+                -170.0,
+                -49.99908460887001,
+                -25.000000000000004
+              ]
+            }
+          ],
+          "edges": [
+            [
+              0.0,
+              -50.0,
+              20.0
+            ]
+          ],
+          "id": 31,
+          "name": "HubFront",
+          "param_names": [
+            "d70"
+          ],
+          "radius": "8 mm",
+          "suppressed": false,
+          "turn": "auto",
+          "type": "fillet"
+        }
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "angle": "WHEEL_TILT - 90 deg",
+          "bodies": [
+            "WheelRim",
+            "WheelHub"
+          ],
+          "id": 32,
+          "name": "WheelPlace",
+          "origin": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "param_names": [
+            "d71",
+            "d72",
+            "d73",
+            "d74"
+          ],
+          "rotate_axis": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "suppressed": false,
+          "translate": [
+            "WHEEL_X",
+            "-WHEEL_Z",
+            "WHEEL_Y"
+          ],
+          "type": "move"
+        }
+      }
+    },
+    {
+      "command": "timeline.add",
+      "params": {
+        "feature": {
+          "axis": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "base": [
+            "WHEEL_X - 150 mm",
+            "-WHEEL_Z - 70 mm*cos(WHEEL_TILT)",
+            "WHEEL_Y - 70 mm*sin(WHEEL_TILT)"
+          ],
+          "height": "300 mm",
+          "id": 33,
+          "name": "Stalks",
+          "operation": "join",
+          "param_names": [
+            "d75",
+            "d76"
+          ],
+          "participants": [
+            "SteeringColumn"
+          ],
+          "radius": "8 mm",
+          "suppressed": false,
+          "type": "cylinder"
+        }
+      }
+    }
+  ]
+}

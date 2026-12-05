@@ -1,0 +1,68 @@
+{
+ "commands": [
+  {
+   "command": "file.export",
+   "params": {
+    "path": "geometry/shell.glb",
+    "format": "glb",
+    "bodies": [
+     "Dash",
+     "Binnacle",
+     "SteeringColumn",
+     "CentreConsole",
+     "APillarL",
+     "APillarR",
+     "Headliner",
+     "SunVisorL",
+     "SunVisorR",
+     "MirrorCentre",
+     "MirrorL",
+     "MirrorR",
+     "MirrorGlass",
+     "DoorPanelL",
+     "DoorPanelR",
+     "Floor",
+     "Firewall",
+     "Hood"
+    ],
+    "chord": 0.3
+   }
+  },
+  {
+   "command": "file.export",
+   "params": {
+    "path": "geometry/pedal-clutch.glb",
+    "format": "glb",
+    "bodies": [
+     "PedalClutchPad",
+     "PedalClutchArm"
+    ],
+    "chord": 0.3
+   }
+  },
+  {
+   "command": "file.export",
+   "params": {
+    "path": "geometry/pedal-brake.glb",
+    "format": "glb",
+    "bodies": [
+     "PedalBrakePad",
+     "PedalBrakeArm"
+    ],
+    "chord": 0.3
+   }
+  },
+  {
+   "command": "file.export",
+   "params": {
+    "path": "geometry/pedal-gas.glb",
+    "format": "glb",
+    "bodies": [
+     "PedalGasPad",
+     "PedalGasArm"
+    ],
+    "chord": 0.3
+   }
+  }
+ ]
+}

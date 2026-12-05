@@ -1,0 +1,1062 @@
+{
+  "frame": "car frame: metres, +x driver's left, +y up, +z forward, origin at the car centre on the road; SolidCraft models a car point (X, Y, Z) m at (1000 X, -1000 Z, 1000 Y) mm",
+  "eye": [
+    -0.38,
+    1.22,
+    -0.1
+  ],
+  "glanceEye": [
+    -0.38,
+    1.22,
+    0.0
+  ],
+  "solidcraftVersion": "solidcraft-cli 0.54.1",
+  "poseJsCheck": {
+    "file": "src/cockpit-pose.js",
+    "leverSide": 0.16,
+    "leverFore": 0.22,
+    "glancePitchDeg": 35.0,
+    "glanceLean": 0.1,
+    "gate": {
+      "1": [
+        1,
+        1
+      ],
+      "2": [
+        1,
+        -1
+      ],
+      "3": [
+        0,
+        1
+      ],
+      "4": [
+        0,
+        -1
+      ],
+      "N": [
+        0,
+        0
+      ],
+      "5": [
+        -1,
+        1
+      ],
+      "6": [
+        -1,
+        -1
+      ],
+      "R": [
+        -2,
+        -1
+      ]
+    },
+    "leverTiltFormula": "side = column * LEVER_SIDE, fore = row * LEVER_FORE",
+    "pedalTravel": 0.35,
+    "matchesFrame": true,
+    "problems": []
+  },
+  "files": {
+    "shell.glb": {
+      "bytes": 324656,
+      "sha256": "a1c5a0c8683b37e90253b1f58537dc067224753e097113d0dac16e666ee0399b",
+      "triangles": 9344,
+      "bboxMin": [
+        -1.06,
+        0.228,
+        -0.9
+      ],
+      "bboxMax": [
+        1.06,
+        1.73,
+        2.15
+      ],
+      "bodies": {
+        "Dash": {
+          "triangles": 838,
+          "materials": [
+            "dash-plastic"
+          ],
+          "bboxMin": [
+            -0.78,
+            0.6,
+            0.688
+          ],
+          "bboxMax": [
+            0.78,
+            0.925,
+            1.275
+          ]
+        },
+        "Binnacle": {
+          "triangles": 390,
+          "materials": [
+            "dash-plastic"
+          ],
+          "bboxMin": [
+            -0.58,
+            0.912,
+            0.68
+          ],
+          "bboxMax": [
+            -0.18,
+            1.035,
+            0.98
+          ]
+        },
+        "SteeringColumn": {
+          "triangles": 676,
+          "materials": [
+            "dash-plastic"
+          ],
+          "bboxMin": [
+            -0.555,
+            0.739967,
+            0.547148
+          ],
+          "bboxMax": [
+            -0.205,
+            0.877066,
+            0.731648
+          ]
+        },
+        "CentreConsole": {
+          "triangles": 4256,
+          "materials": [
+            "dash-plastic"
+          ],
+          "bboxMin": [
+            -0.118,
+            0.25,
+            -0.45
+          ],
+          "bboxMax": [
+            0.118,
+            0.6,
+            0.745
+          ]
+        },
+        "Floor": {
+          "triangles": 12,
+          "materials": [
+            "carpet"
+          ],
+          "bboxMin": [
+            -0.8,
+            0.228,
+            -0.9
+          ],
+          "bboxMax": [
+            0.8,
+            0.25,
+            1.0
+          ]
+        },
+        "Firewall": {
+          "triangles": 44,
+          "materials": [
+            "carpet"
+          ],
+          "bboxMin": [
+            -0.8,
+            0.228,
+            0.7
+          ],
+          "bboxMax": [
+            0.8,
+            0.6,
+            1.224
+          ]
+        },
+        "DoorPanelR": {
+          "triangles": 258,
+          "materials": [
+            "dash-plastic"
+          ],
+          "bboxMin": [
+            -0.835,
+            0.25,
+            -0.6
+          ],
+          "bboxMax": [
+            -0.69,
+            1.0,
+            1.212068
+          ]
+        },
+        "DoorPanelL": {
+          "triangles": 258,
+          "materials": [
+            "dash-plastic"
+          ],
+          "bboxMin": [
+            0.69,
+            0.25,
+            -0.6
+          ],
+          "bboxMax": [
+            0.835,
+            1.0,
+            1.212068
+          ]
+        },
+        "APillarR": {
+          "triangles": 432,
+          "materials": [
+            "dash-plastic"
+          ],
+          "bboxMin": [
+            -0.835,
+            1.0,
+            0.72162
+          ],
+          "bboxMax": [
+            -0.78,
+            1.705,
+            1.212068
+          ]
+        },
+        "APillarL": {
+          "triangles": 432,
+          "materials": [
+            "dash-plastic"
+          ],
+          "bboxMin": [
+            0.78,
+            1.0,
+            0.72162
+          ],
+          "bboxMax": [
+            0.835,
+            1.705,
+            1.212068
+          ]
+        },
+        "Headliner": {
+          "triangles": 16,
+          "materials": [
+            "headliner-fabric"
+          ],
+          "bboxMin": [
+            -0.835,
+            1.685,
+            -0.9
+          ],
+          "bboxMax": [
+            0.835,
+            1.73,
+            0.8
+          ]
+        },
+        "SunVisorR": {
+          "triangles": 264,
+          "materials": [
+            "headliner-fabric"
+          ],
+          "bboxMin": [
+            -0.53,
+            1.68,
+            0.6
+          ],
+          "bboxMax": [
+            -0.23,
+            1.698,
+            0.745
+          ]
+        },
+        "SunVisorL": {
+          "triangles": 264,
+          "materials": [
+            "headliner-fabric"
+          ],
+          "bboxMin": [
+            0.23,
+            1.68,
+            0.6
+          ],
+          "bboxMax": [
+            0.53,
+            1.698,
+            0.745
+          ]
+        },
+        "MirrorCentre": {
+          "triangles": 280,
+          "materials": [
+            "mirror-plastic"
+          ],
+          "bboxMin": [
+            -0.11,
+            1.602,
+            0.732
+          ],
+          "bboxMax": [
+            0.11,
+            1.685,
+            0.79
+          ]
+        },
+        "MirrorGlass": {
+          "triangles": 36,
+          "materials": [
+            "mirror-glass"
+          ],
+          "bboxMin": [
+            -1.038,
+            1.02,
+            0.7305
+          ],
+          "bboxMax": [
+            1.038,
+            1.656,
+            1.075
+          ]
+        },
+        "MirrorR": {
+          "triangles": 262,
+          "materials": [
+            "mirror-plastic"
+          ],
+          "bboxMin": [
+            -1.06,
+            1.01,
+            1.075
+          ],
+          "bboxMax": [
+            -0.83,
+            1.12,
+            1.145
+          ]
+        },
+        "MirrorL": {
+          "triangles": 262,
+          "materials": [
+            "mirror-plastic"
+          ],
+          "bboxMin": [
+            0.83,
+            1.01,
+            1.075
+          ],
+          "bboxMax": [
+            1.06,
+            1.12,
+            1.145
+          ]
+        },
+        "Hood": {
+          "triangles": 364,
+          "materials": [
+            "hood-paint"
+          ],
+          "bboxMin": [
+            -0.88,
+            0.758,
+            1.3
+          ],
+          "bboxMax": [
+            0.88,
+            0.93,
+            2.15
+          ]
+        }
+      }
+    },
+    "pedal-clutch.glb": {
+      "bytes": 27420,
+      "sha256": "ad0540ca1302635a0ce9f627d1d7ee0c2de78497ef189d86df110bbd35400fa6",
+      "triangles": 984,
+      "bboxMin": [
+        -0.255,
+        0.383007,
+        0.868029
+      ],
+      "bboxMax": [
+        -0.195,
+        0.589871,
+        1.01
+      ],
+      "bodies": {
+        "PedalClutchPad": {
+          "triangles": 12,
+          "materials": [
+            "rubber"
+          ],
+          "bboxMin": [
+            -0.255,
+            0.383007,
+            0.868029
+          ],
+          "bboxMax": [
+            -0.195,
+            0.452889,
+            0.903247
+          ]
+        },
+        "PedalClutchArm": {
+          "triangles": 972,
+          "materials": [
+            "metal"
+          ],
+          "bboxMin": [
+            -0.236,
+            0.404961,
+            0.886232
+          ],
+          "bboxMax": [
+            -0.214,
+            0.589871,
+            1.01
+          ]
+        }
+      }
+    },
+    "pedal-brake.glb": {
+      "bytes": 27412,
+      "sha256": "2f36ce50b6a464e5bd8133be3a143d32ec32caebfd7f298c3d9b29583290d195",
+      "triangles": 984,
+      "bboxMin": [
+        -0.425,
+        0.383007,
+        0.868029
+      ],
+      "bboxMax": [
+        -0.365,
+        0.589871,
+        1.01
+      ],
+      "bodies": {
+        "PedalBrakePad": {
+          "triangles": 12,
+          "materials": [
+            "rubber"
+          ],
+          "bboxMin": [
+            -0.425,
+            0.383007,
+            0.868029
+          ],
+          "bboxMax": [
+            -0.365,
+            0.452889,
+            0.903247
+          ]
+        },
+        "PedalBrakeArm": {
+          "triangles": 972,
+          "materials": [
+            "metal"
+          ],
+          "bboxMin": [
+            -0.406,
+            0.404961,
+            0.886232
+          ],
+          "bboxMax": [
+            -0.384,
+            0.589871,
+            1.01
+          ]
+        }
+      }
+    },
+    "pedal-gas.glb": {
+      "bytes": 25624,
+      "sha256": "2e2799a60f4a9ed07e0ac11e35bc875471520e07d93624f00205157a75184b4f",
+      "triangles": 910,
+      "bboxMin": [
+        -0.5325,
+        0.338562,
+        0.862044
+      ],
+      "bboxMax": [
+        -0.4875,
+        0.589885,
+        1.01
+      ],
+      "bodies": {
+        "PedalGasPad": {
+          "triangles": 12,
+          "materials": [
+            "rubber"
+          ],
+          "bboxMin": [
+            -0.5325,
+            0.338562,
+            0.862044
+          ],
+          "bboxMax": [
+            -0.4875,
+            0.441334,
+            0.909232
+          ]
+        },
+        "PedalGasArm": {
+          "triangles": 898,
+          "materials": [
+            "metal"
+          ],
+          "bboxMin": [
+            -0.521,
+            0.376961,
+            0.886232
+          ],
+          "bboxMax": [
+            -0.499,
+            0.589885,
+            1.01
+          ]
+        }
+      }
+    }
+  },
+  "totalTriangles": 12222,
+  "triangleBudget": 60000,
+  "pedals": {
+    "PedalClutch": {
+      "file": "pedal-clutch.glb",
+      "parts": {
+        "PedalClutchPad": "rubber",
+        "PedalClutchArm": "metal"
+      },
+      "pivot": [
+        -0.225,
+        0.579935,
+        1.0
+      ],
+      "axis": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "padTopRest": [
+        -0.225,
+        0.452889,
+        0.891971
+      ],
+      "padTopFull": [
+        -0.225,
+        0.423549,
+        0.942084
+      ],
+      "padWidthMm": 60.0,
+      "padTopSeenRest": 1.0,
+      "padTopPixelRest": [
+        569.3,
+        413.2
+      ],
+      "padTopSeenFull": 1.0,
+      "padTopPixelFull": [
+        572.7,
+        408.7
+      ]
+    },
+    "PedalBrake": {
+      "file": "pedal-brake.glb",
+      "parts": {
+        "PedalBrakePad": "rubber",
+        "PedalBrakeArm": "metal"
+      },
+      "pivot": [
+        -0.395,
+        0.579935,
+        1.0
+      ],
+      "axis": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "padTopRest": [
+        -0.395,
+        0.452889,
+        0.891971
+      ],
+      "padTopFull": [
+        -0.395,
+        0.423549,
+        0.942084
+      ],
+      "padWidthMm": 60.0,
+      "padTopSeenRest": 1.0,
+      "padTopPixelRest": [
+        646.8,
+        413.2
+      ],
+      "padTopSeenFull": 1.0,
+      "padTopPixelFull": [
+        646.5,
+        408.7
+      ]
+    },
+    "PedalGas": {
+      "file": "pedal-gas.glb",
+      "parts": {
+        "PedalGasPad": "rubber",
+        "PedalGasArm": "metal"
+      },
+      "pivot": [
+        -0.51,
+        0.579942,
+        1.0
+      ],
+      "axis": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "padTopRest": [
+        -0.51,
+        0.441334,
+        0.897956
+      ],
+      "padTopFull": [
+        -0.51,
+        0.414747,
+        0.951671
+      ],
+      "padWidthMm": 45.0,
+      "padTopSeenRest": 1.0,
+      "padTopPixelRest": [
+        698.7,
+        415.4
+      ],
+      "padTopSeenFull": 1.0,
+      "padTopPixelFull": [
+        695.9,
+        408.9
+      ]
+    }
+  },
+  "pedalTravelRad": 0.35,
+  "sightline": {
+    "floorDeg": -10.5,
+    "gated": [
+      "Dash",
+      "Binnacle"
+    ],
+    "definition": "worstDeg = the largest atan2(y - eyeY, z - eyeZ) over every vertex of the body: the angle in the car's vertical y-z plane, as the S1 brief prescribed (atan((y - 1.22) / (z + 0.10)), sample-brief.md). trueElevation = atan2(y - eyeY, horizontal distance), the angle above the horizontal plane. views.* = per head yaw (0, +63 toward +x, -63) the largest angle in that camera's vertical plane, atan2(y - eyeY, depth along the yawed forward), over vertices inside its horizontal field of view, with the true elevation of that point. Only Dash and Binnacle are gated (Ruling 20).",
+    "bodies": {
+      "Dash": {
+        "worstDeg": -12.109,
+        "at": [
+          0.78,
+          0.925,
+          1.275
+        ],
+        "gated": true,
+        "underFloor": true,
+        "trueElevationWorst": {
+          "deg": -9.313,
+          "at": [
+            0.78,
+            0.925,
+            1.275
+          ]
+        },
+        "views": {
+          "yaw0": {
+            "worstDeg": -12.109,
+            "at": [
+              0.78,
+              0.925,
+              1.275
+            ],
+            "trueElevationDeg": -9.313
+          },
+          "yawPlus63": {
+            "worstDeg": -10.09,
+            "at": [
+              0.78,
+              0.925,
+              1.275
+            ],
+            "trueElevationDeg": -9.313
+          },
+          "yawMinus63": {
+            "worstDeg": -16.743,
+            "at": [
+              -0.78,
+              0.925,
+              1.275
+            ],
+            "trueElevationDeg": -11.64
+          }
+        }
+      },
+      "Binnacle": {
+        "worstDeg": -13.343,
+        "at": [
+          -0.195,
+          1.035,
+          0.68
+        ],
+        "gated": true,
+        "underFloor": true,
+        "trueElevationWorst": {
+          "deg": -12.995,
+          "at": [
+            -0.195,
+            1.035,
+            0.68
+          ]
+        },
+        "views": {
+          "yaw0": {
+            "worstDeg": -13.343,
+            "at": [
+              -0.195,
+              1.035,
+              0.68
+            ],
+            "trueElevationDeg": -12.995
+          },
+          "yawPlus63": {
+            "worstDeg": -19.561,
+            "at": [
+              -0.189479,
+              1.033826,
+              0.680191
+            ],
+            "trueElevationDeg": -13.051
+          },
+          "yawMinus63": {
+            "worstDeg": -19.561,
+            "at": [
+              -0.570521,
+              1.033826,
+              0.680191
+            ],
+            "trueElevationDeg": -13.051
+          }
+        }
+      },
+      "Hood": {
+        "worstDeg": -10.623,
+        "at": [
+          -0.85,
+          0.798,
+          2.15
+        ],
+        "gated": false,
+        "underFloor": true,
+        "trueElevationWorst": {
+          "deg": -8.844,
+          "at": [
+            0.855459,
+            0.929493,
+            1.3
+          ]
+        },
+        "views": {
+          "yaw0": {
+            "worstDeg": -10.623,
+            "at": [
+              -0.85,
+              0.798,
+              2.15
+            ],
+            "trueElevationDeg": -10.403
+          },
+          "yawPlus63": {
+            "worstDeg": -9.498,
+            "at": [
+              0.855459,
+              0.929493,
+              1.3
+            ],
+            "trueElevationDeg": -8.844
+          },
+          "yawMinus63": {
+            "worstDeg": -15.337,
+            "at": [
+              -0.855459,
+              0.929493,
+              1.3
+            ],
+            "trueElevationDeg": -11.116
+          }
+        }
+      }
+    }
+  },
+  "clusterSeenFromEye": {
+    "NeedleTemp": 1.0,
+    "NeedleVolt": 1.0,
+    "NeedleRpm": 1.0,
+    "NeedleSpeedo": 1.0,
+    "NeedleOil": 1.0,
+    "NeedleFuel": 1.0,
+    "ClusterLampRedOff": 1.0,
+    "ClusterLampBlueOff": 1.0,
+    "ClusterLampYellowOff": 1.0,
+    "ClusterLampGreenOff": 1.0
+  },
+  "bootSeat": {
+    "pocket": true,
+    "centre": [
+      -0.030044,
+      0.271835
+    ],
+    "pocketFloorY": 0.534,
+    "consoleTopY": 0.545,
+    "sideGapUnit": "mm",
+    "sideGapMin": 1.19,
+    "sideGapMinAtDeg": 132,
+    "sideGapMax": 1.78,
+    "sideGapMaxAtDeg": 236,
+    "sideGapMedian": 1.37,
+    "floorSeenFraction": {
+      "glanceYaw0": 0.036,
+      "glanceYawPlus63": 0.0925
+    },
+    "floorPointsInPocket": 46424,
+    "perGear": {
+      "N": {
+        "glanceYaw0": 0.0336,
+        "glanceYawPlus63": 0.0896,
+        "openFloorPoints": 4587,
+        "seenFromEyeAnyDirection": 0.0896
+      },
+      "1": {
+        "glanceYaw0": 0.0341,
+        "glanceYawPlus63": 0.0894,
+        "openFloorPoints": 4631,
+        "seenFromEyeAnyDirection": 0.0894
+      },
+      "2": {
+        "glanceYaw0": 0.032,
+        "glanceYawPlus63": 0.0869,
+        "openFloorPoints": 4559,
+        "seenFromEyeAnyDirection": 0.0869
+      },
+      "3": {
+        "glanceYaw0": 0.0358,
+        "glanceYawPlus63": 0.091,
+        "openFloorPoints": 4635,
+        "seenFromEyeAnyDirection": 0.091
+      },
+      "4": {
+        "glanceYaw0": 0.0321,
+        "glanceYawPlus63": 0.0872,
+        "openFloorPoints": 4553,
+        "seenFromEyeAnyDirection": 0.0872
+      },
+      "5": {
+        "glanceYaw0": 0.036,
+        "glanceYawPlus63": 0.0925,
+        "openFloorPoints": 4636,
+        "seenFromEyeAnyDirection": 0.0925
+      },
+      "6": {
+        "glanceYaw0": 0.0335,
+        "glanceYawPlus63": 0.0897,
+        "openFloorPoints": 4562,
+        "seenFromEyeAnyDirection": 0.0897
+      },
+      "R": {
+        "glanceYaw0": 0.0346,
+        "glanceYawPlus63": 0.091,
+        "openFloorPoints": 4573,
+        "seenFromEyeAnyDirection": 0.091
+      }
+    },
+    "baseToFloorMm": 1.0,
+    "method": "Side gap: horizontal and radial about the centre of the boot's foot. Per one-degree sector it is the pocket wall's radius (horizontal rays cast at three heights in the pocket, against the exported console) minus the boot's furthest point in that sector between the pocket floor and the console top. The wall is read at each boot point's own angle, so the sector edges add no error. Open floor: pocket-floor points (console faces at the floor height, 1 mm apart) outside the boot's plan outline. Seen: no triangle of any part between the glance-down eye and the point, and the point inside the frame of the view (68 deg vertical FOV, 1280x720, pitch -35 deg, head yaw 0 or +63 deg toward +x). "
+  },
+  "clearance": {
+    "note": "gapMm = smallest gap: surfaces sampled every 2 mm, and gaps under 5 mm measured again from corners and edge points every 0.5 mm to triangles (exact to about 0.25 mm); cuttingEdges = edges of one mesh through a triangle of the other; only pairs closer than 30 mm are listed. Not wheelSweptAboutAxis: see wheelSweptNote",
+    "wheelSweptNote": "wheelSweptAboutAxis is sampled, not refined: the wheel surface every 1 mm with its (along, radius) points rounded to a 0.5 mm grid, the shell every 2 mm. The rounding can make a gap read up to 0.36 mm small; missed nearest points can only make it read larger, by up to about the sample spacing (Task 3c item 8c: 2.0 mm reported where about 2.2 mm is true)",
+    "wheelSweptAboutAxis": {
+      "SteeringColumn": {
+        "gapMm": 2.0,
+        "touches": false
+      }
+    },
+    "leverAndBootIn8Gears": {
+      "CentreConsole": {
+        "gapMm": 1.0,
+        "gear": "N",
+        "cuttingEdges": 0,
+        "cuttingGear": null
+      }
+    },
+    "seats": {
+      "CentreConsole": {
+        "gapMm": 9.0,
+        "cuttingEdges": 0
+      },
+      "Floor": {
+        "gapMm": 11.8,
+        "cuttingEdges": 0
+      },
+      "DoorPanelR": {
+        "gapMm": 17.4,
+        "cuttingEdges": 0
+      },
+      "DoorPanelL": {
+        "gapMm": 17.4,
+        "cuttingEdges": 0
+      }
+    },
+    "cluster": {
+      "Dash": {
+        "gapMm": 11.8,
+        "cuttingEdges": 0
+      },
+      "Binnacle": {
+        "gapMm": 14.55,
+        "cuttingEdges": 0
+      }
+    },
+    "pedals": {
+      "PedalClutch-Floor": {
+        "gapMm": null,
+        "state": null,
+        "cuttingEdges": 0,
+        "cuttingState": null
+      },
+      "PedalClutch-Firewall": {
+        "gapMm": null,
+        "state": null,
+        "cuttingEdges": 0,
+        "cuttingState": null
+      },
+      "PedalClutch-SteeringColumn": {
+        "gapMm": null,
+        "state": null,
+        "cuttingEdges": 0,
+        "cuttingState": null
+      },
+      "PedalClutch-Dash": {
+        "gapMm": 10.0,
+        "state": "full",
+        "cuttingEdges": 0,
+        "cuttingState": null
+      },
+      "PedalClutch-CentreConsole": {
+        "gapMm": null,
+        "state": null,
+        "cuttingEdges": 0,
+        "cuttingState": null
+      },
+      "PedalClutch-PedalGas": {
+        "gapMm": null,
+        "state": null,
+        "cuttingEdges": 0,
+        "cuttingState": null
+      },
+      "PedalBrake-Floor": {
+        "gapMm": null,
+        "state": null,
+        "cuttingEdges": 0,
+        "cuttingState": null
+      },
+      "PedalBrake-Firewall": {
+        "gapMm": null,
+        "state": null,
+        "cuttingEdges": 0,
+        "cuttingState": null
+      },
+      "PedalBrake-SteeringColumn": {
+        "gapMm": null,
+        "state": null,
+        "cuttingEdges": 0,
+        "cuttingState": null
+      },
+      "PedalBrake-Dash": {
+        "gapMm": 10.0,
+        "state": "full",
+        "cuttingEdges": 0,
+        "cuttingState": null
+      },
+      "PedalBrake-CentreConsole": {
+        "gapMm": null,
+        "state": null,
+        "cuttingEdges": 0,
+        "cuttingState": null
+      },
+      "PedalBrake-PedalClutch": {
+        "gapMm": null,
+        "state": null,
+        "cuttingEdges": 0,
+        "cuttingState": null
+      },
+      "PedalBrake-PedalGas": {
+        "gapMm": null,
+        "state": null,
+        "cuttingEdges": 0,
+        "cuttingState": null
+      },
+      "PedalGas-Floor": {
+        "gapMm": null,
+        "state": null,
+        "cuttingEdges": 0,
+        "cuttingState": null
+      },
+      "PedalGas-Firewall": {
+        "gapMm": null,
+        "state": null,
+        "cuttingEdges": 0,
+        "cuttingState": null
+      },
+      "PedalGas-SteeringColumn": {
+        "gapMm": null,
+        "state": null,
+        "cuttingEdges": 0,
+        "cuttingState": null
+      },
+      "PedalGas-Dash": {
+        "gapMm": 10.0,
+        "state": "full",
+        "cuttingEdges": 0,
+        "cuttingState": null
+      },
+      "PedalGas-CentreConsole": {
+        "gapMm": null,
+        "state": null,
+        "cuttingEdges": 0,
+        "cuttingState": null
+      }
+    }
+  },
+  "aPillars": {
+    "APillarL": {
+      "widthDegMinMedianMax": [
+        2.34,
+        2.47,
+        2.54
+      ],
+      "widthMmMinMedianMax": [
+        69.0,
+        69.1,
+        69.5
+      ],
+      "innerFaceAbsX": 0.78
+    },
+    "APillarR": {
+      "widthDegMinMedianMax": [
+        3.02,
+        3.34,
+        3.52
+      ],
+      "widthMmMinMedianMax": [
+        67.0,
+        67.2,
+        67.9
+      ],
+      "innerFaceAbsX": 0.78
+    }
+  },
+  "centreMirror": {
+    "lowestY": 1.602,
+    "oldMirrorY": 1.6
+  },
+  "headroom": {
+    "headlinerUndersideY": 1.685,
+    "mustBeAboveY": 1.2677
+  },
+  "rebuild": "bash assets/cockpit/src/solidcraft/rebuild.sh",
+  "rebuildNote": "rebuild.sh, all in a temp folder: blender/boot_outline.py traces the boot foot into boot-outline.json; build_kokpit.py writes build.json; solidcraft-cli replays s1-sample.json (the s1 sample design as a script), then build.json, and saves kokpit.sc; export.json exports one glb per file (format glb, its body list, chord 0.3 mm); this script checks them. Only when everything passed are kokpit.sc, the glbs, shell.json, build.json and boot-outline.json copied into assets/cockpit/src/.",
+  "checksFailed": []
+}

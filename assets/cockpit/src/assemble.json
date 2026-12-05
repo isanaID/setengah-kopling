@@ -1,0 +1,1222 @@
+{
+  "frame": "glTF: metres, +y up, +z forward, +x = driver's left; every node baked, no root transform",
+  "rebuild": "/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 --python assets/cockpit/src/blender/assemble.py -- --cc0 <folder with the unpacked CC0 maps>",
+  "inputs": {
+    "assets/cockpit/lever.glb": "8c02b819682a9e2a1cfa576aafbf19c1c83fcf04a9d6d2537cc4bf32d5d65d5e",
+    "assets/cockpit/src/geometry/pedal-brake.glb": "2f36ce50b6a464e5bd8133be3a143d32ec32caebfd7f298c3d9b29583290d195",
+    "assets/cockpit/src/geometry/pedal-clutch.glb": "ad0540ca1302635a0ce9f627d1d7ee0c2de78497ef189d86df110bbd35400fa6",
+    "assets/cockpit/src/geometry/pedal-gas.glb": "2e2799a60f4a9ed07e0ac11e35bc875471520e07d93624f00205157a75184b4f",
+    "assets/cockpit/src/geometry/shell.glb": "a1c5a0c8683b37e90253b1f58537dc067224753e097113d0dac16e666ee0399b",
+    "assets/cockpit/src/geometry/shell.json": "6ee6aef3f7289d582e1113e7182a22fc47e72f8fb78104cd41ded2676b3335dd",
+    "assets/cockpit/src/parts/boot.glb": "1cc1d61d0a668a48955b9789323477bf4f07d4e37951dc01b85fc015156e05ab",
+    "assets/cockpit/src/parts/cluster.glb": "f68c5765949d762408850011fb134471acca93c0c5908b8dfc811c749160a43c",
+    "assets/cockpit/src/parts/parts.json": "e699295848990930d8bf27854e78249a97764e6028a1e068656f0dbcaf4d7b44",
+    "assets/cockpit/src/parts/seats.glb": "79dec8691f5c5b889db478f8ca43d3242cf6f3ee84f2f133c724b4502dba5609",
+    "assets/cockpit/wheel.glb": "483ad884a1b4ec14de34c3bdd570020d3a967b4929e185d174706a4c342950c9",
+    "src/render-look.js": "94c7c0e87e726d8796ebb3b532f8e7383fb2216a6f9c61587f514007a412ba06",
+    "src/sky-env.js": "254588aa01e6cab0f14e231e828b1c15a4a2673e3406df5ddb9b79964424c2cb",
+    "src/world-scene.js": "cb173ee66b61af4f5e7d442f404200b354ea2701881d9e7732a4f7b1979c2f7c"
+  },
+  "cc0Maps": {
+    "Plastic012B_1K-JPG_Color.jpg": "77ed8af9ae851c8b7ebf4514cab07743b392ab3e35de7710846fc50a4cbd9906",
+    "Plastic012B_1K-JPG_NormalGL.jpg": "ec17d7f07c57c2bcc855157396c6200e5da9451d97e0790a85a3e8a1d4668ff2",
+    "Plastic012B_1K-JPG_Roughness.jpg": "a8460082c37bcafc76e712b6548312b7a1c21f8abb293b7eb402dcc5b69deb00",
+    "Fabric030_1K-JPG_Color.jpg": "6388762708722de48cdbdfb4878b9ae6d8012de5948d564006067b629f0b84ef",
+    "Fabric030_1K-JPG_NormalGL.jpg": "c9a8f4ff15527af0b226b8a8840405f944c45a32c2e4462864d3b0136827e6e2",
+    "Fabric030_1K-JPG_Roughness.jpg": "221bf708cb614b01ae83b856376fa79fff22dc249d8a397ab0f89dd3b7fe6da6",
+    "Fabric034_1K-JPG_Color.jpg": "23d4da86236b98235a493d5ab9a79f0345d041fc721544fd5f148a76d96d1f01",
+    "Fabric034_1K-JPG_NormalGL.jpg": "2e8bcb8be56ff6f1f529ac0d9f798120210e54d98adc7e3d437904cf9287ce94",
+    "Fabric034_1K-JPG_Roughness.jpg": "768c4d09770b4198a7525d406e30c3a4c1197846a14e4cd67132fa91c7065893",
+    "Metal011_1K-JPG_Color.jpg": "8e7823f54208e8765e4ceaf9221ccc475710cb80e6dfe39c89bca3ea9023aa6f",
+    "Metal011_1K-JPG_NormalGL.jpg": "e9f4e6eae2c860538f1fdd0ed88d06b606deb13e0a342a392c914130bc138249",
+    "Metal011_1K-JPG_Roughness.jpg": "14e89c4d658bb67e1eca246bc404c37ea06a227aa7a877730d4d28827cb7fa7b",
+    "rubber_tiles_diff_1k.jpg": "07c66caf17f14b1eae8a60bfd11a3b00a88af0101d51aab370609a2f13bb8c04",
+    "rubber_tiles_nor_gl_1k.jpg": "9d030b6b52c039af437e5bd58590bf0b8abfbead85c02567211a341d292e5aa5",
+    "rubber_tiles_rough_1k.jpg": "a5b1f7f48bcb1d7d4d6ac87e19a0566a58b097e29292704649c46da60dc207a4"
+  },
+  "materials": [
+    {
+      "material": "CabinPlastic",
+      "bodies": [
+        "Dash",
+        "Binnacle",
+        "SteeringColumn",
+        "CentreConsole",
+        "APillarL",
+        "APillarR",
+        "DoorPanelL",
+        "DoorPanelR"
+      ],
+      "source": "ambientCG Plastic012B",
+      "tileM": 0.12,
+      "baseColorFactor": [
+        1,
+        1,
+        1
+      ],
+      "roughnessGainInImage": 1.2
+    },
+    {
+      "material": "HeadlinerFabric",
+      "bodies": [
+        "Headliner",
+        "SunVisorL/R faces looking down"
+      ],
+      "source": "ambientCG Fabric030",
+      "tileM": 0.25,
+      "colorGainInImage": 4.6,
+      "baseColorFactor": [
+        0.7358,
+        0.4934,
+        1.0
+      ],
+      "tintFor": "light on a face looking straight down (game_light)"
+    },
+    {
+      "material": "SunVisorEdge",
+      "bodies": [
+        "SunVisorL/R faces with normal up > -0.5"
+      ],
+      "source": "ambientCG Fabric030",
+      "tileM": 0.25,
+      "colorGainInImage": 4.6,
+      "baseColorFactor": [
+        1.0,
+        0.6987,
+        0.5482
+      ],
+      "tintFor": "light on a face looking sideways (game_light)"
+    },
+    {
+      "material": "MirrorHousing",
+      "bodies": [
+        "MirrorCentre",
+        "MirrorL",
+        "MirrorR"
+      ],
+      "source": "ambientCG Plastic012B",
+      "tileM": 0.12,
+      "baseColorFactor": [
+        0.45,
+        0.45,
+        0.45
+      ]
+    },
+    {
+      "material": "MirrorGlassDark",
+      "bodies": [
+        "MirrorGlass"
+      ],
+      "source": "plain 8 px white JPEG",
+      "tileM": 0.12,
+      "baseColorFactor": [
+        0.02,
+        0.022,
+        0.025
+      ],
+      "roughness": 0.05
+    },
+    {
+      "material": "Carpet",
+      "bodies": [
+        "Floor",
+        "Firewall"
+      ],
+      "source": "ambientCG Fabric034",
+      "tileM": 0.25,
+      "baseColorFactor": [
+        0.05,
+        0.05,
+        0.05
+      ]
+    },
+    {
+      "material": "HoodPaint",
+      "bodies": [
+        "Hood"
+      ],
+      "source": "plain 8 px white JPEG",
+      "tileM": 0.5,
+      "baseColorFactor": [
+        0.0242,
+        0.1144,
+        0.4233
+      ],
+      "roughness": 0.35
+    },
+    {
+      "material": "PedalRubber",
+      "bodies": [
+        "PedalClutchPad",
+        "PedalBrakePad",
+        "PedalGasPad"
+      ],
+      "source": "Poly Haven rubber_tiles 1k",
+      "tileM": 2.0,
+      "colorGainInImage": 8.0,
+      "baseColorFactor": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "material": "PedalMetal",
+      "bodies": [
+        "PedalClutchArm",
+        "PedalBrakeArm",
+        "PedalGasArm"
+      ],
+      "source": "ambientCG Metal011",
+      "tileM": 0.1,
+      "baseColorFactor": [
+        0.3,
+        0.3,
+        0.32
+      ],
+      "metallic": 1.0,
+      "roughnessScale": 0.7
+    }
+  ],
+  "gameLight": {
+    "files": {
+      "look": "src/render-look.js",
+      "sky": "src/sky-env.js",
+      "world": "src/world-scene.js"
+    },
+    "hemiSky": "0xdfefff",
+    "hemiGround": "0x4a5a3a",
+    "hemiIntensity": 1.1,
+    "hemiIntensityInConstructor": 1.1,
+    "sunColor": "0xfff3df",
+    "sunIntensity": 1.6,
+    "sunIntensityInConstructor": 1.6,
+    "sunRaw": [
+      -80.0,
+      120.0,
+      -40.0
+    ],
+    "tone": "aces",
+    "exposure": 1.15,
+    "envZenith": "0x7fa8d6",
+    "envHorizon": "0xa9c9e8",
+    "envGround": "0x4a5a3a",
+    "envSunColor": "0xfff3df"
+  },
+  "outputs": {
+    "cockpit.glb": {
+      "bytes": 6563668,
+      "triangles": 40924,
+      "bboxMin": [
+        -1.06,
+        0.228,
+        -0.9
+      ],
+      "bboxMax": [
+        1.06,
+        1.73,
+        2.15
+      ],
+      "nodes": [
+        {
+          "node": "GearBoot",
+          "material": "GearBoot",
+          "triangles": 3948
+        },
+        {
+          "node": "Cluster",
+          "material": "ClusterGloss",
+          "triangles": 4800
+        },
+        {
+          "node": "Cluster",
+          "material": "ClusterHousing",
+          "triangles": 7296
+        },
+        {
+          "node": "Cluster",
+          "material": "ClusterRing",
+          "triangles": 1728
+        },
+        {
+          "node": "Cluster",
+          "material": "ClusterDrum",
+          "triangles": 1200
+        },
+        {
+          "node": "ClusterFaces",
+          "material": "ClusterFace",
+          "triangles": 1328
+        },
+        {
+          "node": "ClusterFaces",
+          "material": "ClusterLampRedOff",
+          "triangles": 352
+        },
+        {
+          "node": "ClusterFaces",
+          "material": "ClusterLampBlueOff",
+          "triangles": 160
+        },
+        {
+          "node": "ClusterFaces",
+          "material": "ClusterLampYellowOff",
+          "triangles": 208
+        },
+        {
+          "node": "ClusterFaces",
+          "material": "ClusterLampGreenOff",
+          "triangles": 224
+        },
+        {
+          "node": "ClusterFaces",
+          "material": "ClusterGloss",
+          "triangles": 1440
+        },
+        {
+          "node": "ClusterGlass",
+          "material": "ClusterGlass",
+          "triangles": 240
+        },
+        {
+          "node": "SeatDriver",
+          "material": "SeatFabric",
+          "triangles": 4328
+        },
+        {
+          "node": "SeatPassenger",
+          "material": "SeatFabric",
+          "triangles": 4328
+        },
+        {
+          "node": "Dash",
+          "material": "CabinPlastic",
+          "triangles": 838
+        },
+        {
+          "node": "Binnacle",
+          "material": "CabinPlastic",
+          "triangles": 390
+        },
+        {
+          "node": "SteeringColumn",
+          "material": "CabinPlastic",
+          "triangles": 676
+        },
+        {
+          "node": "CentreConsole",
+          "material": "CabinPlastic",
+          "triangles": 4256
+        },
+        {
+          "node": "Floor",
+          "material": "Carpet",
+          "triangles": 12
+        },
+        {
+          "node": "Firewall",
+          "material": "Carpet",
+          "triangles": 44
+        },
+        {
+          "node": "DoorPanelR",
+          "material": "CabinPlastic",
+          "triangles": 258
+        },
+        {
+          "node": "DoorPanelL",
+          "material": "CabinPlastic",
+          "triangles": 258
+        },
+        {
+          "node": "APillarR",
+          "material": "CabinPlastic",
+          "triangles": 432
+        },
+        {
+          "node": "APillarL",
+          "material": "CabinPlastic",
+          "triangles": 432
+        },
+        {
+          "node": "Headliner",
+          "material": "HeadlinerFabric",
+          "triangles": 16
+        },
+        {
+          "node": "SunVisorR",
+          "material": "HeadlinerFabric",
+          "triangles": 60
+        },
+        {
+          "node": "SunVisorR",
+          "material": "SunVisorEdge",
+          "triangles": 204
+        },
+        {
+          "node": "SunVisorL",
+          "material": "HeadlinerFabric",
+          "triangles": 60
+        },
+        {
+          "node": "SunVisorL",
+          "material": "SunVisorEdge",
+          "triangles": 204
+        },
+        {
+          "node": "MirrorCentre",
+          "material": "MirrorHousing",
+          "triangles": 280
+        },
+        {
+          "node": "MirrorGlass",
+          "material": "MirrorGlassDark",
+          "triangles": 36
+        },
+        {
+          "node": "MirrorR",
+          "material": "MirrorHousing",
+          "triangles": 262
+        },
+        {
+          "node": "MirrorL",
+          "material": "MirrorHousing",
+          "triangles": 262
+        },
+        {
+          "node": "Hood",
+          "material": "HoodPaint",
+          "triangles": 364
+        }
+      ],
+      "materials": [
+        {
+          "name": "GearBoot",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false,
+          "metallicFactor": 0
+        },
+        {
+          "name": "ClusterGloss",
+          "alphaMode": "OPAQUE",
+          "doubleSided": true,
+          "metallicFactor": 0
+        },
+        {
+          "name": "ClusterHousing",
+          "alphaMode": "OPAQUE",
+          "doubleSided": true,
+          "metallicFactor": 0
+        },
+        {
+          "name": "ClusterRing",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false,
+          "metallicFactor": 1.0
+        },
+        {
+          "name": "ClusterDrum",
+          "alphaMode": "OPAQUE",
+          "doubleSided": true,
+          "metallicFactor": 0
+        },
+        {
+          "name": "ClusterFace",
+          "alphaMode": "MASK",
+          "doubleSided": false,
+          "metallicFactor": 0
+        },
+        {
+          "name": "ClusterLampRedOff",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false,
+          "metallicFactor": 0
+        },
+        {
+          "name": "ClusterLampBlueOff",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false,
+          "metallicFactor": 0
+        },
+        {
+          "name": "ClusterLampYellowOff",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false,
+          "metallicFactor": 0
+        },
+        {
+          "name": "ClusterLampGreenOff",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false,
+          "metallicFactor": 0
+        },
+        {
+          "name": "ClusterGlass",
+          "alphaMode": "BLEND",
+          "doubleSided": false,
+          "metallicFactor": 0
+        },
+        {
+          "name": "SeatFabric",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false,
+          "metallicFactor": 0
+        },
+        {
+          "name": "CabinPlastic",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false,
+          "metallicFactor": 0
+        },
+        {
+          "name": "Carpet",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false,
+          "metallicFactor": 0
+        },
+        {
+          "name": "HeadlinerFabric",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false,
+          "metallicFactor": 0
+        },
+        {
+          "name": "SunVisorEdge",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false,
+          "metallicFactor": 0
+        },
+        {
+          "name": "MirrorHousing",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false,
+          "metallicFactor": 0
+        },
+        {
+          "name": "MirrorGlassDark",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false,
+          "metallicFactor": 0
+        },
+        {
+          "name": "HoodPaint",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false,
+          "metallicFactor": 0
+        }
+      ],
+      "textures": [
+        {
+          "name": "Leather031_1K-JPG_1024_NormalGL",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 167049
+        },
+        {
+          "name": "Leather031_1K-JPG_1024_Color",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 219693
+        },
+        {
+          "name": "Leather031_1K-JPG_1024_ORM_m0",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 484971
+        },
+        {
+          "name": "Plastic012B_1K-JPG_1024_NormalGL",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 164610
+        },
+        {
+          "name": "Plastic012B_1K-JPG_1024_Color",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 60558
+        },
+        {
+          "name": "Plastic012B_1K-JPG_1024_ORM_m0",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 132833
+        },
+        {
+          "name": "Plastic012B_1K-JPG_1024_ORM_m0_r120",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 158110
+        },
+        {
+          "name": "Metal011_1K-JPG_1024_NormalGL",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 45116
+        },
+        {
+          "name": "Metal011_1K-JPG_1024_Color",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 122410
+        },
+        {
+          "name": "Metal011_1K-JPG_1024_ORM_m100",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 98355
+        },
+        {
+          "name": "Plastic012B_1K-JPG_1024_ORM_m0_r175",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 215155
+        },
+        {
+          "name": "cluster-dials",
+          "mime": "image/png",
+          "width": 2048,
+          "height": 1024,
+          "bytes": 156214
+        },
+        {
+          "name": "cluster-lamp-icons",
+          "mime": "image/png",
+          "width": 512,
+          "height": 512,
+          "bytes": 25616
+        },
+        {
+          "name": "cluster-glass-white",
+          "mime": "image/jpeg",
+          "width": 8,
+          "height": 8,
+          "bytes": 645
+        },
+        {
+          "name": "Fabric030_1K-JPG_1024_NormalGL",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 667896
+        },
+        {
+          "name": "Fabric030_1K-JPG_1024_Color",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 426009
+        },
+        {
+          "name": "Fabric030_1K-JPG_1024_ORM_m0",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 435879
+        },
+        {
+          "name": "Fabric034_1K-JPG_1024_NormalGL",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 371877
+        },
+        {
+          "name": "Fabric034_1K-JPG_1024_Color",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 290598
+        },
+        {
+          "name": "Fabric034_1K-JPG_1024_ORM_m0",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 250999
+        },
+        {
+          "name": "Fabric030-light_1024_Color",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 558684
+        }
+      ]
+    },
+    "pedal-clutch.glb": {
+      "bytes": 650388,
+      "triangles": 984,
+      "bboxMin": [
+        -0.255,
+        0.383,
+        0.868
+      ],
+      "bboxMax": [
+        -0.195,
+        0.5899,
+        1.01
+      ],
+      "nodes": [
+        {
+          "node": "PedalClutchPad",
+          "material": "PedalRubber",
+          "triangles": 12
+        },
+        {
+          "node": "PedalClutchArm",
+          "material": "PedalMetal",
+          "triangles": 972
+        }
+      ],
+      "materials": [
+        {
+          "name": "PedalRubber",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false,
+          "metallicFactor": 0
+        },
+        {
+          "name": "PedalMetal",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false,
+          "metallicFactor": 1.0
+        }
+      ],
+      "textures": [
+        {
+          "name": "rubber_tiles-light_1024_NormalGL",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 82750
+        },
+        {
+          "name": "rubber_tiles-light_1024_Color",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 133092
+        },
+        {
+          "name": "rubber_tiles-light_1024_ORM_m0",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 139675
+        },
+        {
+          "name": "Metal011_1K-JPG_1024_NormalGL",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 45116
+        },
+        {
+          "name": "Metal011_1K-JPG_1024_Color",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 122410
+        },
+        {
+          "name": "Metal011_1K-JPG_1024_ORM_m100",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 98355
+        }
+      ]
+    },
+    "pedal-brake.glb": {
+      "bytes": 650384,
+      "triangles": 984,
+      "bboxMin": [
+        -0.425,
+        0.383,
+        0.868
+      ],
+      "bboxMax": [
+        -0.365,
+        0.5899,
+        1.01
+      ],
+      "nodes": [
+        {
+          "node": "PedalBrakePad",
+          "material": "PedalRubber",
+          "triangles": 12
+        },
+        {
+          "node": "PedalBrakeArm",
+          "material": "PedalMetal",
+          "triangles": 972
+        }
+      ],
+      "materials": [
+        {
+          "name": "PedalRubber",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false,
+          "metallicFactor": 0
+        },
+        {
+          "name": "PedalMetal",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false,
+          "metallicFactor": 1.0
+        }
+      ],
+      "textures": [
+        {
+          "name": "rubber_tiles-light_1024_NormalGL",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 82750
+        },
+        {
+          "name": "rubber_tiles-light_1024_Color",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 133092
+        },
+        {
+          "name": "rubber_tiles-light_1024_ORM_m0",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 139675
+        },
+        {
+          "name": "Metal011_1K-JPG_1024_NormalGL",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 45116
+        },
+        {
+          "name": "Metal011_1K-JPG_1024_Color",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 122410
+        },
+        {
+          "name": "Metal011_1K-JPG_1024_ORM_m100",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 98355
+        }
+      ]
+    },
+    "pedal-gas.glb": {
+      "bytes": 648684,
+      "triangles": 910,
+      "bboxMin": [
+        -0.5325,
+        0.3386,
+        0.862
+      ],
+      "bboxMax": [
+        -0.4875,
+        0.5899,
+        1.01
+      ],
+      "nodes": [
+        {
+          "node": "PedalGasPad",
+          "material": "PedalRubber",
+          "triangles": 12
+        },
+        {
+          "node": "PedalGasArm",
+          "material": "PedalMetal",
+          "triangles": 898
+        }
+      ],
+      "materials": [
+        {
+          "name": "PedalRubber",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false,
+          "metallicFactor": 0
+        },
+        {
+          "name": "PedalMetal",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false,
+          "metallicFactor": 1.0
+        }
+      ],
+      "textures": [
+        {
+          "name": "rubber_tiles-light_1024_NormalGL",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 82750
+        },
+        {
+          "name": "rubber_tiles-light_1024_Color",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 133092
+        },
+        {
+          "name": "rubber_tiles-light_1024_ORM_m0",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 139675
+        },
+        {
+          "name": "Metal011_1K-JPG_1024_NormalGL",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 45116
+        },
+        {
+          "name": "Metal011_1K-JPG_1024_Color",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 122410
+        },
+        {
+          "name": "Metal011_1K-JPG_1024_ORM_m100",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 98355
+        }
+      ]
+    },
+    "wheel.glb": {
+      "bytes": 4882580,
+      "triangles": 10592,
+      "bboxMin": [
+        -0.5648,
+        0.7307,
+        0.4102
+      ],
+      "bboxMax": [
+        -0.1952,
+        1.0698,
+        0.589
+      ],
+      "nodes": [
+        {
+          "node": "Wheel",
+          "material": "WheelHub",
+          "triangles": 6456
+        },
+        {
+          "node": "Wheel",
+          "material": "WheelRim",
+          "triangles": 4136
+        }
+      ],
+      "materials": [
+        {
+          "name": "WheelHub",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false,
+          "metallicFactor": 0
+        },
+        {
+          "name": "WheelRim",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false,
+          "metallicFactor": 0
+        }
+      ],
+      "textures": [
+        {
+          "name": "Plastic012B_1K-JPG_512_NormalGL",
+          "mime": "image/jpeg",
+          "width": 512,
+          "height": 512,
+          "bytes": 8860
+        },
+        {
+          "name": "Plastic012B_1K-JPG_512_Color",
+          "mime": "image/jpeg",
+          "width": 512,
+          "height": 512,
+          "bytes": 13011
+        },
+        {
+          "name": "Plastic012B_1K-JPG_512_ORM_m0",
+          "mime": "image/jpeg",
+          "width": 512,
+          "height": 512,
+          "bytes": 26002
+        },
+        {
+          "name": "Leather031_2K-JPG_2048_NormalGL",
+          "mime": "image/jpeg",
+          "width": 2048,
+          "height": 2048,
+          "bytes": 1089499
+        },
+        {
+          "name": "Leather031_2K-JPG_2048_Color",
+          "mime": "image/jpeg",
+          "width": 2048,
+          "height": 2048,
+          "bytes": 1138638
+        },
+        {
+          "name": "Leather031_2K-JPG_2048_ORM_m0",
+          "mime": "image/jpeg",
+          "width": 2048,
+          "height": 2048,
+          "bytes": 2335325
+        }
+      ]
+    },
+    "lever.glb": {
+      "bytes": 1210908,
+      "triangles": 2732,
+      "bboxMin": [
+        -0.066,
+        0.7032,
+        0.2231
+      ],
+      "bboxMax": [
+        -0.0156,
+        0.8186,
+        0.2731
+      ],
+      "nodes": [
+        {
+          "node": "LeverShaft",
+          "material": "LeverShaft",
+          "triangles": 308
+        },
+        {
+          "node": "LeverKnob",
+          "material": "LeverKnob",
+          "triangles": 2424
+        }
+      ],
+      "materials": [
+        {
+          "name": "LeverShaft",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false,
+          "metallicFactor": 1.0
+        },
+        {
+          "name": "LeverKnob",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false,
+          "metallicFactor": 0
+        }
+      ],
+      "textures": [
+        {
+          "name": "Metal011_1K-JPG_1024_NormalGL",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 45116
+        },
+        {
+          "name": "Metal011_1K-JPG_1024_Color",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 122410
+        },
+        {
+          "name": "Metal011_1K-JPG_1024_ORM_m100",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 98355
+        },
+        {
+          "name": "Leather031_1K-JPG_1024_NormalGL",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 167049
+        },
+        {
+          "name": "Leather031_1K-JPG_1024_Color",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 219693
+        },
+        {
+          "name": "Leather031_1K-JPG_1024_ORM_m0",
+          "mime": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 484971
+        }
+      ]
+    },
+    "layout.json": {
+      "bytes": 1695,
+      "sha256": "211fe49e3e1bec94a7ce1ab035a0d48dc8e8fb2e0e766281414acbba521a2cd4"
+    }
+  },
+  "sha256": {
+    "cockpit.glb": "1f526194ab8e44a82e21d468fc87c27d90555a7b0f57263c88532a6e68ff1b60",
+    "pedal-brake.glb": "b2c8d3eeda713b760075653acf118f8c70c63781d3f72f8a8788ed2ec48d01b4",
+    "pedal-clutch.glb": "f10d76c27b5ad9aa760fb05a3a22bef067e5bc4f299b342b6761fc2f7995ae09",
+    "pedal-gas.glb": "0e6c3dd54f42238c3471c3003d6130f1ffa691d22758d0f46df02e967e2a9ad0"
+  },
+  "totals": {
+    "triangles": 57126,
+    "glbBytes": 14606612,
+    "layoutBytes": 1695,
+    "bytes": 14608307,
+    "triangleBudget": 120000,
+    "byteBudget": 41943040
+  },
+  "rebuildIdentical": true,
+  "notes": {
+    "padUv": {
+      "PedalBrakePad": {
+        "blender-x": {
+          "uvSpan": [
+            0.0176,
+            0.0349
+          ],
+          "insideOneTile": true
+        },
+        "blender-y": {
+          "uvSpan": [
+            0.03,
+            0.0349
+          ],
+          "insideOneTile": true
+        },
+        "blender-z": {
+          "uvSpan": [
+            0.03,
+            0.0176
+          ],
+          "insideOneTile": true
+        }
+      },
+      "PedalClutchPad": {
+        "blender-x": {
+          "uvSpan": [
+            0.0176,
+            0.0349
+          ],
+          "insideOneTile": true
+        },
+        "blender-y": {
+          "uvSpan": [
+            0.03,
+            0.0349
+          ],
+          "insideOneTile": true
+        },
+        "blender-z": {
+          "uvSpan": [
+            0.03,
+            0.0176
+          ],
+          "insideOneTile": true
+        }
+      },
+      "PedalGasPad": {
+        "blender-x": {
+          "uvSpan": [
+            0.0236,
+            0.0514
+          ],
+          "insideOneTile": true
+        },
+        "blender-y": {
+          "uvSpan": [
+            0.0225,
+            0.0514
+          ],
+          "insideOneTile": true
+        },
+        "blender-z": {
+          "uvSpan": [
+            0.0225,
+            0.0236
+          ],
+          "insideOneTile": true
+        }
+      }
+    },
+    "jpegAlphaLinksDropped": [
+      "ClusterGlass"
+    ],
+    "visorEdgeFaces": {
+      "SunVisorL": 204,
+      "SunVisorR": 204
+    },
+    "imagesMerged": [
+      [
+        "Fabric030-light_1024_NormalGL.jpg",
+        "Fabric030_1K-JPG_1024_NormalGL"
+      ],
+      [
+        "Fabric030-light_1024_ORM_m0.jpg",
+        "Fabric030_1K-JPG_1024_ORM_m0"
+      ],
+      [
+        "Metal011_1K-JPG_1024_Color.jpg",
+        "Metal011_1K-JPG_1024_Color"
+      ],
+      [
+        "Metal011_1K-JPG_1024_NormalGL.jpg",
+        "Metal011_1K-JPG_1024_NormalGL"
+      ],
+      [
+        "Metal011_1K-JPG_1024_ORM_m100.jpg",
+        "Metal011_1K-JPG_1024_ORM_m100"
+      ],
+      [
+        "Plastic012B_1K-JPG_1024_Color.jpg",
+        "Plastic012B_1K-JPG_1024_Color"
+      ],
+      [
+        "Plastic012B_1K-JPG_1024_NormalGL.jpg",
+        "Plastic012B_1K-JPG_1024_NormalGL"
+      ],
+      [
+        "Plastic012B_1K-JPG_1024_ORM_m0.jpg",
+        "Plastic012B_1K-JPG_1024_ORM_m0"
+      ],
+      [
+        "Plastic012B_1K-JPG_1024_ORM_m0_r120.jpg",
+        "Plastic012B_1K-JPG_1024_ORM_m0_r120"
+      ],
+      [
+        "plain-white.jpg",
+        "cluster-glass-white"
+      ]
+    ]
+  },
+  "checksFailed": [],
+  "runtimeFilesWritten": true
+}

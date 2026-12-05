@@ -1,5 +1,6 @@
-// Car meshes (three.js): the shared car body with its lamps, the right-hand-drive cockpit, and the
-// views that copy physics state (car.js, traffic.js) onto meshes each frame. Views only read state.
+// Car meshes (three.js): the shared car body with its lamps, the player view that carries the cockpit
+// group and camera, and the views that copy physics state (car.js, traffic.js) onto meshes each frame.
+// Views only read state.
 import * as THREE from 'three';
 import { CAR } from './car.js';
 
@@ -36,59 +37,33 @@ export function setLamps(mesh, { braking, left, right }) {
   u.indR?.forEach(m => m.material.color.setHex(right ? 0xffa000 : 0x553300));
 }
 
-// Cockpit for the player: driver sits on the RIGHT (car-local -x).
-export function makeCockpit(camera) {
-  const g = new THREE.Group();
-  const seatX = -0.38;
-  camera.position.set(seatX, 1.22, -0.1);
-  camera.rotation.set(0, Math.PI, 0);   // look toward +z (car front)
-  g.add(camera);
+// Camera eye before the cockpit model is attached (the box cockpit's seat; layout.json repeats it).
+const DEFAULT_EYE = [-0.38, 1.22, -0.1];
 
-  const dashMat = new THREE.MeshLambertMaterial({ color: 0x23272d });
-  const dash = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.2, 0.55), dashMat);
-  dash.position.set(0, 0.86, 1.0); g.add(dash);
-  const binnacle = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.08, 0.2), dashMat);
-  binnacle.position.set(seatX, 0.98, 0.85); g.add(binnacle);
-  const hood = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.08, 1.4), new THREE.MeshLambertMaterial({ color: 0x2b5fae }));
-  hood.position.set(0, 0.84, 1.95); hood.rotation.x = 0.05; g.add(hood);
-  // A-pillars and roof edge
-  const pillarMat = new THREE.MeshLambertMaterial({ color: 0x15181c });
-  for (const x of [0.82, -0.82]) {
-    const p = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.75, 0.08), pillarMat);
-    p.position.set(x, 1.38, 0.95); p.rotation.x = -0.55; g.add(p);
-  }
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.06, 0.15), pillarMat);
-  roof.position.set(0, 1.76, 0.55); g.add(roof);
-  // Rear-view mirror housing (visual only)
-  const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.055, 0.03), pillarMat);
-  mirror.position.set(0, 1.6, 0.75); g.add(mirror);
-
-  // Steering wheel in front of the right-hand seat
-  const wheelPivot = new THREE.Group();
-  wheelPivot.position.set(seatX, 0.9, 0.5);
-  wheelPivot.rotation.x = -0.45;
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.02, 8, 32), new THREE.MeshLambertMaterial({ color: 0x0d0d0d }));
-  const wheelSpin = new THREE.Group();
-  wheelSpin.add(rim);
-  const spokeMat = new THREE.MeshLambertMaterial({ color: 0x333333 });
-  for (const ang of [0, Math.PI * 2 / 3, Math.PI * 4 / 3]) {
-    const s = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.18, 0.02), spokeMat);
-    s.position.set(Math.sin(ang) * 0.09, -Math.cos(ang) * 0.09, 0); s.rotation.z = ang; wheelSpin.add(s);
-  }
-  const marker = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.03), new THREE.MeshBasicMaterial({ color: 0xff3b30 }));
-  marker.position.set(0, 0.18, 0); wheelSpin.add(marker);
-  wheelPivot.add(wheelSpin);
-  g.add(wheelPivot);
-  g.userData.wheelSpin = wheelSpin;
-  return g;
-}
-
-// Player car seen from the driver's seat: the body mesh is hidden, the cockpit (with the camera) rides on it.
+/**
+ * Player car seen from the driver's seat: the body mesh is hidden, the cockpit group (with the
+ * camera) rides on it. The textured cockpit model (cockpit-model.js) joins through attach();
+ * the driver sits on the RIGHT (car-local -x).
+ */
 export class PlayerCarView {
+  /**
+   * @param {THREE.Scene} scene
+   * @param {THREE.PerspectiveCamera} camera put in the cockpit group at the default eye
+   */
   constructor(scene, camera) {
     this.mesh = makeCarMesh();
     this.mesh.children.forEach(c => { c.visible = false; }); // body hidden in cockpit view
-    this.cockpit = makeCockpit(camera);
+    this.cockpit = new THREE.Group();
+    this.cockpit.name = 'cockpit';
+    this.camera = camera;
+    /** Eye in the cockpit frame; render.js adds the glance lean to it every frame. */
+    this.eye = new THREE.Vector3().fromArray(DEFAULT_EYE);
+    camera.position.copy(this.eye);
+    camera.rotation.set(0, Math.PI, 0, 'YXZ');   // look toward +z (car front)
+    this.cockpit.add(camera);
+    this.model = null;
+    /** Car position at the last sync, for the odometer's moved distance; null before the first frame. */
+    this.lastXZ = null;
     this.mesh.add(this.cockpit);
     // Yaw first, then pitch about the car's own lateral axis: rotation.y stays the heading and
     // rotation.x = -pitch raises the nose (verdict KLAIM 9, measured with vendor three).
@@ -96,14 +71,33 @@ export class PlayerCarView {
     scene.add(this.mesh);
   }
 
-  /** Copy the PlayerCar pose (x, y, z, h, pitch) and steering-wheel angle onto the meshes. */
-  sync(car) {
+  /**
+   * Add the loaded cockpit model and move the eye to its layout eye.
+   * @param {import('./cockpit-model.js').CockpitModel} model
+   */
+  attach(model) {
+    this.model = model;
+    this.cockpit.add(model.group);
+    this.eye.fromArray(model.layout.eye);
+    this.camera.position.copy(this.eye);
+  }
+
+  /**
+   * Copy the PlayerCar pose (x, y, z, h, pitch) onto the meshes and pose the cockpit model, if any.
+   * @param {object} car PlayerCar
+   * @param {{clutch: number, brake: number, throttle: number}} pedals 0..1 each
+   * @param {number} dt seconds since the last frame
+   */
+  sync(car, pedals, dt) {
     this.mesh.position.set(car.x, car.y, car.z);
     this.mesh.rotation.y = car.h;
     this.mesh.rotation.x = -car.pitch;
-    const w = this.cockpit.userData.wheelSpin;
-    // Rotate the rim: +steer (right) turns the wheel clockwise as seen by the driver
-    if (w) w.rotation.z = THREE.MathUtils.degToRad(car.wheelDeg || 0);
+    // Distance moved since the last sync: 0 on the first frame and on paused frames (the car stands still).
+    const movedM = this.lastXZ ? Math.hypot(car.x - this.lastXZ.x, car.z - this.lastXZ.z) : 0;
+    this.lastXZ = { x: car.x, z: car.z };
+    this.model?.setPose({
+      wheelDeg: car.wheelDeg || 0, speedMs: car.speed, rpm: car.drivetrain.rpm, gear: car.gear, pedals, movedM,
+    }, dt);
   }
 }
 

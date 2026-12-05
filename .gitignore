@@ -1,1 +1,7 @@
 .playwright-mcp/
+
+# Cockpit asset sources too large or local-only (Ruling 8)
+*.mcmat
+*.tcraft
+*.sc.bak
+__pycache__/

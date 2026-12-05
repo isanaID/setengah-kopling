@@ -2,16 +2,22 @@
 import * as THREE from 'three';
 import { GEO, ARMS, leftOf } from './world.js';
 import { HILL, heightAt } from './hills.js';
+import { SUN_DIR, SUN_DISTANCE } from './render-look.js';
 
 // ---------------------------------------------------------------- scene construction
+/**
+ * Fill `scene` with the world: sky colour, fog, lights, ground, roads, signs, trees and houses.
+ * @param {THREE.Scene} scene
+ * @returns {{ sun: THREE.DirectionalLight, hemi: THREE.HemisphereLight }} the lights render.js tunes and moves
+ */
 export function buildScene(scene) {
   scene.background = new THREE.Color(0xa9c9e8);
   scene.fog = new THREE.Fog(0xa9c9e8, 120, 420);
 
-  scene.add(new THREE.HemisphereLight(0xdfefff, 0x4a5a3a, 1.1));
-  const sun = new THREE.DirectionalLight(0xfff3df, 1.6);
-  sun.position.set(-80, 120, -40);
-  scene.add(sun);
+  const hemi = new THREE.HemisphereLight(0xdfefff, 0x4a5a3a, 1.1);
+  scene.add(hemi);
+  const sun = makeCabinSun();
+  scene.add(sun, sun.target);   // target in the scene so its matrixWorld updates every frame
 
   const grass = new THREE.MeshLambertMaterial({ color: 0x5f8a45 });
   const asphalt = new THREE.MeshLambertMaterial({ color: 0x3c3f44 });
@@ -69,6 +75,7 @@ export function buildScene(scene) {
     for (const ds of [0, 0.5]) {
       for (let w = 0.3; w < GEO.laneW; w += 0.9) {
         const m = flat(new THREE.PlaneGeometry(0.6, 0.25), white, 0.045);
+        m.name = `giveWay-${arm.id}`;   // QA visibility probe target
         const s = GEO.giveWayS + ds;
         m.position.set(arm.d.x * s - l.x * w, 0.045, arm.d.z * s - l.z * w);
         m.rotation.z = road.rotation.z;
@@ -92,6 +99,29 @@ export function buildScene(scene) {
   }
 
   buildHillArea(scene, { grass, asphalt, white });
+  return { sun, hemi };
+}
+
+// ---------------------------------------------------------------- sun and cabin shadow
+// The sun lights the world as before and casts the cabin shadow (spec §7.6). Its shadow camera
+// covers only ±SHADOW_HALF m around the player car; render.js moves light and target onto the
+// car each frame (sunPlacement in render-look.js), so the light direction never changes. World
+// meshes neither cast nor receive, so only cockpit meshes go into the shadow map.
+const SHADOW_HALF = 2;          // m, half-width of the orthographic shadow camera
+const SHADOW_MAP = 2048;        // px
+const SHADOW_DEPTH = 5;         // m in front of and behind the car along the light
+function makeCabinSun() {
+  const sun = new THREE.DirectionalLight(0xfff3df, 1.6);
+  sun.position.set(SUN_DIR.x * SUN_DISTANCE, SUN_DIR.y * SUN_DISTANCE, SUN_DIR.z * SUN_DISTANCE);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
+  const cam = sun.shadow.camera;
+  cam.left = -SHADOW_HALF; cam.right = SHADOW_HALF; cam.top = SHADOW_HALF; cam.bottom = -SHADOW_HALF;
+  cam.near = SUN_DISTANCE - SHADOW_DEPTH; cam.far = SUN_DISTANCE + SHADOW_DEPTH;
+  cam.updateProjectionMatrix();
+  sun.shadow.bias = -0.0005;
+  sun.shadow.normalBias = 0.02;
+  return sun;
 }
 
 // ---------------------------------------------------------------- hill practice area
@@ -207,6 +237,7 @@ function addGradeSign(scene, lane) {
   const mat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas) });
   const geo = new THREE.PlaneGeometry(SIGN_W, SIGN_H);
   const front = new THREE.Mesh(geo, mat); // PlaneGeometry faces +z: toward the apron
+  front.name = `gradeSign-${Math.round(lane.grade * 100)}`;   // QA visibility probe target
   front.position.set(x, SIGN_Y, z + 0.01); scene.add(front);
   const back = new THREE.Mesh(geo, mat); // faces −z: readable from the ramp, not mirrored
   back.rotation.y = Math.PI; back.position.set(x, SIGN_Y, z - 0.01); scene.add(back);
