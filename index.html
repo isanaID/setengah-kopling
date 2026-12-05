@@ -31,6 +31,7 @@
 </div>
 <!-- Outside #hud and above the overlays: menu and wizard toasts must show before the first scenario too -->
 <div id="toasts"></div>
+<div id="fps" class="hidden" aria-hidden="true"></div>
 
 <div id="menu" class="overlay">
   <div class="panel">
@@ -40,6 +41,19 @@
       <section>
         <h2>Skenario</h2>
         <div id="scnList"></div>
+        <section id="mapSection" aria-labelledby="mapTitle">
+          <h2 id="mapTitle">Peta nyata</h2>
+          <div id="mapLede" class="status">Buka paket peta dari kemudipeta (.peta.zip) untuk menyetir di jalan nyata.</div>
+          <div class="status drop-hint" aria-hidden="true">Lepaskan untuk membuka</div>
+          <div class="row">
+            <button id="btnOpenMap" type="button">Buka peta…</button>
+            <input id="mapFile" type="file" accept=".zip" class="hidden" tabindex="-1" aria-hidden="true">
+          </div>
+          <div id="mapError" class="status alert hidden" role="alert"></div>
+          <ul id="mapList" class="hidden" aria-label="Peta tersimpan"></ul>
+          <div id="mapEmpty" class="status">Belum ada peta tersimpan.</div>
+          <p class="keys">Data jalan © OpenStreetMap contributors (ODbL). Ketinggian: ubin Terrarium dari AWS Terrain Tiles (Mapzen, SRTM).</p>
+        </section>
       </section>
       <section>
         <h2>Setir &amp; pedal</h2>

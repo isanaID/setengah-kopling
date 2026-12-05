@@ -78,3 +78,24 @@ label.chk { gap: 8px; }
 #resFaults li { margin-bottom: 10px; }
 #resFaults li small { display: block; color: #9fb0c2; }
 #resFaults li.serious b { color: #ff6b61; }
+
+/* Peta nyata (menu, left column): the whole section is the drop zone. Margin and padding cancel
+   out, so the dashed border appears without moving anything. */
+#mapSection { margin: 0 -9px; padding: 0 8px 8px; border: 1px dashed transparent; border-radius: 8px; transition: border-color 150ms ease-out, background-color 150ms ease-out; }
+#mapSection.dragging { border-color: #3a4452; background-color: #0f151c; }
+#mapSection .drop-hint, #mapSection.dragging #mapLede { display: none; }
+#mapSection.dragging .drop-hint { display: block; }
+#mapSection .keys { margin-top: 10px; }
+#mapError { margin: 10px 0; }
+#mapList { list-style: none; margin: 0; padding: 0; }
+#mapList li { display: flex; align-items: center; gap: 10px; background: #0f151c; border: 1px solid #222c38; border-radius: 8px; padding: 8px 10px; }
+#mapList li + li { margin-top: 8px; }
+#mapList b { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+#mapList span { color: #9fb0c2; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#mapList button { padding: 6px 12px; }
+#mapList button:disabled { cursor: not-allowed; opacity: .5; filter: none; }
+
+/* FPS overlay (F): keyboard-toggled, so no animation; never takes input. */
+#fps { position: fixed; top: 16px; right: 16px; z-index: 6; pointer-events: none; padding: 6px 10px; border-radius: 8px; background: rgba(15,21,28,.8); color: #9fb0c2; font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Below ~1120px a long instruction banner (max-content, up to 80vw) can reach the top-right corner, so the box sits above the minimap and the dash. */
+@media (max-width: 1120px) { #fps { top: auto; right: auto; left: 16px; bottom: 264px; } }

@@ -12,6 +12,9 @@ import { roleOwners, describeDevices, devicesHtml, NO_PAD_TEXT } from './device-
 import { G29FFB, computeForce } from './ffb.js';
 import { SCENARIOS, Examiner, HABIT_TEXT, startPose, MPH } from './scenario.js';
 import { clutchPedalLevel } from './cockpit-pose.js';
+import { createFpsMeter } from './fps-meter.js';
+import { createFpsOverlay } from './fps-overlay.js';
+import { initMapMenu } from './map-menu.js';
 
 const $ = id => document.getElementById(id);
 const SETTINGS_KEY = 'setengah-kopling.settings.v1';
@@ -116,6 +119,18 @@ $('range').onchange = e => { settings.range = +e.target.value; saveSettings(); f
 $('units').value = settings.units;
 $('units').onchange = e => { settings.units = e.target.value; settings.unitsPicked = true; saveSettings(); };
 $('btnResetMap').onclick = () => { input.setMap(resetMapping()); $('steerInvert').checked = false; toast('Mapping dikembalikan ke default'); };
+
+// Peta nyata: open, keep and list map packs (starting one is Task 9). ?map=pick lands on Buka peta…
+const mapMenu = initMapMenu({ toast });
+if (new URLSearchParams(location.search).get('map') === 'pick') { openMenu(); mapMenu.focusOpenButton(); }
+
+// FPS overlay on F. Skipped while a wizard is open or when a keyboard shifter owns F.
+const fpsMeter = createFpsMeter();
+const fpsOverlay = createFpsOverlay($('fps'), fpsMeter);
+addEventListener('keydown', e => {
+  if (e.code !== 'KeyF' || e.repeat || wizard || input.shifterKeys.has('KeyF')) return;
+  fpsOverlay.toggle();
+});
 
 // Force feedback
 ffb.onStatus = () => { $('ffbStatus').textContent = ffb.connected ? 'Terhubung: ' + ffb.status : ffb.status; $('ffbStatus').classList.toggle('ok', ffb.connected); if (ffb.connected) ffb.setRange(settings.range); };
@@ -408,6 +423,8 @@ let tickPhase = false;
 function frame(now) {
   // The first frame's timestamp can be earlier than `last` (taken when the module loaded), and a
   // negative dt would run the keyboard clutch ramp backwards, so dt never goes below 0.
+  fpsMeter.frame(now - last);   // real frame time, before the 50 ms simulation clamp
+  fpsOverlay.update(now);
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now; t += dt;
   const inp = input.poll(dt);
   if (wizard?.active) wizard.tick();
