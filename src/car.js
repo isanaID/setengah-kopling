@@ -1,7 +1,7 @@
 // Player car: kinematic bicycle model with a grip limit. Physics only, no three.js: the cockpit
 // and car meshes live in car-mesh.js and copy x, y, z, h, pitch and wheelDeg from here each frame.
 import { Drivetrain } from './drivetrain.js';
-import { heightAt, pitchAt } from './hills.js';
+import { heightAt, pitchAt } from './active-world.js';
 
 export const CAR = {
   wheelbase: 2.65,

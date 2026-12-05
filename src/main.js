@@ -1,4 +1,5 @@
-import { roadQuery, GEO, ARMS, leftOf } from './world.js';
+import { GEO, ARMS, leftOf } from './world.js';
+import { roadQuery, getWorld } from './active-world.js';
 import { HILL } from './hills.js';
 import { PlayerCar, CAR } from './car.js';
 import { Traffic } from './traffic.js';
@@ -380,10 +381,10 @@ function simulate(inp, dt) {
   showDrivetrainEvents();
   if (gate.isBlocked) warn(LEVER_WARN);   // re-armed every frame while the lever sits in a refused gear
 
-  // Central island: push the car back out
+  // Central island: push the car back out (only worlds that have the roundabout island)
   const r = Math.hypot(car.x, car.z);
   let kerb = false;
-  if (r < GEO.islandR + 0.9) { const k = (GEO.islandR + 0.9) / r; car.x *= k; car.z *= k; car.v *= 0.6; kerb = true; car.sync(); }
+  if (getWorld().hasIsland && r < GEO.islandR + 0.9) { const k = (GEO.islandR + 0.9) / r; car.x *= k; car.z *= k; car.v *= 0.6; kerb = true; car.sync(); }
 
   const hit = checkCollision();
   if (hit) {
