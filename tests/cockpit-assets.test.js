@@ -27,3 +27,10 @@ test('six glb plus layout.json stay within 40 MB', () => {
     .reduce((sum, size) => sum + size, 0)
   assert.ok(total <= BUDGET_BYTES, `cockpit files total ${total} bytes > ${BUDGET_BYTES}`)
 })
+
+test('cockpit.glb still has the hood material the hood colour fix looks up (Ruling 23)', async () => {
+  const { HOOD_MATERIAL } = await import('../src/cockpit-rig.js')
+  const buf = readFileSync(new URL('cockpit.glb', DIR))
+  const json = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString('utf8'))
+  assert.ok(json.materials.some(m => m.name === HOOD_MATERIAL), `no material named ${HOOD_MATERIAL}`)
+})

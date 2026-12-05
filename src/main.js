@@ -10,6 +10,7 @@ import { ShifterCalibrator } from './shifter-calib.js';
 import { roleOwners, describeDevices, devicesHtml, NO_PAD_TEXT } from './device-panel.js';
 import { G29FFB, computeForce } from './ffb.js';
 import { SCENARIOS, Examiner, HABIT_TEXT, startPose, MPH } from './scenario.js';
+import { clutchPedalLevel } from './cockpit-pose.js';
 
 const $ = id => document.getElementById(id);
 const SETTINGS_KEY = 'setengah-kopling.settings.v1';
@@ -19,6 +20,7 @@ const saveSettings = () => localStorage.setItem(SETTINGS_KEY, JSON.stringify(set
 
 // ---------------------------------------------------------------- view (three.js lives in render.js) and state
 const view = createView($('view'), settings.fov);
+view.ready.catch(e => { console.error(e); toast('Kokpit gagal dimuat: ' + e.message, 'serious'); });   // game runs on without it
 const car = new PlayerCar();
 const traffic = new Traffic();
 const input = new Input();
@@ -28,7 +30,7 @@ ffb.gain = settings.ffbGain / 100; ffb.invert = settings.ffbInvert;
 // ---------------------------------------------------------------- game state
 let scn = null, exam = null, running = false, paused = true;
 let indicator = null, indMaxSteer = 0;
-let jolt = 0, joltDir = 0, warnT = 0, t = 0, look = 0;
+let jolt = 0, joltDir = 0, warnT = 0, t = 0, look = 0, down = 0;
 let gearHintShown = false, bannerEngineOn = true;
 
 // Shifter lever rules (spec §7.4): one gate for the whole page, synced on every car reset
@@ -324,9 +326,8 @@ function setEngineBanner(engineOn) {
   el.setAttribute('aria-hidden', String(engineOn));
 }
 
-const clamp01 = x => Math.min(1, Math.max(0, x));
 // Clutch bar = how far the clutch is pressed: the pedal itself, or (auto clutch) 1 - engage
-function clutchBarLevel(clutch) { return clamp01(clutch ?? 1 - car.drivetrain.engage); }
+function clutchBarLevel(clutch) { return clutchPedalLevel(clutch, car.drivetrain.engage); }
 
 function renderDash(inp) {
   const d = car.drivetrain;
@@ -410,11 +411,13 @@ function frame(now) {
 
   if (running && !paused) simulate(inp, dt);
 
-  // Head look (keyboard Z / C) for checking right at the give-way line
+  // Head look (keyboard Z / C) for checking right at the give-way line, X glances down at the dials
   const lookTarget = input.keys.has('KeyZ') ? 1 : input.keys.has('KeyC') ? -1 : 0;
   look += (lookTarget - look) * Math.min(1, dt * 8);
+  down += ((input.keys.has('KeyX') ? 1 : 0) - down) * Math.min(1, dt * 8);
+  const pedals = { clutch: clutchBarLevel(inp.clutch), brake: inp.brake, throttle: inp.throttle };
 
-  view.render(car, traffic, look);   // syncs the car and traffic meshes, turns the head, draws
+  view.render(car, traffic, { look, down, pedals, dt });   // syncs the car, cockpit and traffic meshes, places the head, draws
   requestAnimationFrame(frame);
 }
 
