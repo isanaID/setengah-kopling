@@ -43,6 +43,11 @@ label.chk { gap: 8px; }
 /* Instruction + engine-off banner stack: the banner always sits below the (possibly wrapped) instruction */
 #topCenter { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 80vw; display: flex; flex-direction: column; align-items: center; gap: 12px; }
 #instr { background: rgba(10,14,20,.78); padding: 10px 18px; border-radius: 10px; font-size: 16px; font-weight: 600; max-width: 100%; text-align: center; border: 1px solid rgba(255,255,255,.08); }
+/* Route guide on a real map (second line of #instr). Per-frame text and arrow: no transitions. */
+#instrMain, #instrSub { display: block; }
+#instrSub { margin-top: 2px; font-size: 14px; font-weight: 500; color: #9fb0c2; font-variant-numeric: tabular-nums; }
+#instrSub.off { color: #f5c518; }
+#routeArrow { display: inline-block; vertical-align: -3px; margin-right: 6px; }
 #warn { position: absolute; top: 30%; left: 50%; transform: translateX(-50%); width: max-content; max-width: 90vw; text-align: center; font-size: 44px; font-weight: 800; color: #ff453a; text-shadow: 0 3px 12px rgba(0,0,0,.6); opacity: 0; transition: opacity .25s; letter-spacing: 1px; }
 #warn.on { opacity: 1; }
 /* Fixed engine-off banner (in #topCenter, below #instr). Enter 200ms ease-out-quint, exit faster. */

@@ -13,12 +13,13 @@ function recordingCtx() {
   const ctx = {
     strokeStyle: '', fillStyle: '', lineWidth: 1, lineCap: 'butt', lineJoin: 'miter',
     clearRect: () => calls.push('clearRect'), save: () => calls.push('save'), restore: () => calls.push('restore'),
-    translate: () => {}, rotate: () => {}, fillRect: () => {}, arc: () => {},
+    translate: () => {}, rotate: () => {}, fillRect: () => {},
+    arc: (x, y, r) => path.push(['arc', x, y, r]),
     beginPath: () => { path = [] },
     moveTo: (x, y) => path.push([x, y]),
     lineTo: (x, y) => path.push([x, y]),
     stroke: () => strokes.push({ style: ctx.strokeStyle, width: ctx.lineWidth, cap: ctx.lineCap, path }),
-    fill: () => calls.push(`fill ${ctx.fillStyle}`),
+    fill: () => calls.push(`fill ${ctx.fillStyle}`, path),
   }
   return { ctx, strokes, calls }
 }
@@ -54,21 +55,36 @@ test('real world: roads whose box is more than ~180 m from the car are not strok
   assert.equal(strokes[0].path[0][0], (CAR_AT.x + 130) * sc)
 })
 
-test('real world: the route is drawn last in the target-exit yellow, lane width wide', () => {
+test('real world: the route is drawn after the roads in the target-exit yellow, lane width wide', () => {
   const { ctx, strokes } = recordingCtx()
   const route = Float64Array.of(CAR_AT.x, CAR_AT.z, CAR_AT.x + 10, CAR_AT.z + 10, CAR_AT.x + 20, CAR_AT.z)
   const tileRoads = new Map([['16/1/1', [roadAt(CAR_AT.x, CAR_AT.z, 6)]]])
   drawMinimap(ctx, { car: CAR_AT, world: REAL, route, traffic: NO_TRAFFIC, scn: null, tileRoads })
-  const last = strokes.at(-1)
+  const lines = strokes.filter((s) => s.path.every((p) => p[0] !== 'arc'))
+  const last = lines.at(-1)
+  assert.equal(lines.length, 2, 'satu jalan lalu rute')
   assert.equal(last.style, 'rgba(245,197,24,.55)')
   assert.equal(last.width, GEO.laneW * sc)
   assert.equal(last.path.length, 3)
+})
+
+test('real world: finish B is a white 6 px ring with a 2 px yellow dot at the route end, after the route', () => {
+  const { ctx, strokes, calls } = recordingCtx()
+  const route = Float64Array.of(CAR_AT.x, CAR_AT.z, CAR_AT.x + 10, CAR_AT.z + 10, CAR_AT.x + 20, CAR_AT.z)
+  drawMinimap(ctx, { car: CAR_AT, world: REAL, route, traffic: NO_TRAFFIC, scn: null, tileRoads: new Map() })
+  const ring = strokes.at(-1)
+  assert.equal(strokes.at(-2).style, 'rgba(245,197,24,.55)', 'cincin sesudah rute')
+  assert.equal(ring.style, '#ffffff')
+  assert.deepEqual(ring.path, [['arc', (CAR_AT.x + 20) * sc, CAR_AT.z * sc, 6]])
+  const dot = calls.findIndex((c) => c === 'fill #f5c518')
+  assert.ok(dot >= 0, 'titik kuning')
+  assert.deepEqual(calls[dot + 1], [['arc', (CAR_AT.x + 20) * sc, CAR_AT.z * sc, 2]])
 })
 
 test('real world without loaded tiles or route still draws the car marker', () => {
   const { ctx, strokes, calls } = recordingCtx()
   drawMinimap(ctx, { car: CAR_AT, world: REAL, route: null, traffic: NO_TRAFFIC, scn: null, tileRoads: undefined })
   assert.equal(strokes.length, 0)
-  assert.equal(calls.at(-1), 'fill #f5c518', 'penanda mobil kuning terakhir')
+  assert.equal(calls.at(-2), 'fill #f5c518', 'penanda mobil kuning terakhir')
   assert.deepEqual(calls.slice(0, 2), ['clearRect', 'save'])
 })

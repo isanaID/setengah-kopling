@@ -18,6 +18,7 @@ import { mapStore } from './map-store.js';
 import { createMapLauncher } from './map-session.js';
 import { haltMessage, createPoseKeeper } from './sim-halt.js';
 import { drawMinimap } from './minimap.js';
+import { createRouteHud } from './route-hud.js';
 
 const $ = id => document.getElementById(id);
 const SETTINGS_KEY = 'setengah-kopling.settings.v1';
@@ -84,6 +85,8 @@ function toast(text, sev) {
   el.className = 'toast ' + (sev || ''); el.textContent = (sev === 'serious' ? 'Fatal: ' : sev === 'minor' ? 'Minor: ' : '') + text;
   $('toasts').appendChild(el); setTimeout(() => el.remove(), 5000);
 }
+// Instruction banner: the exam instruction, or on a real map the road name and the route guide
+const routeHud = createRouteHud({ main: $('instrMain'), sub: $('instrSub'), arrow: $('routeArrow'), text: $('routeText') }, { toast });
 const WARN_HOLD_S = 0.6;        // scenario warnings re-arm every frame while the fault lasts
 const EVENT_WARN_HOLD_S = 2.2;  // one-shot drivetrain warnings need time to be read
 function warn(text, holdS = WARN_HOLD_S) { $('warn').textContent = text; $('warn').classList.add('on'); warnT = holdS; }
@@ -107,7 +110,8 @@ $('scnList').addEventListener('click', e => { const b = e.target.closest('.scn')
 $('resRetry').onclick = () => startScenario(scn);
 $('resMenu').onclick = () => openMenu();
 function openMenu() {
-  if (maps.session) { endMap(); running = false; showIdleRoundabout(); }   // back to the menu ends a map drive
+  // Back to the menu ends a map drive, which cannot resume: its HUD and minimap go too.
+  if (maps.session) { endMap(); running = false; showIdleRoundabout(); $('hud').classList.add('hidden'); }
   paused = true; ffb.setForce(0); ffb.setRevLeds(0); $('result').classList.add('hidden'); $('menu').classList.remove('hidden');
 }
 addEventListener('keydown', e => {
@@ -152,6 +156,7 @@ function driveMap(session) {
   traffic.setDensity(0);
   indicator = null;
   clearWarn();
+  routeHud.start(session);
   showDriveHud();
 }
 
@@ -163,7 +168,7 @@ const maps = createMapLauncher({
 });
 
 /** Back to the roundabout world: drop any map session and its tile meshes. */
-function endMap() { maps.end(); }
+function endMap() { maps.end(); routeHud.stop(); }
 
 /** Mulai on a saved pack. */
 async function startMap(id) {
@@ -412,14 +417,14 @@ function renderDash(inp) {
   setEngineBanner(d.engineOn);
 }
 
-function renderHud(inp, dt) {
+function renderHud(inp, dt, road) {
   const blink = (t * 2.6) % 1 < 0.5;
   if (indicator && blink !== tickPhase) audio.tick(blink);
   tickPhase = blink;
   $('indL').classList.toggle('on', indicator === 'L' && blink);
   $('indR').classList.toggle('on', indicator === 'R' && blink);
   renderDash(inp);
-  $('instr').textContent = exam ? exam.instruction() : `Peta: ${maps.session?.name ?? ''}`;
+  routeHud.render({ instruction: exam ? exam.instruction() : null, car, road });
   warnT -= dt; if (warnT <= 0) $('warn').classList.remove('on');
   drawMinimap(mm, { car, world: getWorld(), route: maps.session?.route, traffic, scn, tileRoads: maps.session?.roads });
 }
@@ -431,7 +436,7 @@ function simulate(inp, dt) {
   const a = inp.actions;
   if (a.indLeft) { indicator = indicator === 'L' ? null : 'L'; indMaxSteer = 0; }
   if (a.indRight) { indicator = indicator === 'R' ? null : 'R'; indMaxSteer = 0; }
-  if (a.reset) { resetCar(maps.session ? maps.session.start : startPose(scn)); clearWarn(); }
+  if (a.reset) { resetCar(maps.session ? maps.session.start : startPose(scn)); clearWarn(); if (maps.session) routeHud.start(maps.session); }
   applyDriverActions(a, inp.clutch, inp, dt);
   // Self-cancelling indicator: turn in the signalled direction past ~110°, then unwind
   if (indicator) {
@@ -466,7 +471,7 @@ function simulate(inp, dt) {
   // Keyboard steering: the wheel isn't being used, so don't push it around (inp.steer is kbSteer).
   ffb.setForce(inp.source !== 'pad' ? 0 : computeForce(car, inp, { rumble: SURFACE_DRAG[q.zone] > 0, kerb, jolt, joltDir, rangeDeg: settings.range }, t));
   updateEngineOutputs(inp.throttle);
-  renderHud(inp, dt);
+  renderHud(inp, dt, q.road);
 }
 
 let last = performance.now();
@@ -483,6 +488,8 @@ function frame(now) {
 
   if (running && !paused) {
     try { simulate(inp, dt); poses.remember(car); } catch (e) { haltOnWorldError(e); }
+  } else if (!$('hud').classList.contains('hidden')) {
+    renderDash(inp);   // halted or paused: the speed panel follows the stopped car (0 after a halt)
   }
 
   // Head look (keyboard Z / C) for checking right at the give-way line, X glances down at the dials

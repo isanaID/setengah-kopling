@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import {
   tileGeometry, tileGeometrySteps, roadRuns, dashRuns, minimapRoads, tileToSession, widthClass, roadDrawBuffer,
   GROUND_SUB, ASPHALT_LIFT, LINE_LIFT, EDGE_LINE_W, EDGE_LINE_INSET, CENTRE_LINE_W, DASH_ON, DASH_OFF,
+  ROUTE_LINE_W, ROUTE_LIFT, ROUTE_CHUNK_M,
 } from '../src/tile-geometry.js'
 import { RealWorld } from '../src/real-world.js'
 import { buildTile, makeIndex, tileFrame, tileKey, lonLatToTile, tileToLonLat } from '../vendor/peta-inti/index.js'
@@ -366,6 +367,83 @@ test('roads are drawn in width layers, and a wider road paints over a narrower o
     at += part.count
   }
   assert.equal(at, draw.idx.length)
+})
+
+// --- Garis rute (Task 10) ----------------------------------------------------------------
+
+// Rute L dalam lon/lat: masuk dari margin barat di z = 0.35 h, belok ke selatan di x = 0.4 w, keluar
+// lewat tepi selatan. Di dalam petak panjangnya 0.4 w + 0.65 h.
+const ROUTE_LL = [lonLatIn(-0.1, 0.35), lonLatIn(0.4, 0.35), lonLatIn(0.4, 1.1)]
+const ROUTE_IN_TILE_M = 0.4 * FRAME.w + 0.65 * FRAME.h
+
+test('the route is a 0.25 m ribbon along the route, a hair above the road lines, only inside its own tile', () => {
+  const tile = tileWith(TWO_WAY)
+  const world = worldWith(tile)
+  const { ground, route } = tileGeometry(tile, toSessionFor(world), INDEX.baseHeight, ROUTE_LL)
+  assert.ok(route && route.idx.length > 0, 'ada pita rute')
+  assert.equal(ROUTE_LINE_W, 0.25)
+  const above = ROUTE_LIFT - LINE_LIFT
+  assert.ok(above >= 0.001 - 1e-12 && above <= 0.002 + 1e-12, `rute ${above} m di atas garis putih`)
+  const local = Array.from({ length: vertexCount(route) }, (_, i) => vertex(route, i)).map(([x, , z]) => localOf(world, x, z))
+  for (const [lx, lz] of local) {
+    assert.ok(lx >= -1e-3 && lx <= FRAME.w + 1e-3 && lz >= -1e-3 && lz <= FRAME.h + 1e-3, `verteks ${lx}, ${lz} di dalam petak`)
+    // Jarak ke kedua kaki rute; pojok luar belokan 90° ada di ½ lebar · √2 dari pojok rute.
+    const fromLeg1 = Math.hypot(lz - 0.35 * FRAME.h, Math.max(0, lx - 0.4 * FRAME.w))
+    const fromLeg2 = Math.hypot(lx - 0.4 * FRAME.w, Math.max(0, 0.35 * FRAME.h - lz))
+    assert.ok(Math.min(fromLeg1, fromLeg2) <= (ROUTE_LINE_W / 2) * Math.SQRT2 + 1e-3, `verteks ${lx}, ${lz} dekat garis rute`)
+  }
+  near(areaOf(route), ROUTE_IN_TILE_M * ROUTE_LINE_W, 0.02 * ROUTE_IN_TILE_M * ROUTE_LINE_W, 'luas = panjang di petak × 0.25 m')
+  let worst = 0
+  for (const [x, y, z] of samplePoints(route)) worst = Math.max(worst, Math.abs(y - groundMeshAt(world, ground, x, z) - ROUTE_LIFT))
+  assert.ok(worst < 2e-3, `rute menempel di tanah + ${ROUTE_LIFT} m (simpangan ${worst} m)`)
+  assertFacesUp(route, 'rute')
+})
+
+test('no route, or a route that misses the tile, gives no route ribbon', () => {
+  const tile = tileWith(TWO_WAY)
+  const toSession = toSessionFor(worldWith(tile))
+  assert.equal(tileGeometry(tile, toSession, INDEX.baseHeight).route, null)
+  const elsewhere = [lonLatIn(2, 2), lonLatIn(3, 2)]
+  assert.equal(tileGeometry(tile, toSession, INDEX.baseHeight, elsewhere).route, null)
+})
+
+test('the route ribbon is built in small steps too: one step per ROUTE_CHUNK_M of route at most', () => {
+  const tile = tileWith(TWO_WAY)
+  const toSession = toSessionFor(worldWith(tile))
+  const pauses = (route) => {
+    const steps = tileGeometrySteps(tile, toSession, INDEX.baseHeight, route)
+    let n = 0
+    let step = steps.next()
+    while (!step.done) {
+      n++
+      step = steps.next()
+    }
+    return { n, value: step.value }
+  }
+  const without = pauses(null)
+  const withRoute = pauses(ROUTE_LL)
+  assert.ok(ROUTE_CHUNK_M > 0 && ROUTE_CHUNK_M <= 200, `potong ${ROUTE_CHUNK_M} m`)
+  assert.ok(withRoute.n - without.n >= Math.ceil(ROUTE_IN_TILE_M / ROUTE_CHUNK_M),
+    `${withRoute.n - without.n} jeda untuk ${ROUTE_IN_TILE_M.toFixed(0)} m rute`)
+  assert.deepEqual(withRoute.value, tileGeometry(tile, toSession, INDEX.baseHeight, ROUTE_LL), 'hasil sama dengan sekali jalan')
+})
+
+test('roadDrawBuffer draws the route last, in its own colour, in the same buffer', () => {
+  const tile = tileWith(TWO_WAY, WIDE)
+  const { layers, route } = tileGeometry(tile, toSessionFor(worldWith(tile)), INDEX.baseHeight, ROUTE_LL)
+  const COLORS = { asphalt: [0.25, 0.25, 0.25], lines: [1, 1, 1], route: [0.5, 0.375, 0.0625] }   // tepat di Float32
+  const draw = roadDrawBuffer(layers, COLORS, route)
+  const last = draw.parts.at(-1)
+  assert.equal(last.kind, 'route')
+  assert.equal(last.start + last.count, draw.idx.length, 'segitiga rute paling akhir')
+  assert.equal(last.count, route.idx.length)
+  for (let t = 0; t < last.count; t++) {
+    const v = draw.idx[last.start + t]
+    assert.deepEqual(vertex(draw, v), vertex(route, route.idx[t]))
+    assert.deepEqual([...draw.col.subarray(v * 3, v * 3 + 3)], COLORS.route)
+  }
+  assert.deepEqual(roadDrawBuffer(layers, COLORS, null).parts.map((p) => p.kind), draw.parts.slice(0, -1).map((p) => p.kind),
+    'tanpa rute sama seperti sebelumnya')
 })
 
 test('dashRuns cuts a run into 3 m dashes with 6 m gaps', () => {

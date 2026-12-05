@@ -1,6 +1,7 @@
 // Satu sesi menyetir di paket peta: dunia RealWorld, pemuat petak bertahap, jalan minimap per
 // petak termuat, garis rute, dan pose awal mobil di titik A menghadap rute. main.js memasang
-// dunia dan streamer ini; render.js (lewat view.setWorld) membangun mesh petaknya.
+// dunia dan streamer ini; render.js (lewat view.setWorld) membangun mesh petaknya, termasuk
+// garis rute kuning di jalan dari routeLonLat.
 // Murni: tanpa DOM dan three.js, dimuat di Node (tests/map-session.test.js).
 import { RealWorld } from './real-world.js'
 import { TileStreamer } from './tile-streamer.js'
@@ -46,8 +47,10 @@ export function routeLine(world, route) {
  * @param {{index: object, tiles: Map<string, object>, getTile: (key: string) => Promise<object|null>}} pack
  *   index dan tiles dari mapStore.loadPack; getTile = mapStore.getTile (petak live, Task 11)
  * @returns {{name: string, world: RealWorld, streamer: TileStreamer, start: {x: number, z: number, h: number},
- *   route: Float64Array, roads: Map<string, object[]>, dispose: () => void}}
- *   roads: kunci petak → polyline jalan minimap (meter sesi), diisi saat petak siap, dihapus saat dibuang.
+ *   route: Float64Array, routeLonLat: number[][], roads: Map<string, object[]>, dispose: () => void}}
+ *   route: garis rute dalam meter sesi (minimap, panduan rute); routeLonLat: index.route.lonlat
+ *   (garis rute di mesh petak); roads: kunci petak → polyline jalan minimap (meter sesi), diisi
+ *   saat petak siap, dihapus saat dibuang.
  */
 export function createMapSession({ index, tiles, getTile }) {
   const world = new RealWorld(index)
@@ -62,6 +65,7 @@ export function createMapSession({ index, tiles, getTile }) {
     name: typeof index.name === 'string' ? index.name : '',
     world, streamer, start, roads,
     route: routeLine(world, index.route),
+    routeLonLat: index.route.lonlat,
     dispose: () => streamer.dispose(),
   }
 }
@@ -84,7 +88,7 @@ async function packOrNull(loadPack, id, isLatest) {
 async function openSession(pack, getTile, view) {
   const next = createMapSession({ index: pack.index, tiles: pack.tiles, getTile })
   next.streamer.onError((key, err) => console.error(`Petak ${key} tidak bisa dimuat`, err))
-  view.setWorld('real', { streamer: next.streamer })
+  view.setWorld('real', { streamer: next.streamer, route: next.routeLonLat })
   const { x, z } = next.start
   next.streamer.update(x, z)
   return { next, status: await next.streamer.whenSettled(next.world.tileKeyAt(x, z)) }

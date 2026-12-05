@@ -186,6 +186,21 @@ test('launcher: a start that is not overtaken drives the map', async () => {
   assert.equal(viewCalls.at(-1), 'roundabout')
 })
 
+test('launcher: the view gets the streamer and the route in lon/lat, so tiles can paint the route', async () => {
+  const opts = []
+  const launcher = createMapLauncher({
+    loadPack: async () => ({ index: INDEX, tiles: new Map([[KEY_C, tileFor(KEY_C)]]) }),
+    getTile: async () => null, setWorld, roundabout: ROUNDABOUT_WORLD,
+    view: { setWorld: (kind, o) => opts.push({ kind, ...o }) }, onDrive: () => {},
+  })
+  const session = await launcher.start('dago')
+  const real = opts.find((o) => o.kind === 'real')
+  assert.equal(real.streamer, session.streamer)
+  assert.deepEqual(real.route, INDEX.route.lonlat)
+  assert.equal(session.routeLonLat, INDEX.route.lonlat)
+  launcher.end()
+})
+
 test('launcher: a second map start replaces the first one still loading', async () => {
   const { loadPack, calls } = deferredLoadPack()
   const { launcher, driven, pack } = launcherWith(loadPack)

@@ -4,6 +4,8 @@
 // small steps on a time-boxed queue: render.js calls buildStep() each frame, which spends about
 // TILE_BUILD_BUDGET_MS on the oldest waiting tile. A tile's group joins the scene only once it is
 // whole; a tile dropped mid-build is closed and the meshes it had made are freed.
+// The map route is painted on the road as a thin yellow line (Task 10): it is part of the same
+// road buffer, drawn last, so it costs no extra draw call, and it is built in steps like a road.
 import * as THREE from 'three';
 import { WORLD_COLORS } from './world-scene.js';
 import { tileGeometrySteps, tileToSession, roadDrawBuffer } from './tile-geometry.js';
@@ -27,10 +29,15 @@ const MATERIALS = Object.freeze({
   }),
 });
 const ROAD_RENDER_ORDER = 1;
+/** Route line: the minimap's route yellow over asphalt at this opacity, kept opaque so the one
+ *  road draw call needs no blending. */
+const ROUTE_YELLOW = 0xf5c518;
+const ROUTE_OPACITY = 0.35;
 /** Linear RGB per road part, from the roundabout's sRGB colours. */
 const ROAD_COLORS = Object.freeze({
   asphalt: new THREE.Color(WORLD_COLORS.asphalt).toArray(),
   lines: new THREE.Color(WORLD_COLORS.white).toArray(),
+  route: new THREE.Color(WORLD_COLORS.asphalt).lerp(new THREE.Color(ROUTE_YELLOW), ROUTE_OPACITY).toArray(),
 });
 
 function toGeometry({ pos, nrm, idx, col }) {
@@ -56,17 +63,18 @@ export function disposeTileMesh(group) {
  * @param {object} tile tile format v1
  * @param {(x: number, z: number) => number[]} toSession tile metres → session metres (tileToSession)
  * @param {number} baseHeight index.baseHeight of the pack
+ * @param {number[][]|null} routeLonLat index.route.lonlat of the pack, painted on the road
  * @returns {Generator<void, THREE.Group, void>}
  */
-function* tileMeshSteps(tile, toSession, baseHeight) {
+function* tileMeshSteps(tile, toSession, baseHeight, routeLonLat) {
   const group = new THREE.Group();
   group.name = `tile-${tile.key}`;
   let finished = false;
   try {
-    const { ground, layers } = yield* tileGeometrySteps(tile, toSession, baseHeight);
+    const { ground, layers, route } = yield* tileGeometrySteps(tile, toSession, baseHeight, routeLonLat);
     group.add(new THREE.Mesh(toGeometry(ground), MATERIALS.grass));
     yield;
-    const roads = roadDrawBuffer(layers, ROAD_COLORS);
+    const roads = roadDrawBuffer(layers, ROAD_COLORS, route);
     if (roads.idx.length > 0) {
       const mesh = new THREE.Mesh(toGeometry(roads), MATERIALS.roads);
       mesh.renderOrder = ROAD_RENDER_ORDER;
@@ -112,11 +120,12 @@ export function createTileLayer(scene) {
     for (const key of [...meshes.keys()]) remove(key);
   }
 
-  function attach(streamer) {
+  /** Follow `streamer`; `route` (index.route.lonlat) is painted on each tile's roads, or none. */
+  function attach(streamer, route = null) {
     detach();
     const { world } = streamer;
     const stepsFor = tile => tileMeshSteps(
-      tile, tileToSession(tileFrame(tile.key), p => world.toSession(p)), world.baseHeight);
+      tile, tileToSession(tileFrame(tile.key), p => world.toSession(p)), world.baseHeight, route);
     unsubscribe = [
       streamer.onReady(tile => { remove(tile.key); queue.add(tile.key, stepsFor(tile)); }),
       streamer.onDrop(remove),

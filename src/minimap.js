@@ -11,6 +11,10 @@ export const MINIMAP_SCALE = 1.6;
 const ROAD_GREY = '#59616b';
 const ROUTE_YELLOW = 'rgba(245,197,24,.55)';   // the roundabout's target-exit highlight
 const MIN_ROAD_PX = 1.5;
+/** Finish B (Task 10): white ring and yellow dot, radii in canvas px. */
+const FINISH_RING_PX = 6;
+const FINISH_RING_W = 2;
+const FINISH_DOT_PX = 2;
 /** Roads whose box is farther than this from the car are skipped (the canvas reaches ~69 m). */
 const CULL_M = 180;
 
@@ -50,7 +54,7 @@ function drawRoundabout(ctx, scn) {
   if (scn?.to != null) { const a = ARMS[scn.to]; ctx.strokeStyle = ROUTE_YELLOW; ctx.lineWidth = GEO.laneW * sc; const l = leftOf(a.d); ctx.beginPath(); ctx.moveTo((a.d.x * 24 + l.x * 1.8) * sc, (a.d.z * 24 + l.z * 1.8) * sc); ctx.lineTo((a.d.x * 120 + l.x * 1.8) * sc, (a.d.z * 120 + l.z * 1.8) * sc); ctx.stroke(); }
 }
 
-/** Loaded tile roads near the car, then the route. Unloaded ground stays transparent. */
+/** Loaded tile roads near the car, then the route and its finish B. Unloaded ground stays transparent. */
 function drawRealMap(ctx, car, tileRoads, route) {
   const sc = MINIMAP_SCALE;
   ctx.strokeStyle = ROAD_GREY; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -64,7 +68,16 @@ function drawRealMap(ctx, car, tileRoads, route) {
   if (route?.length >= 4) {
     ctx.strokeStyle = ROUTE_YELLOW; ctx.lineWidth = GEO.laneW * sc;
     strokeLine(ctx, route, sc);
+    drawFinish(ctx, route.at(-2) * sc, route.at(-1) * sc);
   }
+}
+
+/** B = the last route point: a white ring with a yellow dot, no text. */
+function drawFinish(ctx, x, y) {
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = FINISH_RING_W;
+  ctx.beginPath(); ctx.arc(x, y, FINISH_RING_PX, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = '#f5c518';
+  ctx.beginPath(); ctx.arc(x, y, FINISH_DOT_PX, 0, Math.PI * 2); ctx.fill();
 }
 
 function strokeLine(ctx, pts, sc) {

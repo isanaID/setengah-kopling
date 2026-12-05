@@ -45,13 +45,14 @@ function placeHead(camera, eye, look, down) {
 
 /**
  * Which world to draw. 'real' hides the roundabout and follows `streamer` (a TileStreamer): attach
- * before its first update, or the first tiles' meshes are missed. 'roundabout' drops every tile
- * mesh and shows the roundabout again. Sky, fog and lights stay the same.
+ * before its first update, or the first tiles' meshes are missed. `route` (index.route.lonlat) is
+ * painted on the tile roads. 'roundabout' drops every tile mesh and shows the roundabout again.
+ * Sky, fog and lights stay the same.
  */
-function showWorld(tiles, roundabout, kind, streamer) {
+function showWorld(tiles, roundabout, kind, streamer, route) {
   if (kind === 'roundabout') { tiles.detach(); roundabout.visible = true; return; }
   if (kind !== 'real' || !streamer) throw new TypeError(`view.setWorld: expected 'roundabout' or 'real' with a streamer, got ${kind}`);
-  tiles.attach(streamer);
+  tiles.attach(streamer, route ?? null);
   roundabout.visible = false;
 }
 
@@ -62,7 +63,7 @@ function showWorld(tiles, roundabout, kind, streamer) {
  * @returns {{ renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera,
  *   player: PlayerCarView, traffic: TrafficView, env: THREE.Texture, sun: THREE.DirectionalLight,
  *   tone: 'aces', setFov: (f: number) => void, ready: Promise<void>,
- *   setWorld: (kind: 'roundabout'|'real', opts?: {streamer?: object}) => void,
+ *   setWorld: (kind: 'roundabout'|'real', opts?: {streamer?: object, route?: number[][]}) => void,
  *   render: (car: object, trafficState: object, opts: RenderOpts) => void }}
  *   `ready` resolves once the textured cockpit is attached and rejects with the loader's
  *   Error('<file>: <reason>'); the game keeps running without a cockpit.
@@ -91,8 +92,8 @@ export function createView(canvas, fov) {
   return {
     renderer, scene, camera, player, traffic, env, sun, tone: TONE, ready, tiles,
     setFov(f) { camera.fov = f; camera.updateProjectionMatrix(); },
-    /** Which world to draw: 'roundabout', or 'real' with its TileStreamer (see showWorld). */
-    setWorld(kind, { streamer } = {}) { showWorld(tiles, roundabout, kind, streamer); },
+    /** Which world to draw: 'roundabout', or 'real' with its TileStreamer and route (see showWorld). */
+    setWorld(kind, { streamer, route } = {}) { showWorld(tiles, roundabout, kind, streamer, route); },
     /** Build tiles within the frame budget, copy car and traffic state onto the meshes, keep the
      *  shadow light on the car, place the head, then draw. */
     render(car, trafficState, { look = 0, down = 0, pedals = {}, dt = 0 } = {}) {

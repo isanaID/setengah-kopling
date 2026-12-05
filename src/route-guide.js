@@ -1,0 +1,142 @@
+// Panduan rute di peta nyata: titik rute terdekat dari mobil, sisa jarak sepanjang rute ke B (ujung
+// garis rute, verdict KLAIM 5), arah ke rute saat mobil di luar rute, dan finis di dekat B. Juga teks
+// HUD-nya dalam bahasa Indonesia dan sudut panah di layar. Murni: tanpa DOM dan three.js, dimuat di
+// Node (tests/route-guide.test.js). Arah mengikuti konvensi repo: maju = (sin h, cos h), x timur, z selatan.
+
+/** Lebih jauh dari ini dari garis rute = di luar rute (m). */
+export const OFF_ROUTE_M = 15
+/** Sedekat ini dengan B = sampai (m). */
+export const FINISH_M = 12
+
+/** Nama Indonesia per kelas jalan OSM (vendor/peta-inti/roads.js ROAD_KINDS); link ikut induknya. */
+const KIND_LABEL = Object.freeze({
+  motorway: 'Jalan tol', motorway_link: 'Jalan tol',
+  trunk: 'Jalan arteri', trunk_link: 'Jalan arteri',
+  primary: 'Jalan utama', primary_link: 'Jalan utama',
+  secondary: 'Jalan sekunder', secondary_link: 'Jalan sekunder',
+  tertiary: 'Jalan penghubung', tertiary_link: 'Jalan penghubung',
+  unclassified: 'Jalan lokal',
+  residential: 'Jalan permukiman',
+  living_street: 'Jalan lingkungan',
+  service: 'Jalan akses',
+  track: 'Jalan tanah',
+})
+const UNKNOWN_KIND_LABEL = 'Jalan'
+
+/** Rute datar [x0, z0, …] dari Float64Array datar (session.route) atau larik pasangan [x, z]. */
+function flatRoute(route) {
+  const flat = Array.isArray(route) && Array.isArray(route[0]) ? route.flat() : route
+  const ok = flat != null && typeof flat.length === 'number' && flat.length >= 4 && flat.length % 2 === 0
+    && Array.prototype.every.call(flat, Number.isFinite)
+  if (!ok) throw new Error('Garis rute tidak bisa dipakai: perlu sedikitnya dua titik [x, z] berupa angka.')
+  return Float64Array.from(flat)
+}
+
+function checkThreshold(name, value) {
+  if (!Number.isFinite(value) || value < 0) throw new TypeError(`createRouteGuide: ${name} harus angka ≥ 0, dapat ${value}`)
+}
+
+/** Jarak kumulatif sepanjang rute di tiap titik. */
+function arcLengths(pts) {
+  const cum = new Float64Array(pts.length / 2)
+  for (let k = 1; k < cum.length; k++) {
+    cum[k] = cum[k - 1] + Math.hypot(pts[2 * k] - pts[2 * k - 2], pts[2 * k + 1] - pts[2 * k - 1])
+  }
+  return cum
+}
+
+/** Titik terdekat di garis rute: { x, z, d2, s } dengan s = jarak dari A sepanjang rute. */
+function nearestOnRoute(pts, cum, x, z) {
+  let best = { x: pts[0], z: pts[1], d2: (x - pts[0]) ** 2 + (z - pts[1]) ** 2, s: 0 }
+  for (let k = 0; k + 1 < cum.length; k++) {
+    const ax = pts[2 * k], az = pts[2 * k + 1]
+    const dx = pts[2 * k + 2] - ax, dz = pts[2 * k + 3] - az
+    const len2 = dx * dx + dz * dz
+    const t = len2 > 0 ? Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / len2)) : 0
+    const px = ax + dx * t, pz = az + dz * t
+    const d2 = (x - px) ** 2 + (z - pz) ** 2
+    if (d2 < best.d2) best = { x: px, z: pz, d2, s: cum[k] + (cum[k + 1] - cum[k]) * t }
+  }
+  return best
+}
+
+/** Arah garis rute di jarak s (untuk panah saat mobil tepat di garis). */
+function routeHeadingAt(pts, cum, s) {
+  let k = 0
+  while (k + 2 < cum.length && (cum[k + 1] <= s || cum[k + 1] === cum[k])) k++
+  return Math.atan2(pts[2 * k + 2] - pts[2 * k], pts[2 * k + 3] - pts[2 * k + 1])
+}
+
+/**
+ * @param {Float64Array|number[]|Array<[number, number]>} route garis rute dalam meter sesi:
+ *   datar [x0, z0, …] (session.route) atau pasangan [[x, z], …]; titik terakhir = B
+ * @param {{offRouteM?: number, finishM?: number}} [options]
+ * @returns {{update: (x: number, z: number) => {onRoute: boolean, remainingM: number,
+ *   nearest: {x: number, z: number, dist: number}, arrowH: number, finished: boolean, arrived: boolean}}}
+ *   arrowH: arah mutlak dari mobil ke titik rute terdekat. finished tetap true sesudah mobil pernah
+ *   ≤ finishM dari B; arrived true hanya di update yang pertama kali mencapainya.
+ */
+export function createRouteGuide(route, { offRouteM = OFF_ROUTE_M, finishM = FINISH_M } = {}) {
+  const pts = flatRoute(route)
+  checkThreshold('offRouteM', offRouteM)
+  checkThreshold('finishM', finishM)
+  const cum = arcLengths(pts)
+  const total = cum[cum.length - 1]
+  const bx = pts[pts.length - 2], bz = pts[pts.length - 1]
+  let finished = false
+  return {
+    update(x, z) {
+      if (!Number.isFinite(x) || !Number.isFinite(z)) throw new TypeError(`routeGuide.update: posisi harus angka hingga, dapat ${x}, ${z}`)
+      const p = nearestOnRoute(pts, cum, x, z)
+      const dist = Math.sqrt(p.d2)
+      const arrived = !finished && Math.hypot(x - bx, z - bz) <= finishM
+      if (arrived) finished = true
+      return {
+        onRoute: dist <= offRouteM,
+        remainingM: total - p.s,
+        nearest: { x: p.x, z: p.z, dist },
+        arrowH: dist > 1e-9 ? Math.atan2(p.x - x, p.z - z) : routeHeadingAt(pts, cum, p.s),
+        finished,
+        arrived,
+      }
+    },
+  }
+}
+
+// ---------------------------------------------------------------- teks HUD
+
+/** "850 m" di bawah 1 km, "3,2 km" (satu desimal, koma) dari 1 km. */
+export function distanceText(m) {
+  const metres = Math.round(m)
+  if (metres < 1000) return `${metres} m`
+  return `${(m / 1000).toFixed(1).replace('.', ',')} km`
+}
+
+/** Baris kedua HUD rute dari hasil update(). */
+export function routeStatusText({ onRoute, remainingM, nearest, finished }) {
+  if (finished) return 'Sampai di B'
+  if (onRoute) return `Sisa ${distanceText(remainingM)} ke B`
+  return `Di luar rute · ${distanceText(nearest.dist)}`
+}
+
+/**
+ * Nama jalan untuk HUD: nama OSM, atau kelas jalannya dalam bahasa Indonesia kalau nama kosong
+ * (paket menyimpan null, verdict KLAIM 2). '' kalau tidak ada jalan.
+ * @param {{name?: string|null, kind?: string}|null|undefined} road objek road dari roadQuery
+ */
+export function roadLabel(road) {
+  if (!road) return ''
+  const name = typeof road.name === 'string' ? road.name.trim() : ''
+  return name || KIND_LABEL[road.kind] || UNKNOWN_KIND_LABEL
+}
+
+/**
+ * Sudut panah di layar, derajat searah jarum jam dari atas (heading-up seperti minimap). Sudut
+ * kemudi positif berarti ke kiri, jadi layar memakai −(arrowH − carH), dibungkus ke (−180, 180].
+ */
+export function arrowScreenDeg(arrowH, carH) {
+  let d = carH - arrowH
+  d -= 2 * Math.PI * Math.floor((d + Math.PI) / (2 * Math.PI))   // ke [−π, π)
+  if (d <= -Math.PI) d += 2 * Math.PI
+  return (d * 180) / Math.PI
+}
