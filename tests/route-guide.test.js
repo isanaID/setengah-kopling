@@ -120,6 +120,34 @@ test('a loop route does not finish by reversing 16 m past its start and driving 
   assert.equal(guide.update(10, 0).arrived, true, 'sampai sesudah satu putaran')
 })
 
+// Review ulang 2: jalan memotong di rute putaran (lebih dari 50 m rute dilewati) tetap bisa sampai.
+/** Jalankan mobil tiap 1 m sepanjang polyline [[x, z], …]; kembalikan jumlah arrived dan finished akhir. */
+function driveAlong(guide, path) {
+  let arrivals = 0
+  let last = null
+  for (let k = 0; k + 1 < path.length; k++) {
+    const [[ax, az], [bx, bz]] = [path[k], path[k + 1]]
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az)))
+    for (let i = 0; i < n; i++) {
+      last = guide.update(ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n)
+      if (last.arrived) arrivals++
+    }
+  }
+  last = guide.update(...path.at(-1))
+  if (last.arrived) arrivals++
+  return { arrivals, finished: last.finished }
+}
+
+test('a loop lap that cuts the first corner, (0, 60) → (40, 100), finishes once', () => {
+  const lap = [[0, 0], [0, 60], [40, 100], [100, 100], [100, 0], [5, 0]]
+  assert.deepEqual(driveAlong(createRouteGuide(LOOP), lap), { arrivals: 1, finished: true })
+})
+
+test('a loop lap with the second leg on a parallel street 20 m away finishes once', () => {
+  const lap = [[0, 0], [0, 100], [0, 120], [100, 120], [100, 100], [100, 0], [5, 0]]
+  assert.deepEqual(driveAlong(createRouteGuide(LOOP), lap), { arrivals: 1, finished: true })
+})
+
 test('a normal route still finishes once within 12 m of B, even straight after A', () => {
   const guide = createRouteGuide(L_ROUTE)
   assert.equal(guide.update(0, 0).finished, false)

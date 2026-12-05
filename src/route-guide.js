@@ -94,8 +94,9 @@ function routeHeadingAt(pts, cum, s) {
  *   nearest: {x: number, z: number, dist: number}, arrowH: number, finished: boolean, arrived: boolean}}}
  *   arrowH: arah mutlak dari mobil ke titik rute terdekat. finished: mobil pernah ≤ finishM dari B
  *   sesudah progres terjauhnya di rute melewati separuh rute (atau tinggal ≤ finishM), jadi rute
- *   putaran tidak selesai di titik awal; di rute putaran progres terjauh maju paling banyak
- *   OTHER_PASS_M per update, jadi mundur melewati A juga tidak. Tetap true sesudahnya. arrived true hanya di update yang
+ *   putaran tidak selesai di titik awal; di rute putaran lompatan progres lebih dari separuh rute
+ *   dalam satu update (melintasi sambungan A = B) diabaikan, jadi mundur melewati A juga tidak.
+ *   Tetap true sesudahnya. arrived true hanya di update yang
  *   pertama kali mencapainya.
  */
 export function createRouteGuide(route, { offRouteM = OFF_ROUTE_M, finishM = FINISH_M } = {}) {
@@ -108,10 +109,11 @@ export function createRouteGuide(route, { offRouteM = OFF_ROUTE_M, finishM = FIN
   let finished = false
   let prevS = 0     // progres update sebelumnya (m dari A)
   let furthest = 0  // progres terjauh selama di rute
-  // Rute putaran (A dan B ≤ finishM): progres terjauh hanya maju selangkah ≤ OTHER_PASS_M per update,
-  // supaya mundur melewati A (progres melompat ke ujung putaran) tidak dihitung sebagai sampai.
+  // Rute putaran (A dan B ≤ finishM): lompatan progres lebih dari separuh putaran dalam satu update
+  // hanya terjadi saat melintasi sambungan A = B (mundur melewati A), jadi tidak dihitung sebagai
+  // sampai. Jalan pintas atau jalan sejajar yang melewatkan kurang dari separuh rute tetap dihitung.
   const isLoop = Math.hypot(pts[0] - bx, pts[1] - bz) <= finishM
-  const advance = (s) => (!isLoop || s - furthest <= OTHER_PASS_M ? Math.max(furthest, s) : furthest)
+  const advance = (s) => (!isLoop || s - furthest <= total / 2 ? Math.max(furthest, s) : furthest)
   const progressed = () => furthest >= total / 2 || total - furthest <= finishM
   return {
     update(x, z) {
