@@ -9,6 +9,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { validateLayout, leverTilt, leverStep, pedalAngle, speedoAngle, rpmAngle } from './cockpit-pose.js';
 import { HOOD_MATERIAL, HOOD_ENV_INTENSITY, bendBoot, poseMoved, checkBoot, loadError, nodeNotFound } from './cockpit-rig.js';
+import { makeDial } from './cockpit-dials.js';
+import { ODO_START_KM, odoStep } from './dial-face.js';
+import { PARAMS } from './drivetrain.js';
 
 const COCKPIT_FILE = 'cockpit.glb';
 /** Input pedal key → layout part. */
@@ -18,9 +21,11 @@ const HINGED = ['wheel', 'lever', 'pedalClutch', 'pedalBrake', 'pedalGas'];
 
 /**
  * @typedef {{ wheelDeg: number, speedMs: number, rpm: number, gear: 'N'|1|2|3|4|5|6|'R',
- *   pedals: { clutch: number, brake: number, throttle: number } }} CockpitState
+ *   pedals: { clutch: number, brake: number, throttle: number },
+ *   movedM?: number }} CockpitState movedM is the distance the car moved since the last frame (m), for the odometer
  * @typedef {{ group: THREE.Group, layout: object, hinges: Record<string, THREE.Group>,
- *   dialAngles: { speedo: number, rpm: number }, setPose: (state: CockpitState, dt: number) => void }} CockpitModel
+ *   dialAngles: { speedo: number, rpm: number }, odometerKm: number,
+ *   setPose: (state: CockpitState, dt: number) => void }} CockpitModel odometerKm can be set (QA) and read
  */
 
 /** Fetch layout.json and check it, including the boot block validateLayout leaves out. */
@@ -133,7 +138,18 @@ function buildModel(layout, [cockpitScene, ...partScenes]) {
   let lever = { side: 0, fore: 0 };
   let bentAt = null;
 
-  const model = { group, layout, hinges, dialAngles: { speedo: 0, rpm: 0 }, setPose };
+  // Dials are built here, after loadCockpit ran prepareMeshes, so they get no env map and no shadows.
+  const speedoDial = makeDial('speedo', layout.dials.speedo, { redlineRpm: PARAMS.redlineRpm });
+  const rpmDial = makeDial('rpm', layout.dials.rpm, { redlineRpm: PARAMS.redlineRpm });
+  group.add(speedoDial.group, rpmDial.group);
+  let odoKm = ODO_START_KM;
+  speedoDial.setOdometer(odoKm);
+
+  const model = {
+    group, layout, hinges, dialAngles: { speedo: 0, rpm: 0 }, setPose,
+    get odometerKm() { return odoKm; },
+    set odometerKm(km) { odoKm = km; speedoDial.setOdometer(odoKm); },
+  };
   /** Pose the wheel, pedals, lever and boot from the car state; dt eases the lever (s). */
   function setPose(state, dt) {
     // +wheelDeg turns the rim clockwise as the driver sees it: the top moves to −x (verdict KLAIM 9).
@@ -142,8 +158,13 @@ function buildModel(layout, [cockpitScene, ...partScenes]) {
     lever = leverStep(lever, leverTilt(state.gear), dt);
     hinges.lever.rotation.set(lever.fore, 0, -lever.side, 'XYZ');
     if (poseMoved(bentAt, lever)) { bendRig(rig, parts.lever.pivot, lever, boot); bentAt = lever; }
-    // Raw angles on DIAL_SWEEP (240°); Task 8 maps them onto the dial faces (layout sweepDeg differs).
+    // The faces are drawn on DIAL_SWEEP (240°); layout sweepDeg only describes the printed art they cover.
     model.dialAngles = { speedo: speedoAngle(state.speedMs), rpm: rpmAngle(state.rpm) };
+    speedoDial.setAngle(model.dialAngles.speedo);
+    rpmDial.setAngle(model.dialAngles.rpm);
+    // Distance moved, not speed x dt: render keeps running while the game is paused (src/main.js).
+    odoKm = odoStep(odoKm, state.movedM);
+    speedoDial.setOdometer(odoKm);
   }
   return model;
 }

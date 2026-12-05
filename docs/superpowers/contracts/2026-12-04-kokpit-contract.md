@@ -31,7 +31,7 @@ Ketentuan bersama semua perilaku Playwright:
 
 - [ ] `MUST` **M3 Jarum speedo**: Jarum speedo menunjukkan kecepatan dalam km/j.
   - **Verify:** Jeda permainan. Set kecepatan mobil ke 0, 100/3,6, dan 300/3,6 m/s, render sekali untuk tiap nilai, lalu ambil tangkapan layar close-up binnacle.
-  - **Expected:** Jarum ada di tanda 0, lalu di tanda 100 (tengah sapuan), lalu berhenti di tanda 200 dan tidak melewatinya. Skala besarnya km/j dengan cincin mph kecil.
+  - **Expected:** Jarum ada di tanda 0, lalu di tanda 100 (tengah sapuan), lalu berhenti di tanda 200 dan tidak melewatinya. Skala km/j saja, tanpa cincin mph (keputusan pemilik 2026-12-05, Ruling 26).
   - **Playwright:** yes
 
 - [ ] `MUST` **M4 Jarum rpm**: Jarum rpm mengikuti putaran mesin.

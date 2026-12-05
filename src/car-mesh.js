@@ -62,6 +62,8 @@ export class PlayerCarView {
     camera.rotation.set(0, Math.PI, 0, 'YXZ');   // look toward +z (car front)
     this.cockpit.add(camera);
     this.model = null;
+    /** Car position at the last sync, for the odometer's moved distance; null before the first frame. */
+    this.lastXZ = null;
     this.mesh.add(this.cockpit);
     // Yaw first, then pitch about the car's own lateral axis: rotation.y stays the heading and
     // rotation.x = -pitch raises the nose (verdict KLAIM 9, measured with vendor three).
@@ -90,8 +92,11 @@ export class PlayerCarView {
     this.mesh.position.set(car.x, car.y, car.z);
     this.mesh.rotation.y = car.h;
     this.mesh.rotation.x = -car.pitch;
+    // Distance moved since the last sync: 0 on the first frame and on paused frames (the car stands still).
+    const movedM = this.lastXZ ? Math.hypot(car.x - this.lastXZ.x, car.z - this.lastXZ.z) : 0;
+    this.lastXZ = { x: car.x, z: car.z };
     this.model?.setPose({
-      wheelDeg: car.wheelDeg || 0, speedMs: car.speed, rpm: car.drivetrain.rpm, gear: car.gear, pedals,
+      wheelDeg: car.wheelDeg || 0, speedMs: car.speed, rpm: car.drivetrain.rpm, gear: car.gear, pedals, movedM,
     }, dt);
   }
 }
