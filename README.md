@@ -15,7 +15,7 @@ Buka `http://localhost:3000` (atau `:8000`) di **Chrome atau Edge desktop**. Saf
 
 Tidak ada build step. three.js sudah disertakan di `vendor/`, jadi bisa jalan offline.
 
-Kontrol keyboard: W/S gas-rem, A/D setir, Q/E sein, Shift kopling, 1–6/N/R gigi, I start mesin, Spasi rem tangan, Z/C lihat kiri/kanan, Esc jeda, Backspace reset mobil ke posisi awal.
+Kontrol keyboard: W/S gas-rem, A/D setir, Q/E sein, Shift kopling, 1–6/N/R gigi, I start mesin, Spasi rem tangan, Z/C lihat kiri/kanan, X menunduk ke dial, Esc jeda, Backspace reset mobil ke posisi awal.
 
 Menu punya kartu **Latihan tanjakan**: area latihan terpisah dengan tiga tanjakan 8%, 12%, dan 18%. Berhenti di tanjakan, tahan rem tangan (Spasi), lalu berangkat dengan setengah kopling dan gas. Backspace mengembalikan mobil ke posisi awal.
 
