@@ -81,7 +81,9 @@ test('a loop route (A = B) does not finish at the start, only after driving roun
   const rolled = guide.update(0.5, 0)   // bergeser 0,5 m ke arah jalur terakhir
   assert.equal(rolled.finished, false, 'bergeser sedikit di A pun belum sampai')
   near(rolled.remainingM, 400, 1, 'progres tidak melompat ke ujung putaran')
-  for (const [x, z] of [[0, 50], [50, 100], [100, 50], [50, 0], [20, 0]]) {
+  // Tiap 25 m sepanjang putaran (di rute putaran progres maju paling banyak 50 m per update).
+  for (const [x, z] of [[0, 25], [0, 50], [0, 75], [0, 100], [25, 100], [50, 100], [75, 100], [100, 100],
+    [100, 75], [100, 50], [100, 25], [100, 0], [75, 0], [50, 0], [25, 0], [20, 0]]) {
     assert.equal(guide.update(x, z).finished, false, `${x}, ${z} belum sampai`)
   }
   const end = guide.update(5, 0)
@@ -102,6 +104,28 @@ test('driving round a loop in 1 m steps: remaining counts down without jumps, fi
     near(r.remainingM, 400 - s, 1e-9, `sisa di s = ${s}`)
     assert.equal(r.finished, s >= 400 - FINISH_M, `finis di s = ${s}`)
   }
+})
+
+// Review ulang fix round 1: mundur dari A sepanjang jalur terakhir membuat progres melompat dari 0 ke
+// ~384 m dalam satu update; di rute putaran lompatan itu tidak boleh dihitung sebagai progres.
+test('a loop route does not finish by reversing 16 m past its start and driving back 20 m', () => {
+  const guide = createRouteGuide(LOOP)
+  guide.update(0, 0)
+  for (let x = 1; x <= 16; x++) assert.equal(guide.update(x, 0).finished, false, `mundur ke x = ${x}`)
+  for (let x = 15; x >= -4; x--) assert.equal(guide.update(x, 0).finished, false, `maju lagi ke x = ${x}`)
+  // Sesudah itu putaran penuh tetap selesai di ujungnya.
+  for (const [x, z] of [[0, 1], [0, 30], [0, 60], [0, 90], [30, 100], [60, 100], [90, 100], [100, 70], [100, 40], [100, 10], [70, 0], [40, 0]]) {
+    assert.equal(guide.update(x, z).finished, false, `${x}, ${z} belum sampai`)
+  }
+  assert.equal(guide.update(10, 0).arrived, true, 'sampai sesudah satu putaran')
+})
+
+test('a normal route still finishes once within 12 m of B, even straight after A', () => {
+  const guide = createRouteGuide(L_ROUTE)
+  assert.equal(guide.update(0, 0).finished, false)
+  const shortcut = guide.update(1000 - 11, 1000)   // melompat langsung ke dekat B
+  assert.equal(shortcut.finished, true, 'rute biasa: dekat B berarti sampai')
+  assert.equal(shortcut.arrived, true)
 })
 
 test('custom thresholds and a [x, z][] route give the same answers', () => {

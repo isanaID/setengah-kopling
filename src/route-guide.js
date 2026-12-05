@@ -94,7 +94,8 @@ function routeHeadingAt(pts, cum, s) {
  *   nearest: {x: number, z: number, dist: number}, arrowH: number, finished: boolean, arrived: boolean}}}
  *   arrowH: arah mutlak dari mobil ke titik rute terdekat. finished: mobil pernah ≤ finishM dari B
  *   sesudah progres terjauhnya di rute melewati separuh rute (atau tinggal ≤ finishM), jadi rute
- *   putaran tidak selesai di titik awal; tetap true sesudahnya. arrived true hanya di update yang
+ *   putaran tidak selesai di titik awal; di rute putaran progres terjauh maju paling banyak
+ *   OTHER_PASS_M per update, jadi mundur melewati A juga tidak. Tetap true sesudahnya. arrived true hanya di update yang
  *   pertama kali mencapainya.
  */
 export function createRouteGuide(route, { offRouteM = OFF_ROUTE_M, finishM = FINISH_M } = {}) {
@@ -107,6 +108,10 @@ export function createRouteGuide(route, { offRouteM = OFF_ROUTE_M, finishM = FIN
   let finished = false
   let prevS = 0     // progres update sebelumnya (m dari A)
   let furthest = 0  // progres terjauh selama di rute
+  // Rute putaran (A dan B ≤ finishM): progres terjauh hanya maju selangkah ≤ OTHER_PASS_M per update,
+  // supaya mundur melewati A (progres melompat ke ujung putaran) tidak dihitung sebagai sampai.
+  const isLoop = Math.hypot(pts[0] - bx, pts[1] - bz) <= finishM
+  const advance = (s) => (!isLoop || s - furthest <= OTHER_PASS_M ? Math.max(furthest, s) : furthest)
   const progressed = () => furthest >= total / 2 || total - furthest <= finishM
   return {
     update(x, z) {
@@ -114,7 +119,7 @@ export function createRouteGuide(route, { offRouteM = OFF_ROUTE_M, finishM = FIN
       const { nearest: p, progress } = routePoints(segmentPoints(pts, cum, x, z), prevS, offRouteM)
       const onRoute = p.d <= offRouteM
       prevS = progress.s
-      if (onRoute) furthest = Math.max(furthest, progress.s)
+      if (onRoute) furthest = advance(progress.s)
       const arrived = !finished && progressed() && Math.hypot(x - bx, z - bz) <= finishM
       if (arrived) finished = true
       return {
