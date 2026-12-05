@@ -2,8 +2,9 @@
 // mobil di titik A menghadap rute. Rantai loadTile: petak paket, lalu getTile (store), lalu null.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createMapSession, routeStart, routeLine } from '../src/map-session.js'
+import { createMapSession, createMapLauncher, routeStart, routeLine } from '../src/map-session.js'
 import { RealWorld } from '../src/real-world.js'
+import { getWorld, setWorld, ROUNDABOUT_WORLD } from '../src/active-world.js'
 import { buildTile, makeIndex, lonLatToTile, tileKey, tileToLonLat, tileFrame } from '../vendor/peta-inti/index.js'
 
 const CENTRE = lonLatToTile(107.6098, -6.9147, 16)
@@ -109,4 +110,110 @@ test('minimap roads follow the streamer: added on ready, removed on drop', async
   assert.equal(session.roads.has(KEY_C), false)
   session.dispose()
   assert.equal(session.streamer.disposed, true)
+})
+
+// --- Peluncur peta: pilihan terakhir menang (fix round 1, F1/M2) ----------------------
+
+/** loadPack yang menunggu sampai tes memanggil resolve/reject. */
+function deferredLoadPack() {
+  const calls = []
+  const loadPack = (id) => new Promise((resolve, reject) => calls.push({ id, resolve, reject }))
+  return { loadPack, calls }
+}
+
+/** Peluncur dengan dunia aktif yang asli dan view palsu yang mencatat setWorld. */
+function launcherWith(loadPack, tiles = new Map([[KEY_C, tileFor(KEY_C)]])) {
+  const viewCalls = []
+  const driven = []
+  const launcher = createMapLauncher({
+    loadPack, getTile: async () => null, setWorld, roundabout: ROUNDABOUT_WORLD,
+    view: { setWorld: (kind) => viewCalls.push(kind) },
+    onDrive: (session) => driven.push(session),
+  })
+  return { launcher, viewCalls, driven, pack: { index: INDEX, tiles } }
+}
+
+test('launcher: a scenario started while the pack loads wins, the world stays the roundabout', async () => {
+  const { loadPack, calls } = deferredLoadPack()
+  const { launcher, viewCalls, driven, pack } = launcherWith(loadPack)
+  const starting = launcher.start('dago')
+  launcher.end()   // startScenario → endMap() selagi loadPack belum selesai
+  calls[0].resolve(pack)
+  assert.equal(await starting, null, 'mulai peta yang kalah tidak mengembalikan sesi')
+  for (let k = 0; k < 20; k++) await flush()
+  assert.equal(getWorld(), ROUNDABOUT_WORLD)
+  assert.equal(launcher.session, null)
+  assert.equal(driven.length, 0, 'mobil tidak dipindah ke peta')
+  assert.ok(!viewCalls.includes('real'), `view tidak pernah ke peta: ${viewCalls}`)
+})
+
+test('launcher: a scenario started while the first tile loads also wins', async () => {
+  let release
+  const held = new Promise((resolve) => { release = resolve })
+  const driven = []
+  // Petak di bawah A datang lewat getTile yang ditahan, jadi start() menunggu di whenSettled.
+  const launcher = createMapLauncher({
+    loadPack: async () => ({ index: INDEX, tiles: new Map() }),
+    getTile: async (key) => { await held; return key === KEY_C ? tileFor(KEY_C) : null },
+    setWorld, roundabout: ROUNDABOUT_WORLD, view: { setWorld: () => {} }, onDrive: (s) => driven.push(s),
+  })
+  const starting = launcher.start('dago')
+  for (let k = 0; k < 5; k++) await flush()
+  launcher.end()
+  release()
+  assert.equal(await starting, null)
+  assert.equal(getWorld(), ROUNDABOUT_WORLD)
+  assert.equal(driven.length, 0)
+  assert.equal(launcher.session, null)
+})
+
+test('launcher: a start that is not overtaken drives the map', async () => {
+  const { loadPack, calls } = deferredLoadPack()
+  const { launcher, viewCalls, driven, pack } = launcherWith(loadPack)
+  const starting = launcher.start('dago')
+  assert.equal(calls[0].id, 'dago')
+  calls[0].resolve(pack)
+  const session = await starting
+  assert.ok(session, 'sesi dikembalikan')
+  assert.equal(launcher.session, session)
+  assert.equal(getWorld(), session.world)
+  assert.deepEqual(driven, [session])
+  assert.equal(viewCalls.at(-1), 'real')
+  launcher.end()
+  assert.equal(getWorld(), ROUNDABOUT_WORLD)
+  assert.equal(launcher.session, null)
+  assert.equal(session.streamer.disposed, true, 'sesi lama dibuang')
+  assert.equal(viewCalls.at(-1), 'roundabout')
+})
+
+test('launcher: a second map start replaces the first one still loading', async () => {
+  const { loadPack, calls } = deferredLoadPack()
+  const { launcher, driven, pack } = launcherWith(loadPack)
+  const first = launcher.start('lama')
+  const second = launcher.start('baru')
+  calls[1].resolve(pack)
+  calls[0].resolve(pack)
+  assert.equal(await first, null)
+  const session = await second
+  assert.deepEqual(driven, [session])
+  launcher.end()
+})
+
+test('launcher: a missing start tile fails in Indonesian and leaves the roundabout', async () => {
+  const { launcher, driven } = launcherWith(async () => ({ index: INDEX, tiles: new Map() }))
+  await assert.rejects(launcher.start('kosong'), /Titik awal rute tidak ada/)
+  assert.equal(getWorld(), ROUNDABOUT_WORLD)
+  assert.equal(driven.length, 0)
+})
+
+test('launcher: a pack that fails to load after being overtaken stays quiet', async () => {
+  const { loadPack, calls } = deferredLoadPack()
+  const { launcher } = launcherWith(loadPack)
+  const starting = launcher.start('rusak')
+  launcher.end()
+  calls[0].reject(new Error('IndexedDB rusak'))
+  assert.equal(await starting, null, 'galat mulai yang sudah kalah tidak dilempar')
+  const again = launcher.start('rusak')
+  calls[1].reject(new Error('IndexedDB rusak'))
+  await assert.rejects(again, /IndexedDB rusak/, 'galat mulai yang masih berlaku dilempar')
 })

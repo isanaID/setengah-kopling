@@ -65,3 +65,67 @@ export function createMapSession({ index, tiles, getTile }) {
     dispose: () => streamer.dispose(),
   }
 }
+
+/**
+ * Memulai dan mengakhiri sesi peta supaya pilihan terakhir menang: tiap start() dan end() menaikkan
+ * token, dan start() yang mendapati token berubah sesudah menunggu (paket atau petak di bawah A)
+ * mundur dan membuang sesinya. Dunia aktif, view, dan kait menyetir diberikan dari luar (main.js).
+ * @param {{ loadPack: (id: string) => Promise<{index: object, tiles: Map<string, object>}>,
+ *   getTile: (key: string) => Promise<object|null>, setWorld: (world: object) => void, roundabout: object,
+ *   view: {setWorld: (kind: string, opts?: object) => void}, onDrive: (session: object) => void }} deps
+ * @returns {{ start: (id: string) => Promise<object|null>, end: () => void, readonly session: object|null }}
+ *   start() mengembalikan sesi yang disetir, atau null kalau sudah didahului pilihan lain.
+ */
+export function createMapLauncher({ loadPack, getTile, setWorld, roundabout, view, onDrive }) {
+  let token = 0
+  let session = null
+
+  function end() {
+    token++
+    if (session) {
+      session.dispose()
+      session = null
+    }
+    setWorld(roundabout)
+    view.setWorld('roundabout')
+  }
+
+  /** Paket, atau null kalau start ini sudah didahului (galatnya pun tidak relevan lagi). */
+  async function packFor(id, mine) {
+    try {
+      const pack = await loadPack(id)
+      return mine === token ? pack : null
+    } catch (e) {
+      if (mine === token) throw e
+      return null
+    }
+  }
+
+  async function start(id) {
+    end()
+    const mine = token
+    const pack = await packFor(id, mine)
+    if (!pack) return null
+    const next = createMapSession({ index: pack.index, tiles: pack.tiles, getTile })
+    next.streamer.onError((key, err) => console.error(`Petak ${key} tidak bisa dimuat`, err))
+    view.setWorld('real', { streamer: next.streamer })
+    const { x, z } = next.start
+    next.streamer.update(x, z)
+    const status = await next.streamer.whenSettled(next.world.tileKeyAt(x, z))
+    if (mine !== token) {
+      next.dispose()
+      return null
+    }
+    if (status !== 'ready') {
+      end()
+      next.dispose()
+      throw new Error('Titik awal rute tidak ada di paket peta ini.')
+    }
+    session = next
+    setWorld(next.world)
+    onDrive(next)
+    return next
+  }
+
+  return { start, end, get session() { return session } }
+}

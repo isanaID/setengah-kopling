@@ -3,20 +3,19 @@
 // membungkusnya ke three.js. Murni: tanpa DOM dan three.js, dimuat di Node.
 // Tiap verteks dibuat di meter lokal petak lalu dibawa ke frame sesi lewat toSession (lon/lat,
 // ruling R6), dan tingginya dari gridHeight yang sama dengan RealWorld.heightAt dikurangi baseHeight.
-// Jalan dipotong ke batas petak sendiri: margin 20 m sudah digambar oleh petak tetangga, dan di
-// margin kisi petak ini hanya punya tinggi tepi, bukan tinggi tanah tetangga yang sebenarnya.
+// Jalan menempel di tanah yang digambar (tile-drape.js) dengan lift yang sama untuk semua lebar, dan
+// hanya di dalam petak sendiri: margin 20 m digambar oleh petak tetangga di tanahnya sendiri.
+// Di persilangan, jalan yang lebih lebar menang lewat urutan gambar (roadDrawBuffer), bukan tinggi.
 import { tileFrame, gridHeight, clipSegment } from '../vendor/peta-inti/index.js'
+import { createDraper, drapeBuffer } from './tile-drape.js'
 
 /** Sub-sel tanah per sel kisi tinggi: segitiga kisi 19 m menyimpang sampai 0.5 m dari bilinear
  *  di Dago (diukur dari paket Task 4); dibagi 4, simpangannya ≤ 0.03 m, di bawah lift aspal. */
 export const GROUND_SUB = 4
-/** Lift aspal di atas tanah (m), ditambah WIDTH_LIFT per meter lebar: di persilangan jalan yang
- *  lebih lebar ada di atas. Selisih lebar > LINE_LIFT / WIDTH_LIFT (1.5 m) juga menutup garis
- *  jalan yang lebih sempit. */
+/** Lift aspal di atas mesh tanah (m), sama untuk semua lebar: roda tidak terbenam di jalan lebar. */
 export const ASPHALT_LIFT = 0.05
-export const WIDTH_LIFT = 0.01
-/** Garis putih di atas aspalnya sendiri (m). */
-export const LINE_LIFT = 0.015
+/** Lift garis putih di atas mesh tanah (m): 5 mm di atas aspal. */
+export const LINE_LIFT = 0.055
 export const EDGE_LINE_W = 0.12
 /** Jarak tengah garis tepi dari tepi aspal (m), seperti garis tepi bundaran. */
 export const EDGE_LINE_INSET = 0.2
@@ -26,9 +25,12 @@ export const DASH_OFF = 6
 /** Batas pengali miter di tikungan tajam, supaya pita tidak memanjang tanpa batas. */
 const MITER_LIMIT = 2
 const SAME_POINT_M2 = 1e-6
+/** Pita jalan dipotong ke petak yang diperlebar sebanyak lebar jalan + ini (m), supaya ujung pita
+ *  tidak meninggalkan baji kosong di tepi petak; bagian di luar petak dibuang saat menempel. */
+const RUN_PAD_M = 1
 
-export const asphaltLift = (width) => ASPHALT_LIFT + WIDTH_LIFT * width
-export const lineLift = (width) => asphaltLift(width) + LINE_LIFT
+/** Kelas lebar jalan (m, dibulatkan): satu lapisan gambar per kelas, yang lebih lebar di atas. */
+export const widthClass = (width) => Math.round(width)
 
 /**
  * @param {{toLonLat: (p: number[]) => number[]}} frame frame lokal petak (tileFrame)
@@ -53,21 +55,26 @@ function checkInputs(tile, toSession, baseHeight) {
 function context(tile, toSession, baseHeight) {
   checkInputs(tile, toSession, baseHeight)
   const frame = tileFrame(tile.key)
-  return { frame, toSession, height: (lx, lz) => gridHeight(tile.heights, frame, lx, lz) - baseHeight }
+  const n = tile.heights.cells * GROUND_SUB
+  const height = (lx, lz) => gridHeight(tile.heights, frame, lx, lz) - baseHeight
+  return { frame, n, nodes: groundNodes(frame, n, toSession, height) }
 }
 
-// ---------------------------------------------------------------- penyangga verteks
-const makeBuf = () => ({ pos: [], idx: [] })
-const finishBuf = ({ pos, idx }) => ({ pos: Float32Array.from(pos), idx: Uint32Array.from(idx) })
-
-function pushVertex(buf, ctx, lx, lz, lift) {
-  const [x, z] = ctx.toSession(lx, lz)
-  buf.pos.push(x, ctx.height(lx, lz) + lift, z)
-}
-
-/** a → b dan c → d satu sisi, a → c sepanjang jalan: (a, c, b) dan (b, c, d) menghadap ke atas. */
-function pushQuad(idx, a, b, c, d) {
-  idx.push(a, c, b, b, c, d)
+/** Posisi sesi [x, y, z] simpul tanah: (n + 1)² simpul dari pojok barat-laut, baris ke selatan. */
+function groundNodes(frame, n, toSession, height) {
+  const nodes = new Float64Array((n + 1) ** 2 * 3)
+  let k = 0
+  for (let j = 0; j <= n; j++) {
+    const lz = (j / n) * frame.h
+    for (let i = 0; i <= n; i++) {
+      const lx = (i / n) * frame.w
+      const [x, z] = toSession(lx, lz)
+      nodes[k++] = x
+      nodes[k++] = height(lx, lz)
+      nodes[k++] = z
+    }
+  }
+  return nodes
 }
 
 /** Tambah titik ke potongan datar [x0, z0, …], kecuali sama dengan titik terakhir. */
@@ -78,24 +85,11 @@ function appendPoint(run, [x, z]) {
 }
 
 // ---------------------------------------------------------------- tanah
-/** Kisi (cells·GROUND_SUB + 1)² verteks dari pojok barat-laut, baris ke selatan. */
-function groundBuf(ctx, cells) {
-  const n = cells * GROUND_SUB
+/** Mesh tanah: simpul kisi, dua segitiga per sub-sel dengan diagonal (i + 1, j)–(i, j + 1). */
+function groundBuf({ n, nodes }) {
   const side = n + 1
-  const pos = new Float32Array(side * side * 3)
-  let k = 0
-  for (let j = 0; j <= n; j++) {
-    const lz = (j / n) * ctx.frame.h
-    for (let i = 0; i <= n; i++) {
-      const lx = (i / n) * ctx.frame.w
-      const [x, z] = ctx.toSession(lx, lz)
-      pos[k++] = x
-      pos[k++] = ctx.height(lx, lz)
-      pos[k++] = z
-    }
-  }
   const idx = new Uint32Array(n * n * 6)
-  k = 0
+  let k = 0
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
       const a = j * side + i
@@ -103,12 +97,7 @@ function groundBuf(ctx, cells) {
       k += 6
     }
   }
-  return { pos, idx }
-}
-
-/** Tanah petak: {pos, idx} dalam meter sesi. */
-export function groundGeometry(tile, toSession, baseHeight) {
-  return groundBuf(context(tile, toSession, baseHeight), tile.heights.cells)
+  return { pos: Float32Array.from(nodes), idx }
 }
 
 // ---------------------------------------------------------------- jalan
@@ -132,9 +121,11 @@ function clipRun(pts, box) {
   return runs.filter((r) => r.length >= 4)
 }
 
+const paddedBox = (frame, pad) => ({ minX: -pad, minZ: -pad, maxX: frame.w + pad, maxZ: frame.h + pad })
+
 /** Jalan petak dipotong ke [0, w] × [0, h] petak itu: [{road, runs: [[x0, z0, …] meter lokal]}]. */
 export function roadRuns(tile, frame) {
-  const box = { minX: 0, minZ: 0, maxX: frame.w, maxZ: frame.h }
+  const box = paddedBox(frame, 0)
   return tile.roads
     .map((road) => ({ road, runs: clipRun(road.pts, box) }))
     .filter(({ runs }) => runs.length > 0)
@@ -165,19 +156,43 @@ function pointNormals(run) {
   return out
 }
 
-/** Pita selebar 2·halfW yang tengahnya `lateral` m dari garis jalan (+ = sisi normal). */
-function pushRibbon(buf, ctx, run, normals, lateral, halfW, lift) {
-  const n = run.length / 2
-  if (n < 2) return
-  const base = buf.pos.length / 3
-  for (let k = 0; k < n; k++) {
+/** Kuad a, c, d, b cembung? Semua sudutnya berbelok ke arah yang sama (z silang bertanda sama). */
+function isConvex(q) {
+  let sign = 0
+  for (let k = 0; k < 8; k += 2) {
+    const ex = q[(k + 2) % 8] - q[k]
+    const ez = q[(k + 3) % 8] - q[k + 1]
+    const fx = q[(k + 4) % 8] - q[(k + 2) % 8]
+    const fz = q[(k + 5) % 8] - q[(k + 3) % 8]
+    const turn = ex * fz - ez * fx
+    if (turn * sign < 0) return false
+    if (turn !== 0) sign = turn
+  }
+  return sign !== 0
+}
+
+/** Pita selebar 2·halfW yang tengahnya `lateral` m dari garis jalan (+ = sisi normal), ditempel di
+ *  tanah + lift. Sisi a → b lalu c → d: segi empat (a, c, d, b) menghadap ke atas seperti segitiga
+ *  (a, c, b) dan (b, c, d); kuad yang tidak cembung (tikungan tajam) dikirim sebagai dua segitiga. */
+function pushRibbon(target, run, normals, lateral, halfW) {
+  let prev = null
+  for (let k = 0; k < run.length / 2; k++) {
     const nx = normals[3 * k] * normals[3 * k + 2]
     const nz = normals[3 * k + 1] * normals[3 * k + 2]
-    for (const off of [lateral + halfW, lateral - halfW]) {
-      pushVertex(buf, ctx, run[2 * k] + nx * off, run[2 * k + 1] + nz * off, lift)
+    const x = run[2 * k]
+    const z = run[2 * k + 1]
+    const pair = [x + nx * (lateral + halfW), z + nz * (lateral + halfW), x + nx * (lateral - halfW), z + nz * (lateral - halfW)]
+    if (prev) {
+      const quad = [prev[0], prev[1], pair[0], pair[1], pair[2], pair[3], prev[2], prev[3]]
+      if (isConvex(quad)) {
+        target.drape(target.buf, quad, target.lift)
+      } else {
+        target.drape(target.buf, [prev[0], prev[1], pair[0], pair[1], prev[2], prev[3]], target.lift)
+        target.drape(target.buf, [prev[2], prev[3], pair[0], pair[1], pair[2], pair[3]], target.lift)
+      }
     }
+    prev = pair
   }
-  for (let k = 0; k < n - 1; k++) pushQuad(buf.idx, base + 2 * k, base + 2 * k + 1, base + 2 * k + 2, base + 2 * k + 3)
 }
 
 function arcLengths(run) {
@@ -217,38 +232,77 @@ export function dashRuns(run) {
   return dashes
 }
 
-function addRoadRun(asphalt, lines, ctx, road, run) {
+function addRoadRun(layer, drape, road, run) {
   const half = road.width / 2
   const normals = pointNormals(run)
-  pushRibbon(asphalt, ctx, run, normals, 0, half, asphaltLift(road.width))
-  const lift = lineLift(road.width)
+  const asphalt = { drape, buf: layer.asphalt, lift: ASPHALT_LIFT }
+  const lines = { drape, buf: layer.lines, lift: LINE_LIFT }
+  pushRibbon(asphalt, run, normals, 0, half)
   const edge = half - EDGE_LINE_INSET
   if (edge > EDGE_LINE_W / 2) {
-    for (const side of [1, -1]) pushRibbon(lines, ctx, run, normals, side * edge, EDGE_LINE_W / 2, lift)
+    for (const side of [1, -1]) pushRibbon(lines, run, normals, side * edge, EDGE_LINE_W / 2)
   }
   if (road.oneway || road.lanes < 2) return
-  for (const dash of dashRuns(run)) pushRibbon(lines, ctx, dash, pointNormals(dash), 0, CENTRE_LINE_W / 2, lift)
+  for (const dash of dashRuns(run)) pushRibbon(lines, dash, pointNormals(dash), 0, CENTRE_LINE_W / 2)
 }
 
-/** Aspal dan garis putih semua jalan petak: {asphalt: {pos, idx}, lines: {pos, idx}} meter sesi. */
-export function roadGeometry(tile, toSession, baseHeight) {
-  const ctx = context(tile, toSession, baseHeight)
-  const asphalt = makeBuf()
-  const lines = makeBuf()
-  for (const { road, runs } of roadRuns(tile, ctx.frame)) {
-    for (const run of runs) addRoadRun(asphalt, lines, ctx, road, run)
+/** Aspal dan garis per kelas lebar, urut dari yang sempit: [{width, asphalt, lines}] meter sesi. */
+function roadLayers(tile, ctx) {
+  const drape = createDraper(ctx.frame, ctx.n, ctx.nodes)
+  const byClass = new Map()
+  for (const road of tile.roads) {
+    const cls = widthClass(road.width)
+    if (!byClass.has(cls)) byClass.set(cls, { width: cls, asphalt: drapeBuffer(), lines: drapeBuffer() })
+    for (const run of clipRun(road.pts, paddedBox(ctx.frame, road.width + RUN_PAD_M))) {
+      addRoadRun(byClass.get(cls), drape, road, run)
+    }
   }
-  return { asphalt: finishBuf(asphalt), lines: finishBuf(lines) }
+  return [...byClass.values()]
+    .filter((l) => l.asphalt.idx.length > 0 || l.lines.idx.length > 0)
+    .sort((a, b) => a.width - b.width)
+    .map((l) => ({ width: l.width, asphalt: l.asphalt.finish(), lines: l.lines.finish() }))
 }
 
 /**
- * Semua geometri petak.
+ * Semua geometri petak, dalam meter sesi.
  * @param {object} tile petak format v1
  * @param {(x: number, z: number) => number[]} toSession meter lokal petak → meter sesi (tileToSession)
  * @param {number} baseHeight index.baseHeight paket
+ * @returns {{ground: {pos: Float32Array, idx: Uint32Array}, layers: Array<{width: number, asphalt: object, lines: object}>}}
+ *   layers: satu per kelas lebar (widthClass), urut naik; asphalt dan lines masing-masing
+ *   {pos, nrm, idx} dengan normal segitiga tanah di bawahnya.
  */
 export function tileGeometry(tile, toSession, baseHeight) {
-  return { ground: groundGeometry(tile, toSession, baseHeight), ...roadGeometry(tile, toSession, baseHeight) }
+  const ctx = context(tile, toSession, baseHeight)
+  return { ground: groundBuf(ctx), layers: roadLayers(tile, ctx) }
+}
+
+/**
+ * Semua jalan petak dalam satu penyangga untuk satu draw call: per kelas lebar dari yang sempit,
+ * aspal lalu garisnya. Digambar sesudah tanah tanpa menulis depth, segitiga yang belakangan
+ * menimpa yang lebih dulu, jadi aspal jalan lebar menutup garis jalan sempit di persilangan.
+ * @param {Array<{width: number, asphalt: object, lines: object}>} layers dari tileGeometry, urut naik
+ * @param {{asphalt: number[], lines: number[]}} colors RGB linear per jenis
+ * @returns {{pos: Float32Array, nrm: Float32Array, idx: Uint32Array, col: Float32Array,
+ *   parts: Array<{width: number, kind: string, start: number, count: number}>}} start/count di idx
+ */
+export function roadDrawBuffer(layers, colors) {
+  const parts = layers.flatMap((l) => ['asphalt', 'lines'].map((kind) => ({ width: l.width, kind, buf: l[kind] })))
+  const vertices = parts.reduce((sum, p) => sum + p.buf.pos.length / 3, 0)
+  const out = { pos: new Float32Array(vertices * 3), nrm: new Float32Array(vertices * 3), col: new Float32Array(vertices * 3),
+    idx: new Uint32Array(parts.reduce((sum, p) => sum + p.buf.idx.length, 0)), parts: [] }
+  let v = 0
+  let t = 0
+  for (const { width, kind, buf } of parts) {
+    out.pos.set(buf.pos, v * 3)
+    out.nrm.set(buf.nrm, v * 3)
+    for (let k = 0; k < buf.pos.length / 3; k++) out.col.set(colors[kind], (v + k) * 3)
+    for (let k = 0; k < buf.idx.length; k++) out.idx[t + k] = buf.idx[k] + v
+    out.parts.push({ width, kind, start: t, count: buf.idx.length })
+    v += buf.pos.length / 3
+    t += buf.idx.length
+  }
+  return out
 }
 
 /**

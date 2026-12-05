@@ -1,24 +1,38 @@
-// three.js meshes for the real-map tiles: one group per tile (ground, asphalt, white lines) built
-// from the plain arrays in tile-geometry.js, and the layer that keeps them in step with a
-// TileStreamer. The layer builds at most one tile per frame; render.js calls buildNext() each frame.
+// three.js meshes for the real-map tiles: one group per tile (ground, then every road in one draw
+// call) built from the plain arrays in tile-geometry.js, and the layer that keeps them in step with
+// a TileStreamer. The layer builds at most one tile per frame; render.js calls buildNext() each frame.
 import * as THREE from 'three';
 import { WORLD_COLORS } from './world-scene.js';
-import { tileGeometry, tileToSession } from './tile-geometry.js';
+import { tileGeometry, tileToSession, roadDrawBuffer } from './tile-geometry.js';
 import { tileFrame } from '../vendor/peta-inti/index.js';
 
 // One instance of each material for every tile, the roundabout's colours: streaming never
 // creates materials, and the real map looks like the roundabout world.
+// Roads sit a fixed few cm above the ground for every width. They are drawn after the ground
+// (renderOrder) and write no depth, so inside the one road draw call a later triangle covers an
+// earlier one: roadDrawBuffer puts wider roads last, and a wide road paints over a narrow road's
+// lines at a crossing. polygonOffset keeps the thin lift ahead of the ground far from the camera.
 const MATERIALS = Object.freeze({
   grass: new THREE.MeshLambertMaterial({ color: WORLD_COLORS.grass }),
-  asphalt: new THREE.MeshLambertMaterial({ color: WORLD_COLORS.asphalt }),
-  white: new THREE.MeshBasicMaterial({ color: WORLD_COLORS.white }),
+  roads: new THREE.MeshLambertMaterial({
+    vertexColors: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+  }),
+});
+const ROAD_RENDER_ORDER = 1;
+/** Linear RGB per road part, from the roundabout's sRGB colours. */
+const ROAD_COLORS = Object.freeze({
+  asphalt: new THREE.Color(WORLD_COLORS.asphalt).toArray(),
+  lines: new THREE.Color(WORLD_COLORS.white).toArray(),
 });
 
-function toGeometry({ pos, idx }, withNormals) {
+function toGeometry({ pos, idx, nrm, col }) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  if (col) g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
-  if (withNormals) g.computeVertexNormals();   // Lambert shading follows the slope
+  // Lambert shading follows the slope: roads carry the normal of the ground triangle under them.
+  if (nrm) g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  else g.computeVertexNormals();
   return g;
 }
 
@@ -30,12 +44,16 @@ function toGeometry({ pos, idx }, withNormals) {
  * @returns {THREE.Group}
  */
 export function buildTileMesh(tile, toSession, baseHeight) {
-  const { ground, asphalt, lines } = tileGeometry(tile, toSession, baseHeight);
+  const { ground, layers } = tileGeometry(tile, toSession, baseHeight);
   const group = new THREE.Group();
   group.name = `tile-${tile.key}`;
-  group.add(new THREE.Mesh(toGeometry(ground, true), MATERIALS.grass));
-  if (asphalt.idx.length > 0) group.add(new THREE.Mesh(toGeometry(asphalt, true), MATERIALS.asphalt));
-  if (lines.idx.length > 0) group.add(new THREE.Mesh(toGeometry(lines, false), MATERIALS.white));
+  group.add(new THREE.Mesh(toGeometry(ground), MATERIALS.grass));
+  const roads = roadDrawBuffer(layers, ROAD_COLORS);
+  if (roads.idx.length > 0) {
+    const mesh = new THREE.Mesh(toGeometry(roads), MATERIALS.roads);
+    mesh.renderOrder = ROAD_RENDER_ORDER;
+    group.add(mesh);
+  }
   return group;
 }
 

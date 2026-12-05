@@ -15,7 +15,8 @@ import { createFpsMeter } from './fps-meter.js';
 import { createFpsOverlay } from './fps-overlay.js';
 import { initMapMenu } from './map-menu.js';
 import { mapStore } from './map-store.js';
-import { createMapSession } from './map-session.js';
+import { createMapLauncher } from './map-session.js';
+import { haltMessage, createPoseKeeper } from './sim-halt.js';
 import { drawMinimap } from './minimap.js';
 
 const $ = id => document.getElementById(id);
@@ -51,6 +52,7 @@ const LEVER_WARN = 'Tuas ke netral, injak kopling, masukkan lagi';
 function resetCar(p) {
   car.reset(p.x, p.z, p.h);
   gate.sync(input.state.lever ?? null);
+  poses.remember(car);
 }
 
 function startScenario(s) {
@@ -105,7 +107,7 @@ $('scnList').addEventListener('click', e => { const b = e.target.closest('.scn')
 $('resRetry').onclick = () => startScenario(scn);
 $('resMenu').onclick = () => openMenu();
 function openMenu() {
-  if (mapRun) { endMap(); running = false; showIdleRoundabout(); }   // back to the menu ends a map drive
+  if (maps.session) { endMap(); running = false; showIdleRoundabout(); }   // back to the menu ends a map drive
   paused = true; ffb.setForce(0); ffb.setRevLeds(0); $('result').classList.add('hidden'); $('menu').classList.remove('hidden');
 }
 addEventListener('keydown', e => {
@@ -134,40 +136,18 @@ $('btnResetMap').onclick = () => { input.setMap(resetMapping()); $('steerInvert'
 // ---------------------------------------------------------------- real map (Peta nyata)
 // Open, keep and list map packs; Mulai drives one. ?map=pick lands on Buka peta…
 const MENU_TRAFFIC = 8;   // AI cars behind the idle menu
-const WORLD_HALTED = 'Mobil dihentikan: posisi tidak terbaca di peta. Tekan Esc untuk kembali ke menu.';
-let mapRun = null;        // the map session being driven (map-session.js); null on the roundabout
-let mapStarting = false;
-let mapToken = 0;         // bumped by every world change; a map start that finds it changed gives up
+const poses = createPoseKeeper();   // last finite car pose, to put the car back after a frame error
 
 /** Idle background behind the menu: the roundabout with traffic. */
 function showIdleRoundabout() {
   traffic.setDensity(MENU_TRAFFIC);
-  const p = startPose(SCENARIOS[0]); car.reset(p.x, p.z * 0.45, p.h);
+  const p = startPose(SCENARIOS[0]); car.reset(p.x, p.z, p.h);
 }
 
-/** Back to the roundabout world: drop any map session and its tile meshes. */
-function endMap() {
-  mapToken++;
-  if (mapRun) { mapRun.dispose(); mapRun = null; }
-  setWorld(ROUNDABOUT_WORLD);
-  view.setWorld('roundabout');
-}
-
-/** Stream the tiles around route A, then drive from A once the tile under it is in. */
-async function enterMap(session) {
-  endMap();
-  const token = mapToken;
-  session.streamer.onError((key, err) => console.error(`Petak ${key} tidak bisa dimuat`, err));
-  view.setWorld('real', { streamer: session.streamer });
-  const { start, streamer, world } = session;
-  streamer.update(start.x, start.z);
-  const status = await streamer.whenSettled(world.tileKeyAt(start.x, start.z));
-  if (token !== mapToken) { session.dispose(); return; }   // a scenario or another map started meanwhile
-  if (status !== 'ready') { endMap(); session.dispose(); throw new Error('Titik awal rute tidak ada di paket peta ini.'); }
-  mapRun = session;
-  setWorld(world);
+/** A map session is driven: from route A, no examiner and no AI traffic. */
+function driveMap(session) {
   scn = null; exam = null;
-  resetCar(start);
+  resetCar(session.start);
   leverResync.reset();
   traffic.setDensity(0);
   indicator = null;
@@ -175,31 +155,41 @@ async function enterMap(session) {
   showDriveHud();
 }
 
-/** Mulai on a saved pack. No examiner and no AI traffic on a real map. */
+// The latest choice wins: a scenario or another map started while a pack or its first tile is
+// still loading makes the pending map start give up (map-session.js).
+const maps = createMapLauncher({
+  loadPack: mapStore.loadPack, getTile: mapStore.getTile,
+  setWorld, roundabout: ROUNDABOUT_WORLD, view, onDrive: driveMap,
+});
+
+/** Back to the roundabout world: drop any map session and its tile meshes. */
+function endMap() { maps.end(); }
+
+/** Mulai on a saved pack. */
 async function startMap(id) {
-  if (mapStarting) return;
-  mapStarting = true;
   try {
-    const { index, tiles } = await mapStore.loadPack(id);
-    await enterMap(createMapSession({ index, tiles, getTile: mapStore.getTile }));
+    await maps.start(id);
   } catch (e) {
     console.error(e);
     toast(`Peta tidak bisa dimulai. ${e.message}`, 'alert');
-  } finally {
-    mapStarting = false;
   }
 }
 
 /**
- * A throw from the world during a frame (NaN or an off-map position) stops the car instead of
- * the frame loop: the wheel lets go and the scene keeps drawing. The full edge stop is Task 11.
+ * An error inside a frame (NaN or an off-map position, or any simulate bug) stops the car instead
+ * of the frame loop: the wheel lets go and the scene keeps drawing. A broken pose goes back to the
+ * last finite one so the cockpit stays in view. The full edge stop is Task 11.
  */
 function haltOnWorldError(e) {
   console.error(e);
   running = false;
+  const back = poses.restoreFor(car);
+  if (back) {
+    try { resetCar(back); } catch (e2) { console.error(e2); }   // a world that still throws keeps the pose
+  }
   car.v = 0;
   ffb.setForce(0);
-  toast(WORLD_HALTED, 'alert');
+  toast(haltMessage(getWorld().id), 'alert');
 }
 
 const mapMenu = initMapMenu({ toast, onStart: startMap });
@@ -429,9 +419,9 @@ function renderHud(inp, dt) {
   $('indL').classList.toggle('on', indicator === 'L' && blink);
   $('indR').classList.toggle('on', indicator === 'R' && blink);
   renderDash(inp);
-  $('instr').textContent = exam ? exam.instruction() : `Peta: ${mapRun?.name ?? ''}`;
+  $('instr').textContent = exam ? exam.instruction() : `Peta: ${maps.session?.name ?? ''}`;
   warnT -= dt; if (warnT <= 0) $('warn').classList.remove('on');
-  drawMinimap(mm, { car, world: getWorld(), route: mapRun?.route, traffic, scn, tileRoads: mapRun?.roads });
+  drawMinimap(mm, { car, world: getWorld(), route: maps.session?.route, traffic, scn, tileRoads: maps.session?.roads });
 }
 
 // ---------------------------------------------------------------- main loop
@@ -441,7 +431,7 @@ function simulate(inp, dt) {
   const a = inp.actions;
   if (a.indLeft) { indicator = indicator === 'L' ? null : 'L'; indMaxSteer = 0; }
   if (a.indRight) { indicator = indicator === 'R' ? null : 'R'; indMaxSteer = 0; }
-  if (a.reset) { resetCar(mapRun ? mapRun.start : startPose(scn)); clearWarn(); }
+  if (a.reset) { resetCar(maps.session ? maps.session.start : startPose(scn)); clearWarn(); }
   applyDriverActions(a, inp.clutch, inp, dt);
   // Self-cancelling indicator: turn in the signalled direction past ~110°, then unwind
   if (indicator) {
@@ -453,7 +443,7 @@ function simulate(inp, dt) {
   const q = roadQuery(car.x, car.z);
   const drag = SURFACE_DRAG[q.zone] ?? 0;
   car.update(dt, { ...inp, wheelRangeDeg: settings.range }, drag);
-  mapRun?.streamer.update(car.x, car.z);   // async loads; meshes are built one per frame in render.js
+  maps.session?.streamer.update(car.x, car.z);   // async loads; meshes are built one per frame in render.js
   showDrivetrainEvents();
   if (gate.isBlocked) warn(LEVER_WARN);   // re-armed every frame while the lever sits in a refused gear
 
@@ -492,7 +482,7 @@ function frame(now) {
   if (!$('menu').classList.contains('hidden')) renderDevicesMonitor();
 
   if (running && !paused) {
-    try { simulate(inp, dt); } catch (e) { haltOnWorldError(e); }
+    try { simulate(inp, dt); poses.remember(car); } catch (e) { haltOnWorldError(e); }
   }
 
   // Head look (keyboard Z / C) for checking right at the give-way line, X glances down at the dials
@@ -513,5 +503,5 @@ setInterval(() => { if (!running) traffic.update(1 / 30, car); }, 1000 / 30);
 
 window.__sim = {
   car, traffic, input, ffb, gate, startScenario, startMap, SCENARIOS, view,
-  get exam() { return exam; }, get map() { return mapRun; }, get world() { return getWorld(); },
+  get exam() { return exam; }, get map() { return maps.session; }, get world() { return getWorld(); },
 };

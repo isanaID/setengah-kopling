@@ -4,8 +4,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  tileGeometry, roadRuns, dashRuns, minimapRoads, asphaltLift, lineLift, tileToSession,
-  GROUND_SUB, EDGE_LINE_W, EDGE_LINE_INSET, DASH_ON, DASH_OFF,
+  tileGeometry, roadRuns, dashRuns, minimapRoads, tileToSession, widthClass, roadDrawBuffer,
+  GROUND_SUB, ASPHALT_LIFT, LINE_LIFT, EDGE_LINE_W, EDGE_LINE_INSET, CENTRE_LINE_W, DASH_ON, DASH_OFF,
 } from '../src/tile-geometry.js'
 import { RealWorld } from '../src/real-world.js'
 import { buildTile, makeIndex, tileFrame, tileKey, lonLatToTile, tileToLonLat } from '../vendor/peta-inti/index.js'
@@ -44,11 +44,6 @@ const toSessionFor = (w) => tileToSession(FRAME, (lonLat) => w.toSession(lonLat)
 
 const vertex = ({ pos }, i) => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]]
 const vertexCount = ({ pos }) => pos.length / 3
-
-/** Tinggi verteks di atas tanah, hanya untuk verteks di dalam petak (tepi bisa jatuh ke tetangga). */
-const liftsInside = (world, buf) => Array.from({ length: vertexCount(buf) }, (_, i) => vertex(buf, i))
-  .filter(([x, , z]) => world.tileKeyAt(x, z) === KEY)
-  .map(([x, y, z]) => y - world.heightAt(x, z))
 
 /** Normal segitiga (a, b, c) ke atas: komponen y dari (b - a) × (c - a) positif. */
 function assertFacesUp(buf, label) {
@@ -119,62 +114,214 @@ test('roadRuns clips every road to the tile, so the 20 m margin is not drawn twi
   near(first.at(-2), FRAME.w, 1e-6, 'dan tepat di tepi timur')
 })
 
-test('asphalt is as wide as the road and lifted above the ground, wider roads higher', () => {
-  const tile = tileWith(TWO_WAY)
-  const world = worldWith(tile)
-  const { asphalt } = tileGeometry(tile, toSessionFor(world), INDEX.baseHeight)
-  const { width } = tile.roads[0]
-  assert.equal(vertexCount(asphalt) % 2, 0, 'dua verteks per titik jalan')
-  for (let i = 0; i < vertexCount(asphalt); i += 2) {
-    const [ax, , az] = vertex(asphalt, i)
-    const [bx, , bz] = vertex(asphalt, i + 1)
-    near(Math.hypot(ax - bx, az - bz), width, 0.01, `lebar pita di titik ${i / 2}`)
+/** Semua segitiga aspal atau garis dari tiap lapisan lebar jalan, digabung jadi satu penyangga. */
+function merged(layers, kind) {
+  const pos = []
+  const idx = []
+  for (const layer of layers) {
+    const base = pos.length / 3
+    pos.push(...layer[kind].pos)
+    for (const i of layer[kind].idx) idx.push(base + i)
   }
-  const lifts = liftsInside(world, asphalt)
-  assert.ok(lifts.length > 100, `cukup verteks aspal di dalam petak (${lifts.length})`)
-  for (const lift of lifts) near(lift, asphaltLift(width), 0.005, 'aspal di atas tanah')
-  assertFacesUp(asphalt, 'aspal')
-  assert.ok(asphaltLift(9) > asphaltLift(6.5), 'jalan lebar lebih tinggi')
-  assert.ok(asphaltLift(9) > lineLift(6.5), 'aspal jalan 9 m menutup garis jalan 6.5 m di persilangan')
-  assert.ok(lineLift(6.5) > asphaltLift(6.5), 'garis di atas aspalnya sendiri')
-  assert.ok(asphaltLift(2) > 0.03, 'aspal tersempit tetap jelas di atas tanah')
+  return { pos, idx }
+}
+
+/** Meter lokal petak (x timur, z selatan dari pojok barat-laut) untuk titik sesi. */
+const localOf = (world, x, z) => FRAME.toXZ(world.session.toLonLat([x, z]))
+
+/** Tinggi mesh tanah yang digambar (segitiga kisi GROUND_SUB) di titik sesi, dari penyangga tanah. */
+function groundMeshAt(world, ground, x, z) {
+  const n = 32 * GROUND_SUB
+  const side = n + 1
+  const [lx, lz] = localOf(world, x, z)
+  const u = Math.min(Math.max((lx / FRAME.w) * n, 0), n)
+  const v = Math.min(Math.max((lz / FRAME.h) * n, 0), n)
+  const i = Math.min(Math.floor(u), n - 1)
+  const j = Math.min(Math.floor(v), n - 1)
+  const fu = u - i
+  const fv = v - j
+  const y = (ii, jj) => ground.pos[(jj * side + ii) * 3 + 1]
+  return fu + fv <= 1
+    ? y(i, j) + fu * (y(i + 1, j) - y(i, j)) + fv * (y(i, j + 1) - y(i, j))
+    : y(i + 1, j + 1) + (1 - fu) * (y(i, j + 1) - y(i + 1, j + 1)) + (1 - fv) * (y(i + 1, j) - y(i + 1, j + 1))
+}
+
+/** Titik di tiap segitiga (pojok, tengah, dan beberapa titik barisentrik). */
+function* samplePoints(buf) {
+  const B = [[1, 0], [0, 1], [0, 0], [1 / 3, 1 / 3], [0.6, 0.2], [0.2, 0.6], [0.1, 0.1]]
+  for (let t = 0; t < buf.idx.length; t += 3) {
+    const a = vertex(buf, buf.idx[t])
+    const b = vertex(buf, buf.idx[t + 1])
+    const c = vertex(buf, buf.idx[t + 2])
+    for (const [s, r] of B) {
+      const q = 1 - s - r
+      yield [0, 1, 2].map((k) => a[k] * q + b[k] * s + c[k] * r)
+    }
+  }
+}
+
+/** Luas total segitiga penyangga di bidang xz, m². */
+function areaOf(buf) {
+  let sum = 0
+  for (let t = 0; t < buf.idx.length; t += 3) {
+    const [ax, , az] = vertex(buf, buf.idx[t])
+    const [bx, , bz] = vertex(buf, buf.idx[t + 1])
+    const [cx, , cz] = vertex(buf, buf.idx[t + 2])
+    sum += Math.abs((bz - az) * (cx - ax) - (bx - ax) * (cz - az)) / 2
+  }
+  return sum
+}
+
+test('road lifts are small and the same for every width: asphalt ≤ 6 cm, lines a few mm above it', () => {
+  assert.ok(ASPHALT_LIFT > 0.02 && ASPHALT_LIFT <= 0.06, `lift aspal ${ASPHALT_LIFT}`)
+  const gap = LINE_LIFT - ASPHALT_LIFT
+  assert.ok(gap >= 0.002 && gap <= 0.01, `garis ${gap} m di atas aspal`)
 })
 
-/** Banyak verteks garis tepi untuk satu jalan: dua garis, dua verteks per titik potongan. */
-const edgeVertexCount = (tile) => roadRuns(tile, FRAME)
-  .flatMap(({ runs }) => runs)
-  .reduce((n, run) => n + 2 * 2 * (run.length / 2), 0)
+test('asphalt and lines are draped on the drawn ground: a fixed lift at every vertex and inside every triangle', () => {
+  const tile = tileWith(TWO_WAY, WIDE)
+  const world = worldWith(tile)
+  const { ground, layers } = tileGeometry(tile, toSessionFor(world), INDEX.baseHeight)
+  for (const [kind, lift] of [['asphalt', ASPHALT_LIFT], ['lines', LINE_LIFT]]) {
+    let worst = 0
+    let checked = 0
+    for (const [x, y, z] of samplePoints(merged(layers, kind))) {
+      worst = Math.max(worst, Math.abs(y - groundMeshAt(world, ground, x, z) - lift))
+      checked++
+    }
+    assert.ok(checked > 1000, `${kind}: cukup titik diperiksa (${checked})`)
+    assert.ok(worst < 2e-3, `${kind}: simpangan terbesar dari tanah + ${lift} m adalah ${worst} m`)
+  }
+})
+
+test('road normals point up and lie across their own triangle, so roads are lit like the ground', () => {
+  const tile = tileWith(TWO_WAY, WIDE)
+  const { layers } = tileGeometry(tile, toSessionFor(worldWith(tile)), INDEX.baseHeight)
+  for (const kind of ['asphalt', 'lines']) {
+    const buf = merged(layers, kind)
+    const nrm = layers.flatMap((l) => [...l[kind].nrm])
+    assert.equal(nrm.length, buf.pos.length, `${kind}: satu normal per verteks`)
+    let worst = 0
+    for (let t = 0; t < buf.idx.length; t += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => vertex(buf, buf.idx[t + k]))
+      for (const v of [buf.idx[t], buf.idx[t + 1], buf.idx[t + 2]]) {
+        const n = [nrm[3 * v], nrm[3 * v + 1], nrm[3 * v + 2]]
+        near(Math.hypot(...n), 1, 1e-5, `${kind}: normal satuan`)
+        assert.ok(n[1] > 0, `${kind}: normal ke atas`)
+        for (const e of [b, c]) {
+          const len = Math.hypot(e[0] - a[0], e[1] - a[1], e[2] - a[2])
+          if (len > 0.05) worst = Math.max(worst, Math.abs(n[0] * (e[0] - a[0]) + n[1] * (e[1] - a[1]) + n[2] * (e[2] - a[2])) / len)
+        }
+      }
+    }
+    assert.ok(worst < 1e-3, `${kind}: normal tegak lurus segitiganya (cos terbesar ${worst})`)
+  }
+})
+
+test('asphalt covers the road width and stops exactly at its own tile edges', () => {
+  const tile = tileWith(TWO_WAY)
+  const world = worldWith(tile)
+  const asphalt = merged(tileGeometry(tile, toSessionFor(world), INDEX.baseHeight).layers, 'asphalt')
+  const half = tile.roads[0].width / 2
+  const zc = FRAME.h * 0.2
+  const local = Array.from({ length: vertexCount(asphalt) }, (_, i) => vertex(asphalt, i))
+    .map(([x, , z]) => localOf(world, x, z))
+  assert.ok(local.length > 50)
+  for (const [lx, lz] of local) {
+    assert.ok(lx >= -1e-3 && lx <= FRAME.w + 1e-3, `x lokal ${lx} di dalam petak`)
+    assert.ok(Math.abs(lz - zc) <= half + 0.02, `z lokal ${lz} di dalam lebar jalan`)
+  }
+  near(Math.min(...local.map(([lx]) => lx)), 0, 1e-3, 'aspal sampai tepi barat')
+  near(Math.max(...local.map(([lx]) => lx)), FRAME.w, 1e-3, 'aspal sampai tepi timur')
+  near(Math.min(...local.map(([, lz]) => lz)), zc - half, 0.02, 'tepi utara aspal')
+  near(Math.max(...local.map(([, lz]) => lz)), zc + half, 0.02, 'tepi selatan aspal')
+  assertFacesUp(asphalt, 'aspal')
+})
+
+test('a road crossing the tile edge at an angle is paved right up to the seam, with no wedge missing', () => {
+  const SLANT = way(5, { highway: 'residential', lanes: '2' }, [lonLatIn(-0.03, 0.3), lonLatIn(0.2, 0.6)])
+  const tile = tileWith(SLANT)
+  const world = worldWith(tile)
+  const asphalt = merged(tileGeometry(tile, toSessionFor(world), INDEX.baseHeight).layers, 'asphalt')
+  const [road] = tile.roads
+  const [x0, z0, x1, z1] = road.pts
+  const across = Math.abs(x1 - x0) / Math.hypot(x1 - x0, z1 - z0)   // cos sudut jalan dengan normal tepi barat
+  const onSeam = Array.from({ length: vertexCount(asphalt) }, (_, i) => vertex(asphalt, i))
+    .map(([x, , z]) => localOf(world, x, z))
+    .filter(([lx]) => Math.abs(lx) < 1e-3)
+    .map(([, lz]) => lz)
+  assert.ok(onSeam.length >= 2, 'ada verteks tepat di tepi barat')
+  near(Math.max(...onSeam) - Math.min(...onSeam), road.width / across, 0.02, 'potongan aspal di tepi = lebar / cos sudut')
+})
+
+test('edge lines are 0.12 m wide, 0.2 m inside the asphalt edge', () => {
+  const tile = tileWith(ONE_WAY)
+  const world = worldWith(tile)
+  const lines = merged(tileGeometry(tile, toSessionFor(world), INDEX.baseHeight).layers, 'lines')
+  const half = tile.roads[0].width / 2
+  const roadZ = tile.roads[0].pts.filter((_, k) => k % 2 === 1)   // titik jalan dibulatkan di paket
+  const zc = roadZ.reduce((a, b) => a + b, 0) / roadZ.length
+  assert.ok(Math.max(...roadZ) - Math.min(...roadZ) < 1e-3, 'fixture: jalan lurus timur-barat')
+  const offsets = Array.from({ length: vertexCount(lines) }, (_, i) => vertex(lines, i))
+    .map(([x, , z]) => Math.abs(localOf(world, x, z)[1] - zc))
+  const inner = half - EDGE_LINE_INSET - EDGE_LINE_W / 2
+  const outer = half - EDGE_LINE_INSET + EDGE_LINE_W / 2
+  for (const d of offsets) assert.ok(d >= inner - 2e-3 && d <= outer + 2e-3, `garis ${d} m dari tengah`)
+  near(Math.min(...offsets), inner, 2e-3, 'sisi dalam garis tepi')
+  near(Math.max(...offsets), outer, 2e-3, 'sisi luar garis tepi')
+})
 
 test('centre dashes only on two-way roads with 2 or more lanes', () => {
   const world = new RealWorld(INDEX)
   const linesOf = (w) => {
     const tile = tileWith(w)
-    return { tile, lines: tileGeometry(tile, toSessionFor(world), INDEX.baseHeight).lines }
+    return { tile, lines: merged(tileGeometry(tile, toSessionFor(world), INDEX.baseHeight).layers, 'lines') }
   }
   const twoWay = linesOf(TWO_WAY)
   const oneWay = linesOf(ONE_WAY)
   const oneLane = linesOf(ONE_LANE)
   assert.equal(oneWay.tile.roads[0].oneway, true)
   assert.equal(oneLane.tile.roads[0].lanes, 1)
-  assert.equal(vertexCount(oneWay.lines), edgeVertexCount(oneWay.tile), 'jalan satu arah: garis tepi saja')
-  assert.equal(vertexCount(oneLane.lines), edgeVertexCount(oneLane.tile), 'jalan satu lajur: garis tepi saja')
-  assert.ok(vertexCount(twoWay.lines) > edgeVertexCount(twoWay.tile), 'jalan dua arah 2 lajur: ada garis tengah')
+  const edgeArea = 2 * EDGE_LINE_W * FRAME.w   // dua garis tepi sepanjang petak
+  near(areaOf(oneWay.lines), edgeArea, edgeArea * 0.01, 'jalan satu arah: garis tepi saja')
+  near(areaOf(oneLane.lines), edgeArea, edgeArea * 0.01, 'jalan satu lajur: garis tepi saja')
+  const dashArea = (CENTRE_LINE_W * FRAME.w * DASH_ON) / (DASH_ON + DASH_OFF)
+  near(areaOf(twoWay.lines) - edgeArea, dashArea, dashArea * 0.1, 'jalan dua arah 2 lajur: ada garis tengah')
   assertFacesUp(twoWay.lines, 'garis')
 })
 
-test('edge lines are 0.12 m wide, 0.2 m inside the asphalt edge', () => {
-  const tile = tileWith(ONE_WAY)
+test('roads are drawn in width layers, and a wider road paints over a narrower one at a crossing', () => {
+  const tile = tileWith(TWO_WAY, WIDE)
   const world = worldWith(tile)
-  const { lines, asphalt } = tileGeometry(tile, toSessionFor(world), INDEX.baseHeight)
-  const { width } = tile.roads[0]
-  // Verteks garis per titik: [kiri luar, kiri dalam] lalu [kanan luar, kanan dalam] per garis.
-  const [l0x, , l0z] = vertex(lines, 0)
-  const [l1x, , l1z] = vertex(lines, 1)
-  near(Math.hypot(l0x - l1x, l0z - l1z), EDGE_LINE_W, 0.005, 'lebar garis tepi')
-  const [ax, , az] = vertex(asphalt, 0)
-  const centreToEdge = Math.min(Math.hypot(l0x - ax, l0z - az), Math.hypot(l1x - ax, l1z - az)) + EDGE_LINE_W / 2
-  near(centreToEdge, EDGE_LINE_INSET, 0.01, 'jarak tengah garis dari tepi aspal')
-  for (const lift of liftsInside(world, lines)) near(lift, lineLift(width), 0.005, 'garis di atas aspal')
+  const { layers } = tileGeometry(tile, toSessionFor(world), INDEX.baseHeight)
+  const narrow = tile.roads.find((r) => r.width !== 9).width
+  assert.deepEqual(layers.map((l) => l.width), [widthClass(narrow), widthClass(9)], 'lapisan urut dari yang sempit')
+  for (const layer of layers) {
+    assertFacesUp(layer.asphalt, `aspal ${layer.width} m`)
+    assertFacesUp(layer.lines, `garis ${layer.width} m`)
+  }
+  assert.equal(widthClass(4.5), widthClass(5), 'lebar yang hampir sama satu kelas')
+  assert.ok(widthClass(30) > widthClass(2))
+  // Satu draw call: aspal sempit, garis sempit, lalu aspal lebar menutup keduanya, lalu garis lebar.
+  const COLORS = { asphalt: [0.25, 0.25, 0.25], lines: [1, 1, 1] }
+  const draw = roadDrawBuffer(layers, COLORS)
+  const wide = widthClass(9)
+  assert.deepEqual(draw.parts.map((p) => [p.width, p.kind]),
+    [[widthClass(narrow), 'asphalt'], [widthClass(narrow), 'lines'], [wide, 'asphalt'], [wide, 'lines']])
+  let at = 0
+  for (const part of draw.parts) {
+    assert.equal(part.start, at, 'bagian berurutan tanpa celah')
+    const src = layers.find((l) => l.width === part.width)[part.kind]
+    assert.equal(part.count, src.idx.length)
+    for (let t = 0; t < part.count; t++) {
+      const v = draw.idx[part.start + t]
+      assert.deepEqual(vertex(draw, v), vertex(src, src.idx[t]), `${part.kind} ${part.width} m segitiga ${t}`)
+      assert.deepEqual(vertex({ pos: draw.nrm }, v), vertex({ pos: src.nrm }, src.idx[t]), 'normal ikut')
+      assert.deepEqual([...draw.col.subarray(v * 3, v * 3 + 3)], COLORS[part.kind])
+    }
+    at += part.count
+  }
+  assert.equal(at, draw.idx.length)
 })
 
 test('dashRuns cuts a run into 3 m dashes with 6 m gaps', () => {
@@ -187,17 +334,6 @@ test('dashRuns cuts a run into 3 m dashes with 6 m gaps', () => {
   assert.equal(DASH_ON + DASH_OFF, 9)
   const bent = dashRuns([0, 0, 2, 0, 2, 2])   // tikungan di dalam satu garis putus
   assert.deepEqual(bent[0], [0, 0, 2, 0, 2, 1])
-})
-
-test('a wide crossing road adds its own asphalt and lines, and every triangle faces up', () => {
-  const tile = tileWith(TWO_WAY, WIDE)
-  const world = worldWith(tile)
-  const { asphalt, lines } = tileGeometry(tile, toSessionFor(world), INDEX.baseHeight)
-  assertFacesUp(asphalt, 'aspal')
-  assertFacesUp(lines, 'garis')
-  const wide = tile.roads.find((r) => r.width === 9)
-  assert.ok(wide, 'fixture: jalan 9 m')
-  near(Math.max(...liftsInside(world, asphalt)), asphaltLift(9), 0.005, 'aspal jalan lebar paling tinggi')
 })
 
 // --- Minimap -------------------------------------------------------------------------
