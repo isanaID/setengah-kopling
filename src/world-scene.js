@@ -4,11 +4,16 @@ import { GEO, ARMS, leftOf } from './world.js';
 import { HILL, heightAt } from './hills.js';
 import { SUN_DIR, SUN_DISTANCE } from './render-look.js';
 
+/** Surface colours of the roundabout world; the real-map tiles (tile-mesh.js) use the same ones. */
+export const WORLD_COLORS = Object.freeze({ grass: 0x5f8a45, asphalt: 0x3c3f44, white: 0xf2f2f2, kerb: 0xbfbfbf });
+
 // ---------------------------------------------------------------- scene construction
 /**
- * Fill `scene` with the world: sky colour, fog, lights, ground, roads, signs, trees and houses.
+ * Fill `scene` with sky colour, fog and lights, plus the roundabout world (ground, roads, signs,
+ * trees, houses and the hill area) in one group.
  * @param {THREE.Scene} scene
- * @returns {{ sun: THREE.DirectionalLight, hemi: THREE.HemisphereLight }} the lights render.js tunes and moves
+ * @returns {{ sun: THREE.DirectionalLight, hemi: THREE.HemisphereLight, roundabout: THREE.Group }}
+ *   the lights render.js tunes and moves, and the group it hides on a real map
  */
 export function buildScene(scene) {
   scene.background = new THREE.Color(0xa9c9e8);
@@ -19,27 +24,32 @@ export function buildScene(scene) {
   const sun = makeCabinSun();
   scene.add(sun, sun.target);   // target in the scene so its matrixWorld updates every frame
 
-  const grass = new THREE.MeshLambertMaterial({ color: 0x5f8a45 });
-  const asphalt = new THREE.MeshLambertMaterial({ color: 0x3c3f44 });
-  const white = new THREE.MeshBasicMaterial({ color: 0xf2f2f2 });
-  const kerbMat = new THREE.MeshLambertMaterial({ color: 0xbfbfbf });
+  // Everything below belongs to the roundabout world; view.setWorld hides the group on a real map.
+  const roundabout = new THREE.Group();
+  roundabout.name = 'roundabout';
+  scene.add(roundabout);
+
+  const grass = new THREE.MeshLambertMaterial({ color: WORLD_COLORS.grass });
+  const asphalt = new THREE.MeshLambertMaterial({ color: WORLD_COLORS.asphalt });
+  const white = new THREE.MeshBasicMaterial({ color: WORLD_COLORS.white });
+  const kerbMat = new THREE.MeshLambertMaterial({ color: WORLD_COLORS.kerb });
 
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), grass);
   ground.rotation.x = -Math.PI / 2;
-  scene.add(ground);
+  roundabout.add(ground);
 
-  const flat = (geo, mat, y) => { const m = new THREE.Mesh(geo, mat); m.rotation.x = -Math.PI / 2; m.position.y = y; scene.add(m); return m; };
+  const flat = (geo, mat, y) => { const m = new THREE.Mesh(geo, mat); m.rotation.x = -Math.PI / 2; m.position.y = y; roundabout.add(m); return m; };
 
   // Ring and island
   flat(new THREE.RingGeometry(GEO.islandR, GEO.ringOuterR, 96), asphalt, 0.02);
   const island = new THREE.Mesh(new THREE.CylinderGeometry(GEO.islandR, GEO.islandR, 0.18, 64), grass);
-  island.position.y = 0.09; scene.add(island);
+  island.position.y = 0.09; roundabout.add(island);
   const kerb = new THREE.Mesh(new THREE.TorusGeometry(GEO.islandR, 0.15, 6, 96), kerbMat);
-  kerb.rotation.x = Math.PI / 2; kerb.position.y = 0.1; scene.add(kerb);
+  kerb.rotation.x = Math.PI / 2; kerb.position.y = 0.1; roundabout.add(kerb);
   // Island centrepiece
   const plinth = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.6, 1.2, 24), new THREE.MeshLambertMaterial({ color: 0x9c8c74 }));
-  plinth.position.y = 0.7; scene.add(plinth);
-  addTree(scene, 4.5, 3.5, 1.3); addTree(scene, -5, -2.5, 1.1); addTree(scene, 1, -6, 1.2);
+  plinth.position.y = 0.7; roundabout.add(plinth);
+  addTree(roundabout, 4.5, 3.5, 1.3); addTree(roundabout, -5, -2.5, 1.1); addTree(roundabout, 1, -6, 1.2);
 
   // Ring markings: dashed outer edge circle
   for (let a = 0; a < Math.PI * 2; a += 0.12) {
@@ -92,14 +102,14 @@ export function buildScene(scene) {
       const side = Math.random() < 0.5 ? -1 : 1;
       const off = GEO.laneW + 4 + Math.random() * 10;
       const px = arm.d.x * s + l.x * side * off, pz = arm.d.z * s + l.z * side * off;
-      if (Math.random() < 0.3 && off > 8) addHouse(scene, px + l.x * side * 6, pz + l.z * side * 6, arm.a);
-      else addTree(scene, px, pz, 0.8 + Math.random() * 0.8);
+      if (Math.random() < 0.3 && off > 8) addHouse(roundabout, px + l.x * side * 6, pz + l.z * side * 6, arm.a);
+      else addTree(roundabout, px, pz, 0.8 + Math.random() * 0.8);
     }
-    addSign(scene, arm, l);
+    addSign(roundabout, arm, l);
   }
 
-  buildHillArea(scene, { grass, asphalt, white });
-  return { sun, hemi };
+  buildHillArea(roundabout, { grass, asphalt, white });
+  return { sun, hemi, roundabout };
 }
 
 // ---------------------------------------------------------------- sun and cabin shadow

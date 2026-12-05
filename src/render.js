@@ -7,6 +7,7 @@ import { makeSkyEnvironment } from './sky-env.js';
 import { LOOK, SUN_DIR, TONE_CHOICES, sunPlacement } from './render-look.js';
 import { loadCockpit } from './cockpit-model.js';
 import { glancePose } from './cockpit-pose.js';
+import { createTileLayer } from './tile-mesh.js';
 
 const TONE_MAPPING = { aces: THREE.ACESFilmicToneMapping };
 
@@ -31,6 +32,7 @@ const LOOK_YAW = 1.1;
  * @returns {{ renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera,
  *   player: PlayerCarView, traffic: TrafficView, env: THREE.Texture, sun: THREE.DirectionalLight,
  *   tone: 'aces', setFov: (f: number) => void, ready: Promise<void>,
+ *   setWorld: (kind: 'roundabout'|'real', opts?: {streamer?: object}) => void,
  *   render: (car: object, trafficState: object, opts: RenderOpts) => void }}
  *   `ready` resolves once the textured cockpit is attached and rejects with the loader's
  *   Error('<file>: <reason>'); the game keeps running without a cockpit.
@@ -44,7 +46,8 @@ export function createView(canvas, fov) {
   renderer.shadowMap.type = THREE.PCFShadowMap;   // PCFSoftShadowMap is removed in r187
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(fov, 1, 0.05, 900);
-  const { sun, hemi } = buildScene(scene);
+  const { sun, hemi, roundabout } = buildScene(scene);
+  const tiles = createTileLayer(scene);   // real-map tile meshes, at most one built per frame
   sun.intensity = LOOK[TONE].sun;
   hemi.intensity = LOOK[TONE].hemi;
   const env = makeSkyEnvironment(renderer, new THREE.Vector3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z));
@@ -56,10 +59,22 @@ export function createView(canvas, fov) {
   addEventListener('resize', resize); resize();
 
   return {
-    renderer, scene, camera, player, traffic, env, sun, tone: TONE, ready,
+    renderer, scene, camera, player, traffic, env, sun, tone: TONE, ready, tiles,
     setFov(f) { camera.fov = f; camera.updateProjectionMatrix(); },
+    /**
+     * Which world to draw. 'real' hides the roundabout and follows `streamer` (a TileStreamer):
+     * attach before its first update, or the first tiles' meshes are missed. 'roundabout' drops
+     * every tile mesh and shows the roundabout again. Sky, fog and lights stay the same.
+     */
+    setWorld(kind, { streamer } = {}) {
+      if (kind === 'roundabout') { tiles.detach(); roundabout.visible = true; return; }
+      if (kind !== 'real' || !streamer) throw new TypeError(`view.setWorld: expected 'roundabout' or 'real' with a streamer, got ${kind}`);
+      tiles.attach(streamer);
+      roundabout.visible = false;
+    },
     /** Copy car and traffic state onto the meshes, keep the shadow light on the car, place the head, then draw. */
     render(car, trafficState, { look = 0, down = 0, pedals = {}, dt = 0 } = {}) {
+      tiles.buildNext();
       player.sync(car, pedals, dt);
       traffic.sync(trafficState);
       const { position, target } = sunPlacement(car);

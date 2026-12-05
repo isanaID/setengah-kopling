@@ -1,11 +1,10 @@
 // "Peta nyata" section of the menu: open a .peta.zip (button or drop), keep it, list saved packs.
 // DOM and IndexedDB: browser only, kept out of the Node tests (the pure parts are in map-pack.js).
-// Starting a pack is Task 9: until it passes `onStart`, the Mulai buttons stay disabled.
+// Mulai calls `onStart(id)`; without it (no driving yet) the Mulai buttons stay disabled.
 import { openPack, isPackFileName, tileCountLabel } from './map-pack.js';
 import { mapStore } from './map-store.js';
 
 const STORE_FAILED = 'Peta tidak bisa disimpan atau dibaca di browser ini.';
-const START_LATER = 'Mulai di peta nyata menyusul di pembaruan berikutnya.';
 const hasFiles = e => [...(e.dataTransfer?.types ?? [])].includes('Files');
 
 /**
@@ -38,7 +37,6 @@ function packRow(p, onStart) {
   start.setAttribute('aria-label', `Mulai ${p.name}`);
   start.dataset.id = p.id;
   start.disabled = !onStart;
-  if (!onStart) start.title = START_LATER;
   li.append(name, count, start);
   return li;
 }
@@ -96,7 +94,7 @@ function wireDrop(section, onFiles) {
 
 /**
  * @param {{ toast: (text: string, sev?: string) => void, store?: typeof mapStore,
- *           onStart?: ((id: string) => void) | null }} deps
+ *           onStart?: ((id: string) => void | Promise<void>) | null }} deps
  * @returns {{ focusOpenButton(): void, renderList(): Promise<void> }}
  */
 export function initMapMenu({ toast, store = mapStore, onStart = null }) {
@@ -107,9 +105,12 @@ export function initMapMenu({ toast, store = mapStore, onStart = null }) {
   };
   ui.button.onclick = () => ui.input.click();
   ui.input.onchange = () => { openFirst(ui, ui.input.files).finally(() => { ui.input.value = ''; }); };
+  // The button stays disabled while its map starts, so a double click cannot start it twice.
   ui.list.addEventListener('click', e => {
     const b = e.target.closest('button[data-id]');
-    if (b && onStart) onStart(b.dataset.id);
+    if (!b || !onStart || b.disabled) return;
+    b.disabled = true;
+    Promise.resolve(onStart(b.dataset.id)).finally(() => { b.disabled = false; });
   });
   wireDrop($('mapSection'), files => openFirst(ui, files));
   renderList(ui).catch(e => { console.error(e); ui.errorLine.textContent = STORE_FAILED; ui.errorLine.classList.remove('hidden'); });
