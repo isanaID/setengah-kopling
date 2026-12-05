@@ -102,7 +102,7 @@ Ketentuan bersama semua perilaku Playwright:
 
 - [ ] `MUST` **M16 Anggaran aset**: Kokpit tetap di dalam anggaran.
   - **Verify:** `node --test tests/cockpit-assets.test.js`, ditambah hitungan segitiga keenam glb (jumlah indeks / 3).
-  - **Expected:** Keenam glb ditambah `layout.json` ≤ 25 MB, dan total ≤ 50.000 segitiga.
+  - **Expected:** Keenam glb ditambah `layout.json` ≤ 40 MB, dan total ≤ 120.000 segitiga (dinaikkan dari 25 MB dan 50.000 oleh Ruling 13, keputusan pemilik 2026-12-04).
   - **Playwright:** no
 
 - [ ] `MUST` **M17 FPS di PC Windows**: Permainan tetap mulus di PC pemilik.
