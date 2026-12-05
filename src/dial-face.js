@@ -14,16 +14,19 @@ export const ODO_MAX_STEP_M = 5;
 export const ODO_WRAP_KM = 1e6;
 
 const SPEEDO_STEP_KMH = 10;
-const SPEEDO_LABEL_EVERY_KMH = 20;
+const SPEEDO_MAJOR_EVERY_KMH = 20;
+/** Fewer, larger speedo numerals so they read from the seat (owner, Ruling 29). */
+const SPEEDO_LABEL_EVERY_KMH = 40;
 const RPM_STEP_K = 0.5;
+const RPM_MAJOR_EVERY_K = 1;
 const RPM_LABEL_EVERY_K = 1;
 /** Float noise allowance when a km value sits just under a tenth (48213.3 may be stored as ...2.9999). */
 const TENTH_EPSILON = 1e-6;
 const ZERO_ODO = Object.freeze({ whole: '000000', tenth: '0' });
 
 const DIALS = Object.freeze({
-  speedo: { max: SPEEDO_MAX_KMH, step: SPEEDO_STEP_KMH, labelEvery: SPEEDO_LABEL_EVERY_KMH, unit: 'km/h' },
-  rpm: { max: RPM_MAX / 1000, step: RPM_STEP_K, labelEvery: RPM_LABEL_EVERY_K, unit: '×1000 rpm' },
+  speedo: { max: SPEEDO_MAX_KMH, step: SPEEDO_STEP_KMH, majorEvery: SPEEDO_MAJOR_EVERY_KMH, labelEvery: SPEEDO_LABEL_EVERY_KMH, unit: 'km/h' },
+  rpm: { max: RPM_MAX / 1000, step: RPM_STEP_K, majorEvery: RPM_MAJOR_EVERY_K, labelEvery: RPM_LABEL_EVERY_K, unit: '×1000 rpm' },
 });
 
 function dialSpec(kind) {
@@ -36,16 +39,18 @@ function dialSpec(kind) {
  * Tick marks of a dial, from zero to full scale.
  * @param {'speedo'|'rpm'} kind speedo is km/h, rpm is thousands of rev/min
  * @returns {{ value: number, angle: number, size: 'major'|'minor', label: string|null }[]}
- *   angle is clockwise from the zero mark; label is set on major ticks only
+ *   angle is clockwise from the zero mark; label is set on some major ticks only
  */
 export function dialTicks(kind) {
-  const { max, step, labelEvery } = dialSpec(kind);
+  const { max, step, majorEvery, labelEvery } = dialSpec(kind);
   const count = Math.round(max / step);
+  const perMajor = Math.round(majorEvery / step);
   const perLabel = Math.round(labelEvery / step);
   return Array.from({ length: count + 1 }, (_, i) => {
     const value = i * step;
-    const major = i % perLabel === 0;
-    return { value, angle: (i / count) * DIAL_SWEEP, size: major ? 'major' : 'minor', label: major ? String(value) : null };
+    const major = i % perMajor === 0;
+    const labelled = i % perLabel === 0;
+    return { value, angle: (i / count) * DIAL_SWEEP, size: major ? 'major' : 'minor', label: labelled ? String(value) : null };
   });
 }
 

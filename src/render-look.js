@@ -1,32 +1,24 @@
-// Pure render settings: which tone mapping the URL asks for, the exposure and light intensities
-// tuned for each candidate, and where the cabin shadow light sits relative to the player car.
+// Pure render settings: the tone mapping the owner settled on, its exposure and light intensities, and where the cabin shadow light sits relative to the player car.
 // No three.js here, so Node tests can load it (render.js and world-scene.js cannot be loaded).
 
-/** Tone mapping candidates for `?tm=`; the first is the default until the owner picks one. */
-export const TONE_CHOICES = Object.freeze(['aces', 'neutral']);
+/**
+ * The tone mapping in use: ACES, chosen by the owner at gate M14 (2026-12-05, Ruling 29), so there is
+ * no `?tm=` switch any more. Kept as a one-entry list because the cockpit asset build
+ * (assets/cockpit/src/blender/game_light.py) reads the first entry and LOOK for it from this text.
+ */
+export const TONE_CHOICES = Object.freeze(['aces']);
 
 /**
- * Exposure and light intensities per candidate, tuned against the pre-sprint screenshots
+ * Exposure and light intensities for the tone mapping, tuned against the pre-sprint screenshots
  * (no tone mapping, hemisphere 1.1, sun 1.6). The sky is scene.background, which tone mapping
  * does not touch. Grass and asphalt are both flat and lit alike, so light intensity cannot
  * separate them; each curve's toe darkens the dark asphalt more than the grass, and the exposure
  * here splits the difference (measured 2026-12-04: grass about +6 L*, asphalt about -6 L*).
- * @type {Readonly<Record<'aces'|'neutral', Readonly<{ exposure: number, hemi: number, sun: number }>>>}
+ * @type {Readonly<Record<'aces', Readonly<{ exposure: number, hemi: number, sun: number }>>>}
  */
 export const LOOK = Object.freeze({
   aces: Object.freeze({ exposure: 1.15, hemi: 1.1, sun: 1.6 }),
-  neutral: Object.freeze({ exposure: 1.6, hemi: 1.1, sun: 1.6 }),
 });
-
-/**
- * Tone mapping candidate named by `tm` in a URL search string; anything else gives the default.
- * @param {string | undefined} search e.g. location.search, with or without the leading '?'
- * @returns {'aces' | 'neutral'}
- */
-export function toneChoiceFromSearch(search) {
-  const tm = new URLSearchParams(search ?? '').get('tm');
-  return TONE_CHOICES.includes(tm) ? tm : TONE_CHOICES[0];
-}
 
 const SUN_RAW = { x: -80, y: 120, z: -40 };   // the sun position before this sprint
 const SUN_LEN = Math.hypot(SUN_RAW.x, SUN_RAW.y, SUN_RAW.z);

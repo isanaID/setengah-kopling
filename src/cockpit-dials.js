@@ -47,13 +47,21 @@ const MAJOR_WIDTH = 8;
 const MINOR_WIDTH = 4;
 const RED_ARC_R = 221;
 const RED_ARC_WIDTH = 8;
+// Labels sit inside LABEL_EDGE_R: each one's centre is pulled in by its own half extent along its
+// direction, so wide three-digit speedo labels near 3 and 9 o'clock clear the ticks (Ruling 29).
+// Measured in Chrome on the live texture (task-9-qa-r1, 2026-12-05): the closest speedo label is "80",
+// 7 px from its tick, and "200" is 12 px from the odometer frame; the rpm "4" is 2 px from its tick.
+const LABEL_GAP = 8;
+const LABEL_EDGE_R = TICK_OUTER - MAJOR_LEN - LABEL_GAP;
+/** Height of a bold digit as a share of the font size (Arial cap height is about 0.72 em). */
+const DIGIT_HEIGHT = 0.72;
 const LABEL_STYLE = {
-  speedo: { r: 150, px: 44, squeeze: 0.78 },
-  rpm: { r: 150, px: 70, squeeze: 1 },
+  speedo: { px: 60, squeeze: 0.86 },
+  rpm: { px: 70, squeeze: 1 },
 };
 const UNIT_Y = 62;
 const UNIT_PX = 26;
-const ODO = { y: 84, h: 38, cell: 27, cells: 7, px: 32 };
+const ODO = { y: 96, h: 32, cell: 22, cells: 7, px: 26 };
 const ANISOTROPY = 4;
 
 /** Canvas point at `angle` (rad clockwise from the zero mark) and radius `r` (px). */
@@ -76,13 +84,17 @@ function drawTicks(ctx, ticks) {
 }
 
 function drawLabels(ctx, kind, ticks) {
-  const { r, px, squeeze } = LABEL_STYLE[kind];
+  const { px, squeeze } = LABEL_STYLE[kind];
   ctx.fillStyle = INK;
   ctx.font = `bold ${px}px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (const t of ticks) {
     if (t.label === null) continue;
+    const halfW = (ctx.measureText(t.label).width * squeeze) / 2;
+    const halfH = (px * DIGIT_HEIGHT) / 2;
+    const theta = t.angle - DIAL_SWEEP / 2;
+    const r = LABEL_EDGE_R - (Math.abs(Math.sin(theta)) * halfW + Math.abs(Math.cos(theta)) * halfH);
     const [x, y] = pointAt(t.angle, r);
     ctx.save();
     ctx.translate(x, y);

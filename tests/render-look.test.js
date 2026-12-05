@@ -1,34 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TONE_CHOICES, toneChoiceFromSearch, LOOK, SUN_DIR, SUN_DISTANCE, CABIN_LIFT, sunPlacement } from '../src/render-look.js';
+import { TONE_CHOICES, LOOK, SUN_DIR, SUN_DISTANCE, CABIN_LIFT, sunPlacement } from '../src/render-look.js';
 
 const near = (actual, expected, eps = 1e-9) =>
   assert.ok(Math.abs(actual - expected) <= eps, `expected ${actual} to be within ${eps} of ${expected}`);
 
-test('the two tone mapping candidates are aces and neutral, aces first', () => {
-  assert.deepEqual(TONE_CHOICES, ['aces', 'neutral']);
+test('the tone mapping is settled on aces alone (owner, gate M14)', () => {
+  assert.deepEqual(TONE_CHOICES, ['aces']);
+  assert.deepEqual(Object.keys(LOOK), ['aces']);
 });
 
-test('no tm parameter picks aces', () => {
-  assert.equal(toneChoiceFromSearch(''), 'aces');
-  assert.equal(toneChoiceFromSearch('?foo=1'), 'aces');
-  assert.equal(toneChoiceFromSearch(undefined), 'aces');
-});
-
-test('tm=neutral and tm=aces pick that candidate', () => {
-  assert.equal(toneChoiceFromSearch('?tm=neutral'), 'neutral');
-  assert.equal(toneChoiceFromSearch('?tm=aces'), 'aces');
-  assert.equal(toneChoiceFromSearch('?x=2&tm=neutral'), 'neutral');
-  assert.equal(toneChoiceFromSearch('tm=neutral'), 'neutral');
-});
-
-test('an unknown or differently cased tm value falls back to aces', () => {
-  assert.equal(toneChoiceFromSearch('?tm=linear'), 'aces');
-  assert.equal(toneChoiceFromSearch('?tm=NEUTRAL'), 'aces');
-  assert.equal(toneChoiceFromSearch('?tm='), 'aces');
-});
-
-test('every candidate has a positive finite exposure, hemisphere and sun intensity', () => {
+test('the tone mapping has a positive finite exposure, hemisphere and sun intensity', () => {
   for (const choice of TONE_CHOICES) {
     const look = LOOK[choice];
     assert.ok(look, `LOOK.${choice} exists`);

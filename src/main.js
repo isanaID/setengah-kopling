@@ -15,7 +15,10 @@ import { clutchPedalLevel } from './cockpit-pose.js';
 const $ = id => document.getElementById(id);
 const SETTINGS_KEY = 'setengah-kopling.settings.v1';
 migrateKey('leftlane-g29.settings.v1', SETTINGS_KEY);
-const settings = Object.assign({ ffbGain: 100, ffbInvert: false, range: 900, fov: 68, units: 'mph' }, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'));
+const storedSettings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+// Old builds saved units: 'mph' with any setting change; only a pick in the unit menu counts (Ruling 29).
+if (!storedSettings.unitsPicked) delete storedSettings.units;
+const settings = Object.assign({ ffbGain: 100, ffbInvert: false, range: 900, fov: 68, units: 'kmh' }, storedSettings);
 const saveSettings = () => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
 
 // ---------------------------------------------------------------- view (three.js lives in render.js) and state
@@ -110,7 +113,7 @@ $('steerInvert').onchange = e => { input.setMap({ ...input.map, steer: { ...inpu
 $('range').value = settings.range;
 $('range').onchange = e => { settings.range = +e.target.value; saveSettings(); ffb.setRange(settings.range); };
 $('units').value = settings.units;
-$('units').onchange = e => { settings.units = e.target.value; saveSettings(); };
+$('units').onchange = e => { settings.units = e.target.value; settings.unitsPicked = true; saveSettings(); };
 $('btnResetMap').onclick = () => { input.setMap(resetMapping()); $('steerInvert').checked = false; toast('Mapping dikembalikan ke default'); };
 
 // Force feedback

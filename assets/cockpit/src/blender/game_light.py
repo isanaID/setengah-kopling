@@ -8,7 +8,7 @@ exactly once in its file, and the two lines of sky-env.js's gradient must be the
 copies. Anything else stops the build with a line naming the file.
 
 The intensities come from render-look.js: render.js sets hemi.intensity and sun.intensity from
-LOOK[TONE] after world-scene.js made the lights, and the default TONE is TONE_CHOICES[0].
+LOOK[TONE] after world-scene.js made the lights, and TONE is TONE_CHOICES[0] (ACES, settled at gate M14).
 """
 import os
 import re

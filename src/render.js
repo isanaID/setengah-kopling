@@ -4,15 +4,15 @@ import * as THREE from 'three';
 import { buildScene } from './world-scene.js';
 import { PlayerCarView, TrafficView } from './car-mesh.js';
 import { makeSkyEnvironment } from './sky-env.js';
-import { LOOK, SUN_DIR, toneChoiceFromSearch, sunPlacement } from './render-look.js';
+import { LOOK, SUN_DIR, TONE_CHOICES, sunPlacement } from './render-look.js';
 import { loadCockpit } from './cockpit-model.js';
 import { glancePose } from './cockpit-pose.js';
 
-const TONE_MAPPING = { aces: THREE.ACESFilmicToneMapping, neutral: THREE.NeutralToneMapping };
+const TONE_MAPPING = { aces: THREE.ACESFilmicToneMapping };
 
-/** Tone mapping candidate from `?tm=aces|neutral` (default aces until the owner picks, Task 9). */
-const TONE = toneChoiceFromSearch(location.search);
-/** Exposure tuned for TONE; LOOK in render-look.js holds the value per candidate. */
+/** Tone mapping settled by the owner at gate M14 (Ruling 29): ACES. */
+const TONE = TONE_CHOICES[0];
+/** Exposure tuned for TONE, from LOOK in render-look.js. */
 const EXPOSURE = LOOK[TONE].exposure;
 /** Folder of the textured cockpit (layout.json and its glb files). */
 const COCKPIT_URL = 'assets/cockpit/';
@@ -30,7 +30,7 @@ const LOOK_YAW = 1.1;
  * @param {number} fov vertical field of view in degrees
  * @returns {{ renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera,
  *   player: PlayerCarView, traffic: TrafficView, env: THREE.Texture, sun: THREE.DirectionalLight,
- *   tone: 'aces' | 'neutral', setFov: (f: number) => void, ready: Promise<void>,
+ *   tone: 'aces', setFov: (f: number) => void, ready: Promise<void>,
  *   render: (car: object, trafficState: object, opts: RenderOpts) => void }}
  *   `ready` resolves once the textured cockpit is attached and rejects with the loader's
  *   Error('<file>: <reason>'); the game keeps running without a cockpit.

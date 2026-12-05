@@ -135,7 +135,7 @@ function buildModel(layout, [cockpitScene, ...partScenes]) {
   const hinges = {};
   HINGED.forEach((name, i) => { hinges[name] = makeHinge(partScenes[i], parts[name].pivot, `${name}Hinge`); group.add(hinges[name]); });
   const axes = hingeAxes(parts);
-  let lever = { side: 0, fore: 0 };
+  let lever = null;   // set to the gear's pose on the first setPose, so a late load does not swing in from N
   let bentAt = null;
 
   // Dials are built here, after loadCockpit ran prepareMeshes, so they get no env map and no shadows.
@@ -155,7 +155,7 @@ function buildModel(layout, [cockpitScene, ...partScenes]) {
     // +wheelDeg turns the rim clockwise as the driver sees it: the top moves to −x (verdict KLAIM 9).
     hinges.wheel.quaternion.setFromAxisAngle(axes.wheel, THREE.MathUtils.degToRad(state.wheelDeg || 0));
     for (const [key, part] of PEDALS) hinges[part].quaternion.setFromAxisAngle(axes[part], pedalAngle(state.pedals?.[key]));
-    lever = leverStep(lever, leverTilt(state.gear), dt);
+    lever = lever ? leverStep(lever, leverTilt(state.gear), dt) : leverTilt(state.gear);
     hinges.lever.rotation.set(lever.fore, 0, -lever.side, 'XYZ');
     if (poseMoved(bentAt, lever)) { bendRig(rig, parts.lever.pivot, lever, boot); bentAt = lever; }
     // The faces are drawn on DIAL_SWEEP (240°); layout sweepDeg only describes the printed art they cover.

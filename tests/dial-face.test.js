@@ -17,7 +17,7 @@ const kinds = (ticks, size) => ticks.filter((t) => t.size === size).map((t) => t
 
 // --- speedometer ticks ---------------------------------------------------------------
 
-test('speedo ticks run 0..200 km/h in steps of 10, a major tick with a label every 20', () => {
+test('speedo ticks run 0..200 km/h in steps of 10, with a major tick every 20', () => {
   const ticks = dialTicks('speedo');
   assert.equal(ticks.length, 21);
   assert.deepEqual(ticks.map((t) => t.value), Array.from({ length: 21 }, (_, i) => i * 10));
@@ -25,9 +25,9 @@ test('speedo ticks run 0..200 km/h in steps of 10, a major tick with a label eve
   assert.deepEqual(kinds(ticks, 'minor'), [10, 30, 50, 70, 90, 110, 130, 150, 170, 190]);
 });
 
-test('speedo labels are the km/h values every 20, as text, and minor ticks carry none', () => {
+test('speedo labels are the km/h values every 40 (owner, Ruling 29), and minor ticks carry none', () => {
   const ticks = dialTicks('speedo');
-  assert.deepEqual(labels(ticks), ['0', '20', '40', '60', '80', '100', '120', '140', '160', '180', '200']);
+  assert.deepEqual(labels(ticks), ['0', '40', '80', '120', '160', '200']);
   assert.ok(ticks.filter((t) => t.size === 'minor').every((t) => t.label === null));
 });
 

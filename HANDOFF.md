@@ -18,7 +18,7 @@ Prototipe awal dibuat meniru leftlane.online: trainer untuk pengemudi lajur kana
 - **Yang tetap berguna:** lajur kiri dan setir kanan (sesuai Indonesia), seluruh layer input G29, force feedback WebHID, wizard kalibrasi, lalu lintas AI, HUD dan minimap, kerangka skenario dan penguji.
 - **Yang harus diganti atau dihapus:**
   - fokus penguji ke kebiasaan UK (arah putar bundaran, sein ala UK)
-  - satuan mph
+  - ~~satuan mph~~ (km/j jadi bawaan HUD dan dial sejak 2026-12-05, sprint kokpit)
   - nama kota UK (Marlow, Henley, dll.)
   - ~~transmisi otomatis palsu~~ (selesai 2026-12-01, diganti drivetrain manual, lihat Langkah 2)
   - ~~copy "LeftLane"~~ (selesai 2026-12-01)
@@ -94,14 +94,14 @@ Aturannya:
 | `src/cockpit-model.js` | `loadCockpit(baseUrl, { envMap })`: memuat `assets/cockpit/` (layout dan enam glb), memasang setir, tuas, pedal di engsel, dial, dan `setPose(state, dt)` | Grafis (three.js). Kalau satu berkas gagal dimuat, `view.ready` ditolak dan muncul toast; tidak ada kokpit cadangan |
 | `src/cockpit-dials.js` | `makeDial(kind, dial, { redlineRpm })`: muka speedo dan rpm dari Canvas, jarum oranye, odometer | Grafis (three.js). Muka km/j saja (keputusan pemilik 2026-12-05) menutup seni dial bercetak dari aset |
 | `src/dial-face.js` | Tanda dan label dial, busur merah, `odoStep`, `odoText` | Tanpa three.js, diuji di Node. Odometer mulai dari `ODO_START_KM`, menghitung jarak yang benar-benar ditempuh, dan diam saat jeda |
-| `assets/cockpit/` | Kokpit bertekstur: `cockpit.glb`, `wheel.glb`, `lever.glb`, tiga glb pedal, `layout.json`, `CREDITS.md` (CC-BY dan CC0) | Sumber dan skrip build di `assets/cockpit/src/`. Berkas kerja `.tcraft`, `.mcmat`, dan `*.sc.bak` tidak di-commit (`.gitignore`) dan hanya ada di Mac pemilik. Anggaran: ≤ 40 MB dan ≤ 120.000 segitiga, dijaga `tests/cockpit-assets.test.js` |
+| `assets/cockpit/` | Kokpit bertekstur: `cockpit.glb`, `wheel.glb`, `lever.glb`, tiga glb pedal, `layout.json`, `CREDITS.md` (CC-BY dan CC0) | Sumber dan skrip build di `assets/cockpit/src/`. Berkas kerja `.tcraft`, `.mcmat`, dan `*.sc.bak` tidak di-commit (`.gitignore`) dan hanya ada di Mac pemilik. Anggaran: ≤ 40 MB (dijaga `tests/cockpit-assets.test.js`) dan ≤ 120.000 segitiga (dicek oleh build dan QA, tidak oleh test) |
 | `src/devices.js` | Registry gamepad: `listPads()`, `padById(id)`, `findWheel(excludeIds)`, `isWheelId()` | Perangkat dicocokkan lewat `gamepad.id`, bukan `index`. Modul tanpa DOM |
 | `src/mapping.js` | Mapping `.v2` di `localStorage`: `loadMapping()`, `saveMapping()`, `resetMapping()`, `migrateV1()`, `migrateKey()`, `needsGearButtonsHint()` | Tanpa DOM. Tiap peran setir/pedal/tombol menyimpan `device` (`id` gamepad, atau `null` = `findWheel()`). Isi `shifter` ada di komentar tipe di berkas ini |
 | `src/shifter.js` | `LeverReader` (keadaan mentah jadi posisi tuas 1–6/R/netral untuk mode tombol, keyboard, grid), `LeverGate` (aturan netral dulu), `ReconnectSync` | Modul murni tanpa DOM. Tombol di luar `gears` (Low/Hi) diabaikan |
 | `src/shifter-calib.js` | `ShifterCalibrator`: wizard "Kalibrasi shifter", 9 langkah (netral, gigi 1–6, R, rem tangan) | Mendeteksi mode dari langkah gigi 1. Gigi 2–6, R, dan rem tangan boleh dilewati. Tombol yang sudah dipakai ditolak dengan pesan |
 | `src/device-panel.js` | Isi panel `#devices`: `describeDevices()`, `devicesHtml()`, `roleOwners()` | Satu blok per gamepad (nama, peran, axis, tombol aktif), plus satu baris status shifter kalau tidak ada blok yang memuatnya |
 | `src/input.js` | Keyboard dan Gamepad API, `Input`, wizard setir `Calibrator` | Membaca **semua** gamepad: tiap peran membaca `padById(peran.device)`, atau `findWheel()` kalau `device` `null`. `state.lever` = posisi tuas (`undefined` tanpa shifter), `state.handbrake` = Spasi atau rem tangan shifter. Gigi: tombol 1–6/N/R, Shift = kopling, I = start; tombol opsional `gearUp`/`gearDown`/`start` dari kalibrasi. Mengekspor ulang fungsi mapping supaya `main.js` tidak berubah |
-| `tests/*.test.js` | Test unit Node (**493 test**, diukur 2026-12-05) untuk drivetrain, input, tanjakan, FFB, shifter, serta fisika mobil, jalan, dan lalu lintas | Berkas: `drivetrain-*.test.js`, `hills.test.js`, `ffb.test.js`, `input.test.js` (diperluas), dan baru di sprint shifter: `devices.test.js`, `mapping.test.js`, `shifter.test.js`, `shifter-calib.test.js`, `shifter-calib-roles.test.js`, `device-panel.test.js`, `lever-resync.test.js`, lalu `render-split.test.js` (memuat `car.js`, `world.js`, `traffic.js` tanpa three.js). Jalankan `npm test` atau `node --test "tests/*.test.js"` (Node 22 ke atas; bentuk `node --test tests/` gagal di Node 22). Pakai kutip ganda: cmd.exe di Windows tidak membuang kutip tunggal, sehingga node mencari nama berkas yang memuat kutip, menemukan 0 test, dan tetap keluar dengan kode 0 |
+| `tests/*.test.js` | Test unit Node (**490 test**, diukur 2026-12-05) untuk drivetrain, input, tanjakan, FFB, shifter, serta fisika mobil, jalan, dan lalu lintas | Berkas: `drivetrain-*.test.js`, `hills.test.js`, `ffb.test.js`, `input.test.js` (diperluas), dan baru di sprint shifter: `devices.test.js`, `mapping.test.js`, `shifter.test.js`, `shifter-calib.test.js`, `shifter-calib-roles.test.js`, `device-panel.test.js`, `lever-resync.test.js`, lalu `render-split.test.js` (memuat `car.js`, `world.js`, `traffic.js` tanpa three.js). Jalankan `npm test` atau `node --test "tests/*.test.js"` (Node 22 ke atas; bentuk `node --test tests/` gagal di Node 22). Pakai kutip ganda: cmd.exe di Windows tidak membuang kutip tunggal, sehingga node mencari nama berkas yang memuat kutip, menemukan 0 test, dan tetap keluar dengan kode 0 |
 | `src/ffb.js` | Protokol FFB G29 via WebHID, `computeForce()` | |
 | `src/scenario.js` | `SCENARIOS`, `Examiner` (penilaian), `startPose()` | Masih skenario bundaran UK, ditambah skenario `hill` (Latihan tanjakan, mulai dari `HILL_START`). Di skenario ini `Examiner` hanya mencatat tabrakan |
 
@@ -152,10 +152,13 @@ Commit sprint masuk `main` lewat PR #8 (merge `6ce3a1e`, 2026-12-04), termasuk p
   - dial speedo dan rpm dari Canvas (km/j) dengan odometer berjalan;
   - tombol X untuk menunduk ke dial;
   - env map dan bayangan matahari di kabin.
-- **Test Node:** 493 lulus (`npm test`, 2026-12-05). Sebelum sprint 408.
+- **Test Node:** 490 lulus (`npm test`, 2026-12-05). Sebelum sprint 408.
 - **QA Playwright per task:** semua lulus. Catatannya ada di `.superpowers/sdd/2026-12-04-kokpit/` (lokal, tidak di-commit).
-- **Catatan terbuka:** angka speedo tidak terbaca dari posisi duduk default 1280×720 (kontrak S2), dan HUD masih memakai mph sebagai bawaan. Keduanya menunggu keputusan pemilik.
-- **Gerbang pemilik 1 (M14):** pilih tone mapping ACES atau Neutral dari paket tangkapan layar `.superpowers/sdd/2026-12-04-kokpit/gate/index.html`. Sampai dipilih, `?tm=aces` atau `?tm=neutral` di URL menukar setelannya.
+- **Keputusan pemilik 2026-12-05:**
+  - Gerbang M14 lulus dengan tone mapping ACES, sebagai satu-satunya setelan (parameter `?tm` dihapus). Paket gambarnya ada di `.superpowers/sdd/2026-12-04-kokpit/gate/index.html`, lokal.
+  - Label speedo dibuat tiap 40 km/j.
+  - HUD memakai km/j sebagai bawaan. Semua profil dari build lama kembali ke km/j sekali, karena build lama menyimpan `mph` setiap kali pengaturan apa pun berubah dan tidak bisa dibedakan dari pilihan sadar. Pemain yang ingin mph memilihnya lagi di menu, dan pilihan itu bertahan (`unitsPicked`).
+- **Catatan terbuka:** angka speedo tetap terlalu kecil untuk dibaca dari posisi duduk default 1280×720 (kontrak S2; dial sekitar 60 px di layar). Yang terbaca adalah jarum, busur merah, dan angka rpm. Saat menunduk (X), angkanya lebih besar.
 - **Gerbang pemilik 2 (M17), uji FPS di PC Windows (RTX 4050):**
   1. Tarik branch, jalankan server seperti biasa, lalu buka `http://localhost:8765` di Chrome.
   2. Buka DevTools → titik tiga → More tools → Rendering, lalu centang **Frame Rendering Stats**.
@@ -221,7 +224,7 @@ Kalau tidak ada baris kedua dan memindah gigi mengetik karakter di editor teks, 
 6. Tabrakan memakai tiga lingkaran per mobil, tanpa respons fisik yang benar.
 7. Tidak ada spion. Menengok kiri dan kanan hanya lewat Z/C di keyboard.
 8. `ffb.setForce()` dipanggil tiap frame. Sudah di-throttle (satu laporan dalam perjalanan, kirim ulang hanya kalau berubah atau setelah 250 ms), tapi belum diukur latensinya di hardware.
-9. Test otomatis (`tests/`, 493 test) mencakup drivetrain, tanjakan, FFB, input, shifter, serta fisika mobil, jalan, dan lalu lintas (mapping, posisi tuas, aturan tuas, kedua wizard, panel perangkat). Bagian lain (penguji, AI, HUD) masih diuji dengan skrip Playwright di luar repo (lihat bagian 8).
+9. Test otomatis (`tests/`, 490 test) mencakup drivetrain, tanjakan, FFB, input, shifter, serta fisika mobil, jalan, dan lalu lintas (mapping, posisi tuas, aturan tuas, kedua wizard, panel perangkat). Bagian lain (penguji, AI, HUD) masih diuji dengan skrip Playwright di luar repo (lihat bagian 8).
 10. Server `python3 -m http.server` tidak mengirim `Cache-Control`. Setelah kode berubah, Chrome bisa memakai modul lama dan game membeku. Muat ulang dengan Ctrl+F5 (Windows) atau centang *Disable cache* di DevTools.
 11. ~~Sesudah navigasi ulang pertama di sebuah tab, kopling keyboard (`kbClutch`) terbaca hampir penuh tanpa Shift selama sekitar 2 detik.~~ Diperbaiki 2026-12-03 di `feat/shifter` (di `main` sejak PR #8): `dt` di `src/main.js` diberi batas bawah 0. Penyebabnya, frame pertama bisa mendapat `dt` negatif karena `last = performance.now()` diambil saat modul dievaluasi, lalu ramp lepas kopling (`src/input.js:239`) berjalan mundur. Cacat ini ada sejak `8f96bd4` di `main`. Final QA sprint shifter mereproduksi dampaknya: sesudah navigasi ulang pertama di sebuah tab, tuas A7 tiruan (gamepad simulasi) memasukkan gigi tanpa kopling dan tanpa peringatan dalam jendela itu. Batas bawah ini tidak dijaga test otomatis, karena `src/main.js` tidak bisa diimpor test Node; penjaganya probe Playwright di luar repo (`final-qa-dtfix.md`, P1).
 12. Pembuangan mesh mobil AI yang sudah hilang (`src/car-mesh.js:121`, di `TrafficView.sync()`) tidak dijaga test otomatis. `src/car-mesh.js` mengimpor three.js, jadi test Node tidak memuatnya, dan review sprint render split (2026-12-04) menunjukkan mutan yang menghapus baris itu lolos dari semua test. Kalau baris itu rusak, mobil "hantu" diam di jalan. Sprint itu memeriksanya sekali dengan Playwright (kontrak M5), di luar repo. Sesudah menyunting `src/car-mesh.js`, muat ulang halaman (Ctrl+F5) dan jangan mulai skenario. Lalu lintas di belakang menu hanya bergerak kalau tidak ada skenario yang berjalan (`src/main.js:426`); menu yang dibuka dengan Esc di tengah skenario membekukannya, jadi cek di keadaan itu lulus tanpa menguji apa pun. Selama satu menit, bandingkan `__sim.view.traffic.meshes.size` dengan `__sim.traffic.cars.length` tiap 5 detik. Selisih satu yang hilang di pembacaan berikutnya wajar, karena mobil yang hilang dibuang dari `cars` sebelum frame berikutnya membuang mesh-nya. Cek gagal kalau selisihnya bertahan. Usulan yang belum diputuskan pemilik: test Node untuk `TrafficView` dan `PlayerCarView` lewat resolve hook yang memetakan `'three'` ke `vendor/three.module.js`, seperti import map di `index.html`.
@@ -348,7 +351,7 @@ Hasil akhir: skor, daftar kesalahan dengan saran berbahasa Indonesia, dan satu "
 - Pedal G29 pasif, tidak bisa diberi gaya. Semua umpan balik harus lewat setir, suara, dan visual.
 
 ### Langkah 6: Lokalisasi Indonesia
-- Satuan km/j sebagai default.
+- ~~Satuan km/j sebagai default.~~ (selesai 2026-12-05, sprint kokpit)
 - Nama tempat dan rambu bergaya Indonesia.
 - Lalu lintas AI ditambah sepeda motor (paling relevan untuk pelajar di Indonesia).
 - ~~Ganti semua copy "LeftLane", termasuk judul, kunci `localStorage` (dengan migrasi), dan teks UI.~~ Selesai 2026-12-01.
