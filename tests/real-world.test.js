@@ -138,7 +138,7 @@ test('addTile, hasTile, loadedKeys and removeTile track the loaded tiles', () =>
 
 // --- Tinggi ------------------------------------------------------------------------
 
-test('heightAt is the grid height minus baseHeight, read through lon/lat (R6)', () => {
+test('heightAt is the grid height minus baseHeight near the session origin', () => {
   const w = worldWith(TILE_A)
   for (const [fx, fz] of [[0.25, 0.25], [0.5, 0.5], [0.8, 0.3], [0.1, 0.9]]) {
     const ll = lonLatIn(KEY_A, fx, fz)
@@ -160,6 +160,37 @@ test('heightAt is 0 where no tile is loaded', () => {
   assert.equal(w.heightAt(...w.toSession(lonLatIn(KEY_A, 0.5, -0.5))), 0)
   w.removeTile(KEY_A)
   assert.equal(w.heightAt(...onRoadA(w, 0.5)), 0)
+})
+
+// --- Ruling R6: titik petak ke frame sesi lewat lon/lat ------------------------------
+// Frame sesi dan frame petak sama-sama proyeksi datar, tapi skala x-nya cos(lat0) masing-masing.
+// Di petak 37 km di selatan origin, menggeser titik petak dengan offset pojoknya (bukan lewat
+// lon/lat) menggeser titik dekat tepi timur ~0.5 m ke samping; lewat lon/lat sisanya ≤ 0.05 m.
+
+const FAR_TY = TY + 62
+const KEY_FAR = tileKey(16, TX, FAR_TY)
+const [FAR_LON0] = tileToLonLat(TX, FAR_TY, 16)
+/** Tanah petak jauh: naik ~2.2 m per meter ke timur, supaya salah x 0.5 m jadi salah tinggi ~1 m. */
+const sampleFar = (lon) => 700 + 220000 * (lon - FAR_LON0)
+const ROAD_FAR = [lonLatIn(KEY_FAR, 0.95, 0.2), lonLatIn(KEY_FAR, 0.95, 0.5), lonLatIn(KEY_FAR, 0.95, 0.8)]
+const TILE_FAR = buildTile(KEY_FAR, {
+  roadsJson: { elements: [way(3001, { highway: 'residential', name: 'Jalan Jauh' }, ROAD_FAR)] },
+  sampleAt: sampleFar,
+})
+
+test('R6: a tile 37 km from the origin keeps roads and heights in place (lon/lat, not offset)', () => {
+  const w = worldWith(TILE_FAR)
+  const [, zFar] = w.toSession(ROAD_FAR[1])
+  assert.ok(zFar > 30000 && zFar < 40000, `petak 30–40 km di selatan origin, z = ${zFar}`)
+  for (const vertex of ROAD_FAR) {
+    const q = w.roadQuery(...w.toSession(vertex))
+    assert.equal(q.zone, 'road')
+    assert.ok(Math.abs(q.lat) < 0.1, `|lat| di titik jalan < 0.1 m, lat = ${q.lat}`)
+  }
+  for (const fz of [0.3, 0.6]) {
+    const ll = lonLatIn(KEY_FAR, 0.95, fz)
+    near(w.heightAt(...w.toSession(ll)), sampleFar(ll[0]) - BASE_HEIGHT, 0.3, `tinggi di fz ${fz}`)
+  }
 })
 
 // --- Zona jalan --------------------------------------------------------------------
