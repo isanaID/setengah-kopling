@@ -52,29 +52,42 @@ Di 3c, tambahkan `*.mcmat`, `*.tcraft`, `*.sc.bak`, dan `__pycache__/` ke `.giti
 
 ## Sedang berjalan
 
-- [ ] **3b: rangka kokpit dan tiga pedal di SolidCraft.**
-  - **Status:** agen aset `rangka-3b` (subagent sesi ini, model fable) **masih bekerja** saat handoff ditulis, dan
-    `task-3b-report.md` belum ada. Kemungkinan besar ia berhenti bersama sesi ini. Hasilnya sejauh ini bersifat
-    **parsial dan belum diperiksa**:
-    - `assets/cockpit/src/kokpit.sc` (desain, disimpan 08:22, 988 KB)
-    - `assets/cockpit/src/geometry/{shell,pedal-clutch,pedal-brake,pedal-gas}.glb` (08:22)
-    - `assets/cockpit/src/blender/{check_shell,render_shell}.py` (baru, sedang disunting)
-    - `.superpowers/sdd/2026-12-04-kokpit/task-3b-shots/r1-0{1..5}-*.png` (render pertama)
-  - **Brief:** `.superpowers/sdd/2026-12-04-kokpit/task-3b-brief.md`, dengan delapan aturan geometri: sightline −10,5°,
-    cluster tetap terbaca (uji sinar), tanpa tabrakan dengan part 3a, pedal bebas tabrakan dan bantalan terlihat saat
-    menunduk, pilar A 60–80 mm tidak lebih ke dalam dari x ±0,82, proporsi hatchback, rangka dan pedal ≤ 60.000 segitiga,
-    build ulang identik. Keluaran yang diminta mencakup juga `assets/cockpit/src/geometry/shell.json` dan `task-3b-report.md`.
-  - **Cara mengecek apakah 3b sempat selesai:**
-    ```sh
-    cd /Users/isana/orca/projects/setengah-kopling
-    ls -la .superpowers/sdd/2026-12-04-kokpit/task-3b-report.md assets/cockpit/src/geometry/
-    pgrep -fl solidcraft-cli   # kosong = tidak ada build yang masih jalan
-    ```
-    Kalau laporan dan `shell.json` ada, lanjut ke review 3b (lihat langkah 1 di bawah). Kalau tidak ada, jalankan
-    agen aset baru dengan brief yang sama, ditambah kalimat "lanjutkan dari kokpit.sc, geometry/, dan check_shell.py yang sudah ada;
-    periksa dulu apa yang sudah benar".
-  - **Catatan:** `kokpit.sc.bak` ditimpa otomatis oleh SolidCraft saat menyimpan, sehingga desain sampel S1 yang asli
-    (460 KB) sudah tidak ada salinannya. Ini tidak masalah, karena desain S1 memang titik awal yang dilanjutkan.
+- [ ] **3b: rangka kokpit dan tiga pedal di SolidCraft.** Pembuatnya sudah selesai (08:41). **Review belum dijalankan.**
+  - **Laporan:** `.superpowers/sdd/2026-12-04-kokpit/task-3b-report.md`. Render untuk mengecek sendiri:
+    `.superpowers/sdd/2026-12-04-kokpit/task-3b-shots/r2-*.png`.
+  - **Berkas:**
+    - `assets/cockpit/src/kokpit.sc` (desain);
+    - `assets/cockpit/src/geometry/{shell,pedal-clutch,pedal-brake,pedal-gas}.glb` dan `shell.json`;
+    - `assets/cockpit/src/solidcraft/{build_kokpit.py,build.json,export.json,rebuild.sh}`;
+    - `assets/cockpit/src/blender/{check_shell,render_shell}.py`.
+  - **Build ulang dan cek:** `bash assets/cockpit/src/solidcraft/rebuild.sh && python3 -I assets/cockpit/src/blender/check_shell.py`.
+    Dua build menghasilkan keempat glb dengan sha256 yang sama. `kokpit.sc` sendiri berbeda byte antar-run, dan sebabnya
+    belum diselidiki.
+  - **Klaim pembuat** (belum diperiksa penilai):
+    - 9.976 segitiga (shell 7.094 dengan 18 body sesuai daftar brief; pedal 984, 984, dan 914);
+    - kedelapan aturan brief lolos;
+    - dari mata, keenam jendela gauge dan keempat grup lampu cluster terlihat 100% dengan shell dan setir terpasang;
+    - tidak ada tabrakan: jarak terdekat tuas dan boot ke konsol 1,0 mm di 8 gigi, kolom ke selubung putar setir 2,0 mm;
+    - pedal: axis (−1, 0, 0), pivot y 0,58 dan z 1,0, x −0,225 (kopling), −0,395 (rem), −0,51 (gas). Bantalannya
+      terlihat 100% dari mata menunduk, baik diam maupun diinjak penuh;
+    - pilar A 67–69 mm dari mata.
+
+    Probe keterlihatan di game belum dijalankan.
+  - **Pelanggaran brief:** `solidcraft-cli --save FILE` mengganti nama FILE lama menjadi FILE.bak. Akibatnya
+    `kokpit.sc.bak` tertimpa, dan desain sampel S1 yang asli hilang (tidak ada salinan git). Isi `.bak` sekarang adalah
+    S1 yang diputar ulang dari dump 77 langkah. `rebuild.sh` kini menyimpan lewat folder sementara, jadi `.bak` tidak
+    tersentuh lagi. Tidak perlu tindakan: S1 memang titik awal yang dilanjutkan.
+  - **Yang harus ditimbang di review 3b:**
+    1. Kap hanya tampak sebagai pita sekitar 1,5°, karena brief memasukkan `Hood` ke aturan sightline −10,5°. Aturan itu
+       tidak ada di spec, plan, maupun kontrak. Asalnya dari brief sampel S1 untuk dasbor dan binnacle, dan memasukkan kap
+       adalah tambahan controller. Kap lama mencapai sekitar −7,8°, dan baseline keterlihatan Task 0 diukur dengan kap itu.
+       Kemungkinan besar kap boleh dinaikkan kembali ke sekitar −7,8°. Buktikan dengan probe keterlihatan.
+    2. Plafon di y 1,70, yaitu 0,48 m di atas mata. Angka itu jauh di atas atap kotak eksterior (sekitar 1,475) dan
+       lebih tinggi dari hatchback sungguhan. Plafon setinggi ini dipilih karena aturan cermin ≥ 1,60 dan pinggir atap lama.
+    3. Panel pintu masih berupa balok.
+    4. Pedal tampak kecil dari mata menunduk, dan rem sebagian tertutup jari-jari bawah setir. Tinggi dan jarak pedal
+       hanya berdasar pengetahuan umum agen, tanpa sumber.
+  - **Brief:** `.superpowers/sdd/2026-12-04-kokpit/task-3b-brief.md`.
 
 ## Belum dimulai
 
@@ -157,8 +170,7 @@ dai-api, dai-mongo, dai-op, kdg-be, kdg-learning, kdg-mongo, kdg-op, kdg-redis
 - Periksa: `ccd status` (baris RUNNING), log: `ccd logs <nama>` atau `tail -n 100 ~/.claude/run/<nama>.log`.
 - Hentikan (hanya kalau pemiliknya minta): `ccd stop <nama>`.
 
-Agen `rangka-3b` adalah proses subagent milik sesi ini, bukan job `ccd`. Kalau ternyata masih hidup sesudah sesi ini
-berakhir, `pgrep -fl solidcraft-cli` dan `pgrep -fl "Blender -b"` menunjukkannya.
+Agen `rangka-3b` sudah selesai dan ditutup (08:41). Tidak ada SolidCraft atau Blender yang masih jalan dari proyek ini.
 
 ## Folder scratch yang belum dibersihkan
 
@@ -196,8 +208,7 @@ npm test                                             # node --test "tests/*.test
 ls -la .superpowers/sdd/2026-12-04-kokpit/task-3b-report.md assets/cockpit/src/geometry/
 ```
 
-1. **Tuntaskan 3b.** Kalau `task-3b-report.md` belum ada, jalankan agen aset baru dengan `task-3b-brief.md`. Kalau sudah ada,
-   jalankan tiga penilai yang terpisah dari pembuatnya, maksimal 3 putaran perbaikan:
+1. **Review 3b.** Pembuatnya sudah selesai. Jalankan tiga penilai yang terpisah dari pembuatnya, maksimal 3 putaran perbaikan:
    - review spec terhadap brief;
    - review kualitas skrip;
    - QA di game yang berjalan.
