@@ -18,6 +18,45 @@ function checkOptions({ budgetMs, now, onDone, onError }) {
   }
 }
 
+/** Menutup job `key`, yang sedang dibuat atau yang menunggu; return() menjalankan finally-nya. */
+function cancelJob(state, key) {
+  let job = null
+  if (state.active?.key === key) {
+    job = state.active.job
+    state.active = null
+  } else if (state.waiting.has(key)) {
+    job = state.waiting.get(key)
+    state.waiting.delete(key)
+  }
+  job?.return?.()
+}
+
+/** Job tertua yang menunggu, dikeluarkan dari antrean: { key, job }, atau null. */
+function takeNext(waiting) {
+  const first = waiting.entries().next()
+  if (first.done) return null
+  const [key, job] = first.value
+  waiting.delete(key)
+  return { key, job }
+}
+
+/** Satu potong job aktif. @returns {boolean} true kalau step harus berhenti (job selesai atau gagal) */
+function runUnit(state, { onDone, onError }) {
+  const { key, job } = state.active
+  let result
+  try {
+    result = job.next()
+  } catch (error) {
+    state.active = null   // generator yang melempar sudah tertutup, finally-nya sudah jalan
+    onError(key, error)
+    return true
+  }
+  if (!result.done) return false
+  state.active = null
+  onDone(key, result.value)
+  return true
+}
+
 /**
  * @param {{budgetMs: number, now: () => number,
  *   onDone: (key: string, result: unknown) => void,
@@ -28,64 +67,27 @@ function checkOptions({ budgetMs, now, onDone, onError }) {
  */
 export function createTimeBoxedQueue(options) {
   checkOptions(options)
-  const { budgetMs, now, onDone, onError } = options
-  const waiting = new Map()   // kunci → job yang belum mulai, urut masuk
-  let active = null           // { key, job } yang sedang dibuat
-
-  function cancel(key) {
-    let job = null
-    if (active?.key === key) {
-      job = active.job
-      active = null
-    } else if (waiting.has(key)) {
-      job = waiting.get(key)
-      waiting.delete(key)
-    }
-    job?.return?.()
+  const { budgetMs, now } = options
+  // waiting: kunci → job yang belum mulai, urut masuk; active: { key, job } yang sedang dibuat
+  const state = { waiting: new Map(), active: null }
+  const cancel = (key) => cancelJob(state, key)
+  return {
+    add(key, job) {
+      if (!isIterator(job)) throw new TypeError(`createTimeBoxedQueue.add(${key}): job harus iterator`)
+      cancel(key)
+      state.waiting.set(key, job)
+    },
+    cancel,
+    clear() {
+      for (const key of [...(state.active ? [state.active.key] : []), ...state.waiting.keys()]) cancel(key)
+    },
+    step() {
+      const start = now()
+      for (;;) {
+        state.active ??= takeNext(state.waiting)
+        if (!state.active || runUnit(state, options) || now() - start >= budgetMs) return
+      }
+    },
+    get size() { return state.waiting.size + (state.active ? 1 : 0) },
   }
-
-  function add(key, job) {
-    if (!isIterator(job)) throw new TypeError(`createTimeBoxedQueue.add(${key}): job harus iterator`)
-    cancel(key)
-    waiting.set(key, job)
-  }
-
-  function clear() {
-    for (const key of [...(active ? [active.key] : []), ...waiting.keys()]) cancel(key)
-  }
-
-  function takeNext() {
-    const first = waiting.entries().next()
-    if (first.done) return null
-    const [key, job] = first.value
-    waiting.delete(key)
-    return { key, job }
-  }
-
-  /** Satu potong job aktif. @returns {boolean} true kalau step harus berhenti (job selesai atau gagal) */
-  function runUnit() {
-    const { key, job } = active
-    let result
-    try {
-      result = job.next()
-    } catch (error) {
-      active = null   // generator yang melempar sudah tertutup, finally-nya sudah jalan
-      onError(key, error)
-      return true
-    }
-    if (!result.done) return false
-    active = null
-    onDone(key, result.value)
-    return true
-  }
-
-  function step() {
-    const start = now()
-    for (;;) {
-      active ??= takeNext()
-      if (!active || runUnit() || now() - start >= budgetMs) return
-    }
-  }
-
-  return { add, cancel, clear, step, get size() { return waiting.size + (active ? 1 : 0) } }
 }

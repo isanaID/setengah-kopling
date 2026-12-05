@@ -66,6 +66,30 @@ export function createMapSession({ index, tiles, getTile }) {
   }
 }
 
+/** Paket, atau null kalau start ini sudah didahului pilihan lain (galatnya pun tidak relevan lagi). */
+async function packOrNull(loadPack, id, isLatest) {
+  try {
+    const pack = await loadPack(id)
+    return isLatest() ? pack : null
+  } catch (e) {
+    if (isLatest()) throw e
+    return null
+  }
+}
+
+/**
+ * Sesi baru dari paket: tampil di view, lalu menunggu petak di bawah titik awal.
+ * @returns {Promise<{next: object, status: string}>} status whenSettled petak awal
+ */
+async function openSession(pack, getTile, view) {
+  const next = createMapSession({ index: pack.index, tiles: pack.tiles, getTile })
+  next.streamer.onError((key, err) => console.error(`Petak ${key} tidak bisa dimuat`, err))
+  view.setWorld('real', { streamer: next.streamer })
+  const { x, z } = next.start
+  next.streamer.update(x, z)
+  return { next, status: await next.streamer.whenSettled(next.world.tileKeyAt(x, z)) }
+}
+
 /**
  * Memulai dan mengakhiri sesi peta supaya pilihan terakhir menang: tiap start() dan end() menaikkan
  * token, dan start() yang mendapati token berubah sesudah menunggu (paket atau petak di bawah A)
@@ -90,29 +114,14 @@ export function createMapLauncher({ loadPack, getTile, setWorld, roundabout, vie
     view.setWorld('roundabout')
   }
 
-  /** Paket, atau null kalau start ini sudah didahului (galatnya pun tidak relevan lagi). */
-  async function packFor(id, mine) {
-    try {
-      const pack = await loadPack(id)
-      return mine === token ? pack : null
-    } catch (e) {
-      if (mine === token) throw e
-      return null
-    }
-  }
-
   async function start(id) {
     end()
     const mine = token
-    const pack = await packFor(id, mine)
+    const isLatest = () => mine === token
+    const pack = await packOrNull(loadPack, id, isLatest)
     if (!pack) return null
-    const next = createMapSession({ index: pack.index, tiles: pack.tiles, getTile })
-    next.streamer.onError((key, err) => console.error(`Petak ${key} tidak bisa dimuat`, err))
-    view.setWorld('real', { streamer: next.streamer })
-    const { x, z } = next.start
-    next.streamer.update(x, z)
-    const status = await next.streamer.whenSettled(next.world.tileKeyAt(x, z))
-    if (mine !== token) {
+    const { next, status } = await openSession(pack, getTile, view)
+    if (!isLatest()) {
       next.dispose()
       return null
     }

@@ -25,6 +25,36 @@ const LOOK_YAW = 1.1;
  *   dt?: number }} RenderOpts look -1..1 (+ = left), down 0..1 glance at the dials, dt in seconds
  */
 
+/** Keep the shadow light on the car. */
+function placeSun(sun, car) {
+  const { position, target } = sunPlacement(car);
+  sun.position.set(position.x, position.y, position.z);
+  sun.target.position.set(target.x, target.y, target.z);
+}
+
+/**
+ * Put the camera at the driver's eye. The camera is a child of the cockpit group, whose +z is the
+ * car front: a positive lean moves the eye forward toward the dials. Order 'YXZ' so a negative
+ * pitch looks down at any yaw.
+ */
+function placeHead(camera, eye, look, down) {
+  const glance = glancePose(down);
+  camera.position.set(eye.x, eye.y, eye.z + glance.lean);
+  camera.rotation.set(glance.pitch, Math.PI + look * LOOK_YAW, 0, 'YXZ');
+}
+
+/**
+ * Which world to draw. 'real' hides the roundabout and follows `streamer` (a TileStreamer): attach
+ * before its first update, or the first tiles' meshes are missed. 'roundabout' drops every tile
+ * mesh and shows the roundabout again. Sky, fog and lights stay the same.
+ */
+function showWorld(tiles, roundabout, kind, streamer) {
+  if (kind === 'roundabout') { tiles.detach(); roundabout.visible = true; return; }
+  if (kind !== 'real' || !streamer) throw new TypeError(`view.setWorld: expected 'roundabout' or 'real' with a streamer, got ${kind}`);
+  tiles.attach(streamer);
+  roundabout.visible = false;
+}
+
 /**
  * Build the renderer, scene, camera and car views for `canvas`.
  * @param {HTMLCanvasElement} canvas
@@ -61,31 +91,16 @@ export function createView(canvas, fov) {
   return {
     renderer, scene, camera, player, traffic, env, sun, tone: TONE, ready, tiles,
     setFov(f) { camera.fov = f; camera.updateProjectionMatrix(); },
-    /**
-     * Which world to draw. 'real' hides the roundabout and follows `streamer` (a TileStreamer):
-     * attach before its first update, or the first tiles' meshes are missed. 'roundabout' drops
-     * every tile mesh and shows the roundabout again. Sky, fog and lights stay the same.
-     */
-    setWorld(kind, { streamer } = {}) {
-      if (kind === 'roundabout') { tiles.detach(); roundabout.visible = true; return; }
-      if (kind !== 'real' || !streamer) throw new TypeError(`view.setWorld: expected 'roundabout' or 'real' with a streamer, got ${kind}`);
-      tiles.attach(streamer);
-      roundabout.visible = false;
-    },
-    /** Copy car and traffic state onto the meshes, keep the shadow light on the car, place the head, then draw. */
+    /** Which world to draw: 'roundabout', or 'real' with its TileStreamer (see showWorld). */
+    setWorld(kind, { streamer } = {}) { showWorld(tiles, roundabout, kind, streamer); },
+    /** Build tiles within the frame budget, copy car and traffic state onto the meshes, keep the
+     *  shadow light on the car, place the head, then draw. */
     render(car, trafficState, { look = 0, down = 0, pedals = {}, dt = 0 } = {}) {
       tiles.buildStep();
       player.sync(car, pedals, dt);
       traffic.sync(trafficState);
-      const { position, target } = sunPlacement(car);
-      sun.position.set(position.x, position.y, position.z);
-      sun.target.position.set(target.x, target.y, target.z);
-      // The camera is a child of the cockpit group, whose +z is the car front: a positive lean moves
-      // the eye forward toward the dials. Order 'YXZ' so a negative pitch looks down at any yaw.
-      const glance = glancePose(down);
-      const { eye } = player;
-      camera.position.set(eye.x, eye.y, eye.z + glance.lean);
-      camera.rotation.set(glance.pitch, Math.PI + look * LOOK_YAW, 0, 'YXZ');
+      placeSun(sun, car);
+      placeHead(camera, player.eye, look, down);
       renderer.render(scene, camera);
     },
   };

@@ -9,7 +9,7 @@ import { LeverGate, ReconnectSync } from './shifter.js';
 import { ShifterCalibrator } from './shifter-calib.js';
 import { roleOwners, describeDevices, devicesHtml, NO_PAD_TEXT } from './device-panel.js';
 import { G29FFB, computeForce } from './ffb.js';
-import { SCENARIOS, Examiner, HABIT_TEXT, startPose, MPH } from './scenario.js';
+import { SCENARIOS, Examiner, HABIT_TEXT, startPose, menuPose, MPH } from './scenario.js';
 import { clutchPedalLevel } from './cockpit-pose.js';
 import { createFpsMeter } from './fps-meter.js';
 import { createFpsOverlay } from './fps-overlay.js';
@@ -141,7 +141,7 @@ const poses = createPoseKeeper();   // last finite car pose, to put the car back
 /** Idle background behind the menu: the roundabout with traffic. */
 function showIdleRoundabout() {
   traffic.setDensity(MENU_TRAFFIC);
-  const p = startPose(SCENARIOS[0]); car.reset(p.x, p.z, p.h);
+  const p = menuPose(); car.reset(p.x, p.z, p.h);
 }
 
 /** A map session is driven: from route A, no examiner and no AI traffic. */
