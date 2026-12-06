@@ -178,7 +178,7 @@ const maps = createMapLauncher({
 /** Map edge guard for this step (map-edge.js): slow down and stop before a tile that is not ready. */
 function mapEdge() {
   const s = maps.session;
-  return s ? edgeGuard(s.world, key => s.streamer.status(key), car) : null;
+  return s ? edgeGuard(s.world, key => s.streamer.hudStatus(key), car) : null;
 }
 
 /** Back to the roundabout world: drop any map session and its tile meshes. */

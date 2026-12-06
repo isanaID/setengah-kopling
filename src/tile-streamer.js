@@ -88,6 +88,8 @@ export class TileStreamer {
     this.liveQueue = []
     /** @type {Map<string, number>} petak yang sudah dicoba live → waktu paling cepat dicoba lagi */
     this.retryAt = new Map()
+    /** @type {Set<string>} petak yang pemuatan live-nya pernah gagal sejak mulai dilacak */
+    this.liveFailed = new Set()
     this.localLoads = 0
     this.liveLoads = 0
     this.pos = null
@@ -117,6 +119,16 @@ export class TileStreamer {
     return this.state.get(key) ?? 'missing'
   }
 
+  /**
+   * Status untuk pesan HUD: petak yang sedang dicoba ulang sesudah gagal live tetap 'missing',
+   * supaya pesan ujung peta tidak berkedip ke "Memuat jalan…" tiap LIVE_RETRY_MS.
+   * @returns {TileStatus}
+   */
+  hudStatus(key) {
+    const status = this.status(key)
+    return status === 'loading' && this.liveFailed.has(key) ? 'missing' : status
+  }
+
   /** @returns {Promise<TileStatus>} status petak begitu pemuatannya selesai (langsung kalau tidak sedang dimuat) */
   whenSettled(key) {
     if (this.state.get(key) !== 'loading') return Promise.resolve(this.status(key))
@@ -131,7 +143,10 @@ export class TileStreamer {
   onReady(cb) { return this.readyListeners.add(cb) }
   /** @param {(key: string) => void} cb dipanggil sesudah petak dilepas dari world */
   onDrop(cb) { return this.dropListeners.add(cb) }
-  /** @param {(key: string, err: Error) => void} cb pemuatan gagal atau petak rusak (petak jadi missing) */
+  /**
+   * @param {(key: string, err: Error, repeat: boolean) => void} cb pemuatan gagal atau petak rusak
+   *   (petak jadi missing); repeat: petak ini sudah pernah gagal live sebelumnya (coba ulang yang gagal lagi)
+   */
   onError(cb) { return this.errorListeners.add(cb) }
 
   /** Berhenti: tidak ada pemuatan baru, dan pemuatan yang selesai belakangan diabaikan. */
@@ -182,12 +197,18 @@ export class TileStreamer {
       if (status === 'loading' || this.distanceTo(key) <= this.dropRadiusM) continue
       this.state.delete(key)
       this.retryAt.delete(key)
+      this.liveFailed.delete(key)
       if (status === 'ready') {
         this.world.removeTile(key)
         this.dropListeners.emit(key)
       }
     }
-    this.liveQueue = this.liveQueue.filter((key) => this.isNear(key) || (this.untrack(key), false))
+    const kept = []
+    for (const key of this.liveQueue) {
+      if (this.isNear(key)) kept.push(key)
+      else this.untrack(key)
+    }
+    this.liveQueue = kept
   }
 
   isNear(key) {
@@ -240,16 +261,18 @@ export class TileStreamer {
   /** Tahap live; apa pun hasilnya, petak ini baru boleh dicoba lagi sesudah LIVE_RETRY_MS. */
   startLive(key) {
     this.liveLoads++
-    const settled = () => {
+    const repeat = this.liveFailed.has(key)
+    const settled = (failed) => {
       this.liveLoads--
       this.retryAt.set(key, this.now() + LIVE_RETRY_MS)
+      if (failed) this.liveFailed.add(key)
     }
     callLoader(this.loadLive, key).then((tile) => {
-      settled()
+      settled(tile == null)
       this.finish(key, tile)
     }, (err) => {
-      settled()
-      this.fail(key, err)
+      settled(true)
+      this.fail(key, err, repeat)
     })
   }
 
@@ -267,10 +290,10 @@ export class TileStreamer {
     this.readyListeners.emit(tile)   // terakhir: listener yang melempar tidak merusak status streamer
   }
 
-  fail(key, err) {
+  fail(key, err, repeat = false) {
     if (this.disposed) return this.forget(key)
     this.done(key, 'missing')
-    this.errorListeners.emit(key, err instanceof Error ? err : new Error(String(err)))
+    this.errorListeners.emit(key, err instanceof Error ? err : new Error(String(err)), repeat)
   }
 
   /** Petak tidak dilacak lagi (streamer berhenti atau mobil sudah jauh); diminta lagi kalau perlu. */
@@ -282,10 +305,12 @@ export class TileStreamer {
   untrack(key) {
     this.state.delete(key)
     this.retryAt.delete(key)
+    this.liveFailed.delete(key)
     this.settle(key)
   }
 
   done(key, status) {
+    if (status === 'ready') this.liveFailed.delete(key)
     this.state.set(key, status)
     this.settle(key)
     this.pump()

@@ -2,7 +2,7 @@
 // mobil di titik A menghadap rute. Rantai loadTile: petak paket, lalu getTile (store), lalu null.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createMapSession, createMapLauncher, routeStart, routeLine } from '../src/map-session.js'
+import { createMapSession, createMapLauncher, routeStart, routeLine, createFailureLog } from '../src/map-session.js'
 import { RealWorld } from '../src/real-world.js'
 import { getWorld, setWorld, ROUNDABOUT_WORLD } from '../src/active-world.js'
 import { buildTile, makeIndex, lonLatToTile, tileKey, tileToLonLat, tileFrame } from '../vendor/peta-inti/index.js'
@@ -303,4 +303,16 @@ test('launcher passes the live loader and putTile to its sessions', async () => 
   assert.equal(session.streamer.status(KEY_C), 'ready')
   assert.equal(store.saved.has(KEY_C), true)
   launcher.end()
+})
+
+test('the session error log writes only the first failure of each tile', () => {
+  const lines = []
+  const log = createFailureLog((...args) => lines.push(args))
+  const err = new Error('offline')
+  log('16/1/1', err, false)
+  log('16/1/1', err, true)
+  log('16/1/2', err, false)
+  log('16/1/2', err, true)
+  assert.deepEqual(lines.map(([msg]) => msg), ['Petak 16/1/1 tidak bisa dimuat', 'Petak 16/1/2 tidak bisa dimuat'])
+  assert.equal(lines[0][1], err)
 })

@@ -59,3 +59,12 @@ test('a failing network rejects, so the streamer marks the tile missing', async 
 test('createLiveTileLoader refuses sources without roadsJson and sampler', () => {
   assert.throws(() => createLiveTileLoader({}), /roadsJson/)
 })
+
+test('offline: the terrain request fails first, so no Overpass request is queued', async () => {
+  const requests = []
+  const fetch = async (url, init = {}) => { requests.push(init.method ?? 'GET'); throw new TypeError('Failed to fetch') }
+  const liveTile = createLiveTileLoader(createSources({ fetch, decodeImage: async () => terrarium720(), sleep: async () => {} }))
+  await assert.rejects(liveTile(KEY))
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.equal(requests.includes('POST'), false, `tidak ada POST Overpass: ${requests}`)
+})

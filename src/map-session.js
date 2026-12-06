@@ -109,12 +109,24 @@ async function packOrNull(loadPack, id, isLatest) {
 }
 
 /**
+ * Pencatat galat petak untuk konsol: hanya kegagalan pertama tiap petak; coba ulang yang gagal lagi
+ * (repeat dari TileStreamer.onError) tidak dicatat, supaya offline tidak membanjiri konsol.
+ * @param {(...args: unknown[]) => void} log
+ * @returns {(key: string, err: Error, repeat?: boolean) => void}
+ */
+export function createFailureLog(log = console.error) {
+  return (key, err, repeat = false) => {
+    if (!repeat) log(`Petak ${key} tidak bisa dimuat`, err)
+  }
+}
+
+/**
  * Sesi baru dari paket: tampil di view, lalu menunggu petak di bawah titik awal.
  * @returns {Promise<{next: object, status: string}>} status whenSettled petak awal
  */
 async function openSession(pack, store, view) {
   const next = createMapSession({ index: pack.index, tiles: pack.tiles, ...store })
-  next.streamer.onError((key, err) => console.error(`Petak ${key} tidak bisa dimuat`, err))
+  next.streamer.onError(createFailureLog())
   view.setWorld('real', { streamer: next.streamer, route: next.routeLonLat })
   const { x, z } = next.start
   next.streamer.update(x, z)

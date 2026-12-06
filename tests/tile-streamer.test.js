@@ -319,7 +319,7 @@ test('a missing tile from a live loader that answered null also waits 30 s befor
   assert.equal(streamer.status(KEY_C), 'missing')
   const asked = live.calls.length
   for (let k = 0; k < 5; k++) streamer.update(0, 0)
-  await flush()
+  await settleLocal(local)
   assert.equal(live.calls.length, asked, 'tidak ada badai permintaan')
   clock.advance(30_000)
   streamer.update(0, 0)
@@ -376,4 +376,58 @@ test('constructor refuses a loadLive or now that is not a function', () => {
   const loadTile = async () => null
   assert.throws(() => new TileStreamer({ world, loadTile, loadLive: 'x' }), /loadLive/)
   assert.throws(() => new TileStreamer({ world, loadTile, now: 5 }), /now/)
+})
+
+/** Selesaikan semua pemuatan live yang menunggu kecuali `keep`, sampai tidak ada lagi. */
+async function settleLiveExcept(live, keep) {
+  for (let guard = 0; guard < 100; guard++) {
+    const other = [...live.pending.keys()].find((k) => k !== keep)
+    if (!other) return
+    live.pending.get(other).resolve()
+    await flush()
+  }
+}
+
+test('hudStatus shows a tile retried after a live failure as missing, a first live load as loading', async () => {
+  const local = deferredLoader(() => null)
+  const live = deferredLoader()
+  const clock = fakeClock()
+  const { streamer } = streamerWith(local, { loadLive: live.loadTile, now: clock.now })
+  streamer.update(0, 0)
+  await settleLocal(local)
+  assert.equal(streamer.status(KEY_C), 'loading')
+  assert.equal(streamer.hudStatus(KEY_C), 'loading', 'pemuatan live pertama: Memuat jalan…')
+  live.pending.get(KEY_C).reject(new Error('offline'))
+  await flush()
+  await settleLiveExcept(live)
+  assert.equal(streamer.hudStatus(KEY_C), 'missing')
+
+  clock.advance(30_000)
+  streamer.update(0, 0)
+  assert.equal(streamer.status(KEY_C), 'loading', 'dicoba ulang')
+  assert.equal(streamer.hudStatus(KEY_C), 'missing', 'selama dicoba ulang HUD tetap ujung peta')
+  await settleLocal(local)
+  assert.ok(live.pending.has(KEY_C), 'coba ulang sampai ke tahap live')
+  assert.equal(streamer.hudStatus(KEY_C), 'missing')
+  live.pending.get(KEY_C).resolve()
+  await flush()
+  assert.equal(streamer.hudStatus(KEY_C), 'ready')
+})
+
+test('a live failure is reported once per tile: retries that fail again are flagged as repeats', async () => {
+  const local = deferredLoader(() => null)
+  const clock = fakeClock()
+  const loadLive = async () => { throw new Error('offline') }
+  const { streamer } = streamerWith(local, { loadLive, now: clock.now })
+  const seen = []
+  streamer.onError((key, err, repeat) => { if (key === KEY_C) seen.push(repeat) })
+  for (let round = 0; round < 3; round++) {
+    streamer.update(0, 0)
+    for (let k = 0; k < 20; k++) {
+      await settleLocal(local)
+      await flush()
+    }
+    clock.advance(30_000)
+  }
+  assert.deepEqual(seen, [false, true, true])
 })
