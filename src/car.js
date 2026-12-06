@@ -1,7 +1,7 @@
 // Player car: kinematic bicycle model with a grip limit. Physics only, no three.js: the cockpit
 // and car meshes live in car-mesh.js and copy x, y, z, h, pitch and wheelDeg from here each frame.
 import { Drivetrain } from './drivetrain.js';
-import { heightAt, pitchAt } from './hills.js';
+import { heightAt, pitchAt } from './active-world.js';
 
 export const CAR = {
   wheelbase: 2.65,
@@ -40,7 +40,9 @@ export class PlayerCar {
   get speed() { return Math.abs(this.v); }
 
   // input: steer -1..1 (+ = right), throttle 0..1, brake 0..1, clutch 0..1|null (auto), handbrake, wheelRangeDeg
-  update(dt, input, surfaceDrag = 0) {
+  // limits {minV, maxV} (m/s, optional): clamps the speed after the drivetrain, before the car moves
+  // (map edge stop, map-edge.js)
+  update(dt, input, surfaceDrag = 0, limits = null) {
     const wheelDeg = input.steer * input.wheelRangeDeg / 2;
     this.wheelDeg = wheelDeg;
     this.roadWheel = (wheelDeg / CAR.steerRatio) * DEG2RAD;
@@ -48,6 +50,7 @@ export class PlayerCar {
     // Longitudinal speed comes from the drivetrain (engine, clutch, gears, brakes, drag, slope)
     const slope = pitchAt(this.x, this.z, this.h, CAR.wheelbase);
     this.v = this.drivetrain.step(dt, { ...input, v: this.v, surfaceDrag, slope });
+    if (limits) this.v = Math.min(limits.maxV, Math.max(limits.minV, this.v));
 
     // Bicycle-model yaw rate, saturated by lateral grip
     let yaw = -(this.v / CAR.wheelbase) * Math.tan(this.roadWheel);

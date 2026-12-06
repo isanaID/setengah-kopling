@@ -52,6 +52,8 @@ Aturannya:
   - **Grafis (Mac):** `src/car-mesh.js`, `src/world-scene.js`, `src/render.js`, `src/style.css`.
   - **Fisika, input, dan logika (Windows):** `src/car.js`, `src/world.js`, `src/traffic.js`, `src/drivetrain.js`, `src/engine-curve.js`, `src/auto-clutch.js`, `src/hills.js`, `src/ffb.js`, `src/input.js`, `src/mapping.js`, `src/devices.js`, `src/shifter.js`, `src/shifter-calib.js`, `src/device-panel.js`, `src/scenario.js`.
   - **Bersama:** `src/main.js` dan `index.html`.
+  - **Peta nyata (Mac, sejak sprint 2026-12-05):** semua berkas peta dikembangkan di Mac, karena pembangun paket (kemudipeta) dan salinan inti peta ada di sana. Logika tanpa three.js: `src/active-world.js`, `src/real-world.js`, `src/tile-geometry.js`, `src/tile-streamer.js`, `src/map-session.js`, `src/map-edge.js`, `src/live-tiles.js`, `src/route-guide.js`, `src/map-pack.js`, `src/map-store.js`, `src/sample-maps.js`, `src/sim-halt.js`, `src/time-boxed-queue.js`, `src/fps-meter.js`. Grafis dan DOM: `src/tile-mesh.js`, `src/tile-drape.js`, `src/minimap.js`, `src/map-menu.js`, `src/route-hud.js`, `src/fps-overlay.js`. Data: `vendor/peta-inti/` (hanya diisi ulang dengan `scripts/sync-peta-inti.sh` dari repo kemudipeta, jangan disunting langsung), `assets/maps/` (paket contoh, dibangun di kemudipeta). Smoke: `tests/smoke-peta-nyata.mjs`.
+  - **Windows untuk peta nyata:** hanya pengukuran gerbang FPS (`tests/smoke-peta-nyata.md` Bagian B) dan catatannya di `docs/superpowers/evaluations/2026-12-05-peta-nyata-fps.md`. Kalau gerbang gagal dan pembangunan mesh pindah ke Web Worker, task itu dikerjakan di Mac lalu diukur ulang di Windows.
   - Berkas fisika tidak mengimpor three.js, jadi bisa diuji di Node (`tests/render-split.test.js`). Grafis yang butuh data baru dari fisika (misalnya putaran roda) meminta field baru di state fisika lewat PR Windows, bukan menghitungnya sendiri.
 - `src/main.js` dipakai kedua mesin. Ubah seperlunya (wiring) dan sebutkan perubahannya di PR.
 - Catatan sesi ditulis di handoff per mesin: `docs/handoffs/<tanggal>-<topik>-windows.md` atau `...-mac.md`. Di `HANDOFF.md`, tiap mesin hanya mengubah status langkah yang dikerjakannya, supaya dua PR jarang bentrok di berkas yang sama.
@@ -165,6 +167,14 @@ Commit sprint masuk `main` lewat PR #8 (merge `6ce3a1e`, 2026-12-04), termasuk p
   3. Mulai skenario `rb-busy` dan kendarai satu putaran penuh, termasuk menoleh dengan Z/C dan menunduk dengan X.
   4. Target: ≥ 60 fps sepanjang putaran. Catat angka terendah. Kalau di bawah 60, coba sekali lagi dengan bayangan kabin dimatikan untuk melihat penyebabnya (kirim angkanya ke sesi Mac).
 - **Mengubah cahaya:** kalau cahaya di `src/world-scene.js`, `src/sky-env.js`, `src/render-look.js`, atau `src/render.js` diubah, aset kokpit harus dibangun ulang (warna plafon dihitung dari cahaya itu). Perintahnya ada di handoff sprint `docs/handoffs/2026-12-05-kokpit-handoff-sesi4.md`.
+
+### Sprint peta nyata (2026-12-05 sampai 2026-12-06, branch `feat/peta-nyata`): code-complete, menunggu gerbang FPS pemilik
+
+- Menyetir di jalan nyata dari paket `.peta.zip` buatan kemudipeta (mode Drive): menu **Peta nyata** membuka, menyimpan (IndexedDB), dan memulai paket; petak dimuat bertahap di sekitar mobil; di luar paket petak diambil live dan di-cache; mobil berhenti halus di tepi peta kalau petak berikutnya belum ada; HUD memandu rute A → B ("Sisa … ke B", "Sampai di B"), dengan garis rute kuning dan minimap.
+- Paket contoh **Dago** (Simpang Dago → Terminal Dago, 3,7 km, 18 petak) ikut repo di `assets/maps/dago.peta.zip` dan tampil di daftar sebagai "Dago · 18 petak · contoh" walau IndexedDB kosong. Ia diambil dari server yang sama saat Mulai dan tidak pernah disimpan ke IndexedDB. Sumber dan atribusinya di `assets/maps/README.md`.
+- Smoke integrasi lewat titik masuk nyata (klik Mulai Dago, rute ditelusuri tiap 50 m, lalu skenario bundaran) ada di `tests/smoke-peta-nyata.mjs`; cara menjalankan dan hasil terakhirnya di `tests/smoke-peta-nyata.md`.
+- **Gerbang pemilik (Windows):** FPS dasar bundaran, lalu putaran Dago A → B → A sekitar 80 km/j dengan overlay `F`. Sesudah Mulai, jangan menyetir selama 10 detik, lalu catat `sejak mulai`; di akhir putaran catat lagi. Lulus kalau rata-rata FPS ≥ 90% dasar dan selisih kedua angka `sejak mulai` itu sama dengan 0; frame lambat saat mulai bukan perlintasan batas petak. Langkah lengkap: `tests/smoke-peta-nyata.md` Bagian B. Tag `peta-nyata-complete` menunggu gerbang ini; sampai itu `peta-nyata-code-complete`.
+- Handoff sprint: `docs/handoffs/2026-12-05-peta-nyata-handoff.md`.
 
 ### Belum pernah diuji dengan hardware
 - Rasa kopling dan tanjakan dengan pedal G29.

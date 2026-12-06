@@ -43,6 +43,11 @@ label.chk { gap: 8px; }
 /* Instruction + engine-off banner stack: the banner always sits below the (possibly wrapped) instruction */
 #topCenter { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 80vw; display: flex; flex-direction: column; align-items: center; gap: 12px; }
 #instr { background: rgba(10,14,20,.78); padding: 10px 18px; border-radius: 10px; font-size: 16px; font-weight: 600; max-width: 100%; text-align: center; border: 1px solid rgba(255,255,255,.08); }
+/* Route guide on a real map (second line of #instr). Per-frame text and arrow: no transitions. */
+#instrMain, #instrSub { display: block; }
+#instrSub { margin-top: 2px; font-size: 14px; font-weight: 500; color: #9fb0c2; font-variant-numeric: tabular-nums; }
+#instrSub.off { color: #f5c518; }
+#routeArrow { display: inline-block; vertical-align: -3px; margin-right: 6px; }
 #warn { position: absolute; top: 30%; left: 50%; transform: translateX(-50%); width: max-content; max-width: 90vw; text-align: center; font-size: 44px; font-weight: 800; color: #ff453a; text-shadow: 0 3px 12px rgba(0,0,0,.6); opacity: 0; transition: opacity .25s; letter-spacing: 1px; }
 #warn.on { opacity: 1; }
 /* Fixed engine-off banner (in #topCenter, below #instr). Enter 200ms ease-out-quint, exit faster. */
@@ -53,7 +58,7 @@ label.chk { gap: 8px; }
 @media (prefers-reduced-motion: reduce) { #engineOff, #engineOff.on { transform: none; } }
 #toasts { position: fixed; top: 72px; right: 16px; z-index: 20; pointer-events: none; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
 .toast { background: rgba(10,14,20,.85); border-left: 4px solid #f5c518; padding: 8px 12px; border-radius: 6px; font-weight: 600; animation: fade 5s forwards; }
-.toast.serious { border-left-color: #ff453a; }
+.toast.serious, .toast.alert { border-left-color: #ff453a; }
 @keyframes fade { 0%{opacity:0;transform:translateX(20px)} 6%{opacity:1;transform:none} 85%{opacity:1} 100%{opacity:0} }
 #minimap { position: absolute; left: 16px; bottom: 16px; width: 200px; height: 200px; border-radius: 50%; background: rgba(10,14,20,.6); border: 2px solid rgba(255,255,255,.12); }
 #dash { position: absolute; right: 24px; bottom: 20px; background: rgba(10,14,20,.78); border-radius: 14px; padding: 12px 18px; text-align: center; min-width: 150px; border: 1px solid rgba(255,255,255,.08); }
@@ -78,3 +83,24 @@ label.chk { gap: 8px; }
 #resFaults li { margin-bottom: 10px; }
 #resFaults li small { display: block; color: #9fb0c2; }
 #resFaults li.serious b { color: #ff6b61; }
+
+/* Peta nyata (menu, left column): the whole section is the drop zone. Margin and padding cancel
+   out, so the dashed border appears without moving anything. */
+#mapSection { margin: 0 -9px; padding: 0 8px 8px; border: 1px dashed transparent; border-radius: 8px; transition: border-color 150ms ease-out, background-color 150ms ease-out; }
+#mapSection.dragging { border-color: #3a4452; background-color: #0f151c; }
+#mapSection .drop-hint, #mapSection.dragging #mapLede { display: none; }
+#mapSection.dragging .drop-hint { display: block; }
+#mapSection .keys { margin-top: 10px; }
+#mapError { margin: 10px 0; }
+#mapList { list-style: none; margin: 0; padding: 0; }
+#mapList li { display: flex; align-items: center; gap: 10px; background: #0f151c; border: 1px solid #222c38; border-radius: 8px; padding: 8px 10px; }
+#mapList li + li { margin-top: 8px; }
+#mapList b { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+#mapList span { color: #9fb0c2; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#mapList button { padding: 6px 12px; }
+#mapList button:disabled { cursor: not-allowed; opacity: .5; filter: none; }
+
+/* FPS overlay (F): keyboard-toggled, so no animation; never takes input. Bottom-left above the
+   minimap and clear of the dash at every width: the instruction banner is centred and up to 80vw
+   wide, so the top-right corner is not free on common desktop widths. */
+#fps { position: fixed; left: 16px; bottom: 264px; z-index: 6; pointer-events: none; padding: 6px 10px; border-radius: 8px; background: rgba(15,21,28,.8); color: #9fb0c2; font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }

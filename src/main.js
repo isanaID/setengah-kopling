@@ -1,6 +1,6 @@
-import { roadQuery, GEO, ARMS, leftOf } from './world.js';
-import { HILL } from './hills.js';
-import { PlayerCar, CAR } from './car.js';
+import { GEO } from './world.js';
+import { roadQuery, getWorld, setWorld, ROUNDABOUT_WORLD } from './active-world.js';
+import { PlayerCar } from './car.js';
 import { Traffic } from './traffic.js';
 import { createView } from './render.js';
 import { Input, Calibrator, resetMapping, saveMapping, migrateKey } from './input.js';
@@ -9,8 +9,20 @@ import { LeverGate, ReconnectSync } from './shifter.js';
 import { ShifterCalibrator } from './shifter-calib.js';
 import { roleOwners, describeDevices, devicesHtml, NO_PAD_TEXT } from './device-panel.js';
 import { G29FFB, computeForce } from './ffb.js';
-import { SCENARIOS, Examiner, HABIT_TEXT, startPose, MPH } from './scenario.js';
+import { SCENARIOS, Examiner, HABIT_TEXT, startPose, menuPose, MPH } from './scenario.js';
 import { clutchPedalLevel } from './cockpit-pose.js';
+import { createFpsMeter } from './fps-meter.js';
+import { createFpsOverlay } from './fps-overlay.js';
+import { initMapMenu } from './map-menu.js';
+import { mapStore } from './map-store.js';
+import { withSamplePacks } from './sample-maps.js';
+import { createMapLauncher, createStartHold } from './map-session.js';
+import { haltMessage, createPoseKeeper, simulateOrHalt } from './sim-halt.js';
+import { drawMinimap } from './minimap.js';
+import { createRouteHud } from './route-hud.js';
+import { createLiveTileLoader } from './live-tiles.js';
+import { edgeGuard } from './map-edge.js';
+import { createSources, browserDecodeImage } from '../vendor/peta-inti/index.js';
 
 const $ = id => document.getElementById(id);
 const SETTINGS_KEY = 'setengah-kopling.settings.v1';
@@ -45,9 +57,11 @@ const LEVER_WARN = 'Tuas ke netral, injak kopling, masukkan lagi';
 function resetCar(p) {
   car.reset(p.x, p.z, p.h);
   gate.sync(input.state.lever ?? null);
+  poses.remember(car);
 }
 
 function startScenario(s) {
+  endMap();
   scn = s;
   resetCar(startPose(s));
   leverResync.reset();
@@ -55,7 +69,13 @@ function startScenario(s) {
   indicator = null;
   clearWarn();   // a stall / grind warning from the previous run is stale in the new one
   exam = new Examiner(s, { toast, warn, finish: showResult });
+  showDriveHud();
+}
+
+/** Run the simulation and swap the menu for the HUD (scenario or real map). */
+function showDriveHud() {
   running = true; paused = false;
+  fpsMeter.mark();   // the overlay's "sejak mulai" count starts with each drive (FPS gate, tests/smoke-peta-nyata.md)
   $('menu').classList.add('hidden'); $('result').classList.add('hidden'); $('hud').classList.remove('hidden');
   audio.start();
   if (!gearHintShown && input.needsGearButtonsHint()) {   // once per page load (spec §9.4)
@@ -70,6 +90,8 @@ function toast(text, sev) {
   el.className = 'toast ' + (sev || ''); el.textContent = (sev === 'serious' ? 'Fatal: ' : sev === 'minor' ? 'Minor: ' : '') + text;
   $('toasts').appendChild(el); setTimeout(() => el.remove(), 5000);
 }
+// Instruction banner: the exam instruction, or on a real map the road name and the route guide
+const routeHud = createRouteHud({ main: $('instrMain'), sub: $('instrSub'), arrow: $('routeArrow'), text: $('routeText') }, { toast });
 const WARN_HOLD_S = 0.6;        // scenario warnings re-arm every frame while the fault lasts
 const EVENT_WARN_HOLD_S = 2.2;  // one-shot drivetrain warnings need time to be read
 function warn(text, holdS = WARN_HOLD_S) { $('warn').textContent = text; $('warn').classList.add('on'); warnT = holdS; }
@@ -92,7 +114,11 @@ $('scnList').innerHTML = SCENARIOS.map((s, i) => `<button class="scn" data-i="${
 $('scnList').addEventListener('click', e => { const b = e.target.closest('.scn'); if (b) startScenario(SCENARIOS[+b.dataset.i]); });
 $('resRetry').onclick = () => startScenario(scn);
 $('resMenu').onclick = () => openMenu();
-function openMenu() { paused = true; ffb.setForce(0); ffb.setRevLeds(0); $('result').classList.add('hidden'); $('menu').classList.remove('hidden'); }
+function openMenu() {
+  // Back to the menu ends a map drive, which cannot resume: its HUD and minimap go too.
+  if (maps.session) { endMap(); running = false; showIdleRoundabout(); $('hud').classList.add('hidden'); }
+  paused = true; ffb.setForce(0); ffb.setRevLeds(0); $('result').classList.add('hidden'); $('menu').classList.remove('hidden');
+}
 addEventListener('keydown', e => {
   if (e.code !== 'Escape' || e.repeat) return;   // a held Esc acts once, like the keys in input.js
   if (wizard) { cancelWizard(); return; }   // Esc in a wizard = Batal; the menu stays open
@@ -115,6 +141,97 @@ $('range').onchange = e => { settings.range = +e.target.value; saveSettings(); f
 $('units').value = settings.units;
 $('units').onchange = e => { settings.units = e.target.value; settings.unitsPicked = true; saveSettings(); };
 $('btnResetMap').onclick = () => { input.setMap(resetMapping()); $('steerInvert').checked = false; toast('Mapping dikembalikan ke default'); };
+
+// ---------------------------------------------------------------- real map (Peta nyata)
+// Open, keep and list map packs; Mulai drives one. ?map=pick lands on Buka peta…
+const MENU_TRAFFIC = 8;   // AI cars behind the idle menu
+const poses = createPoseKeeper();   // last finite car pose, to put the car back after a frame error
+
+/** Idle background behind the menu: the roundabout with traffic. */
+function showIdleRoundabout() {
+  traffic.setDensity(MENU_TRAFFIC);
+  const p = menuPose(); car.reset(p.x, p.z, p.h);
+}
+
+/** A map session is driven: from route A, no examiner and no AI traffic. */
+function driveMap(session) {
+  scn = null; exam = null;
+  resetCar(session.start);
+  leverResync.reset();
+  traffic.setDensity(0);
+  indicator = null;
+  clearWarn();
+  routeHud.start(session);
+  showDriveHud();
+}
+
+// Tiles beyond the pack: cache (mapStore), then live from Overpass + Terrarium, saved to the cache.
+// One sources object for the page, so its Overpass queue (one request at a time, ≥ 1 s apart) and
+// Terrarium cache are shared by every map session.
+const liveTile = createLiveTileLoader(createSources({ fetch, decodeImage: browserDecodeImage }));
+
+// Saved packs (IndexedDB) plus the built-in samples under assets/maps/, fetched from this server on Mulai.
+const packStore = withSamplePacks(mapStore, { fetch: url => fetch(url) });
+
+// The latest choice wins: a scenario or another map started while a pack or its first tile is
+// still loading makes the pending map start give up (map-session.js).
+const maps = createMapLauncher({
+  loadPack: packStore.loadPack, getTile: mapStore.getTile, putTile: mapStore.putTile, liveTile,
+  setWorld, roundabout: ROUNDABOUT_WORLD, view, onDrive: driveMap,
+});
+
+// A map reset far from A waits, car still at A, until A's tile is loaded again (map-session.js).
+const startHold = createStartHold();
+
+/** Map edge guard for a step of dt s (map-edge.js): brake to rest before a tile that is not ready. */
+function mapEdge(dt) {
+  const s = maps.session;
+  return s ? edgeGuard(s.world, key => s.streamer.hudStatus(key), car, dt) : null;
+}
+
+/** Back to the roundabout world: drop any map session and its tile meshes. */
+function endMap() { maps.end(); routeHud.stop(); }
+
+/** Mulai on a saved pack or a built-in sample. */
+async function startMap(id) {
+  try {
+    await maps.start(id);
+  } catch (e) {
+    console.error(e);
+    toast(`Peta tidak bisa dimulai. ${e.message}`, 'alert');
+  }
+}
+
+/**
+ * An error inside a frame (NaN or an off-map position, or any simulate bug) stops the car instead
+ * of the frame loop: the wheel lets go and the scene keeps drawing. A broken pose goes back to the
+ * last finite one so the cockpit stays in view. The map edge itself is not an error: mapEdge()
+ * stops the car before a tile that is not ready.
+ */
+function haltOnWorldError(e) {
+  console.error(e);
+  running = false;
+  const back = poses.restoreFor(car);
+  if (back) {
+    try { resetCar(back); } catch (e2) { console.error(e2); }   // a world that still throws keeps the pose
+  }
+  car.v = 0;
+  ffb.setForce(0);
+  toast(haltMessage(getWorld().id), 'alert');
+}
+
+const mapMenu = initMapMenu({ toast, store: packStore, onStart: startMap });
+if (new URLSearchParams(location.search).get('map') === 'pick') { openMenu(); mapMenu.focusOpenButton(); }
+
+// FPS overlay on F. Skipped with Ctrl/Cmd/Alt (browser find), while a wizard is open, or when a
+// keyboard shifter owns F.
+const fpsMeter = createFpsMeter();
+const fpsOverlay = createFpsOverlay($('fps'), fpsMeter);
+addEventListener('keydown', e => {
+  if (e.code !== 'KeyF' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (wizard || input.shifterKeys.has('KeyF')) return;
+  fpsOverlay.toggle();
+});
 
 // Force feedback
 ffb.onStatus = () => { $('ffbStatus').textContent = ffb.connected ? 'Terhubung: ' + ffb.status : ffb.status; $('ffbStatus').classList.toggle('ok', ffb.connected); if (ffb.connected) ffb.setRange(settings.range); };
@@ -233,31 +350,8 @@ const audio = {
   },
 };
 
-// ---------------------------------------------------------------- minimap
+// ---------------------------------------------------------------- minimap (minimap.js)
 const mm = $('minimap').getContext('2d');
-function drawMinimap() {
-  const W = 220, sc = 1.6;
-  mm.clearRect(0, 0, W, W);
-  mm.save(); mm.translate(W / 2, W / 2);
-  mm.rotate(car.h + Math.PI); // car forward points up
-  mm.translate(-car.x * sc, -car.z * sc);
-  mm.strokeStyle = '#59616b'; mm.lineCap = 'butt';
-  mm.lineWidth = GEO.laneW * 2 * sc;
-  for (const a of ARMS) { mm.beginPath(); mm.moveTo(a.d.x * GEO.armStart * sc, a.d.z * GEO.armStart * sc); mm.lineTo(a.d.x * 220 * sc, a.d.z * 220 * sc); mm.stroke(); }
-  mm.lineWidth = (GEO.ringOuterR - GEO.islandR) * sc;
-  mm.beginPath(); mm.arc(0, 0, (GEO.ringOuterR + GEO.islandR) / 2 * sc, 0, Math.PI * 2); mm.stroke();
-  mm.fillStyle = '#4d7a3a'; mm.beginPath(); mm.arc(0, 0, GEO.islandR * sc, 0, Math.PI * 2); mm.fill();
-  // Hill practice area: apron and the three ramp lanes
-  mm.fillStyle = '#59616b';
-  mm.fillRect(HILL.apron.x0 * sc, HILL.apron.z0 * sc, (HILL.apron.x1 - HILL.apron.x0) * sc, (HILL.apron.z1 - HILL.apron.z0) * sc);
-  for (const l of HILL.lanes) mm.fillRect((l.x - HILL.laneW / 2) * sc, (HILL.startZ - HILL.laneLen) * sc, HILL.laneW * sc, HILL.laneLen * sc);
-  // Target exit highlight
-  if (scn?.to != null) { const a = ARMS[scn.to]; mm.strokeStyle = 'rgba(245,197,24,.55)'; mm.lineWidth = GEO.laneW * sc; const l = leftOf(a.d); mm.beginPath(); mm.moveTo((a.d.x * 24 + l.x * 1.8) * sc, (a.d.z * 24 + l.z * 1.8) * sc); mm.lineTo((a.d.x * 120 + l.x * 1.8) * sc, (a.d.z * 120 + l.z * 1.8) * sc); mm.stroke(); }
-  mm.fillStyle = '#e8edf2';
-  for (const c of traffic.cars) { mm.save(); mm.translate(c.x * sc, c.z * sc); mm.rotate(-c.h); mm.fillRect(-CAR.width / 2 * sc, -CAR.length / 2 * sc, CAR.width * sc, CAR.length * sc); mm.restore(); }
-  mm.restore();
-  mm.fillStyle = '#f5c518'; mm.beginPath(); mm.moveTo(W / 2, W / 2 - 8); mm.lineTo(W / 2 - 5, W / 2 + 6); mm.lineTo(W / 2 + 5, W / 2 + 6); mm.fill();
-}
 
 // ---------------------------------------------------------------- collisions
 function carCircles(x, z, h) { const fx = Math.sin(h), fz = Math.cos(h); return [[x + fx * 1.25, z + fz * 1.25], [x - fx * 1.25, z - fz * 1.25], [x, z]]; }
@@ -346,16 +440,16 @@ function renderDash(inp) {
   setEngineBanner(d.engineOn);
 }
 
-function renderHud(inp, dt) {
+function renderHud(inp, dt, road) {
   const blink = (t * 2.6) % 1 < 0.5;
   if (indicator && blink !== tickPhase) audio.tick(blink);
   tickPhase = blink;
   $('indL').classList.toggle('on', indicator === 'L' && blink);
   $('indR').classList.toggle('on', indicator === 'R' && blink);
   renderDash(inp);
-  $('instr').textContent = exam.instruction();
+  routeHud.render({ instruction: exam ? exam.instruction() : null, car, road });
   warnT -= dt; if (warnT <= 0) $('warn').classList.remove('on');
-  drawMinimap();
+  drawMinimap(mm, { car, world: getWorld(), route: maps.session?.route, traffic, scn, tileRoads: maps.session?.roads });
 }
 
 // ---------------------------------------------------------------- main loop
@@ -365,7 +459,11 @@ function simulate(inp, dt) {
   const a = inp.actions;
   if (a.indLeft) { indicator = indicator === 'L' ? null : 'L'; indMaxSteer = 0; }
   if (a.indRight) { indicator = indicator === 'R' ? null : 'R'; indMaxSteer = 0; }
-  if (a.reset) { resetCar(startPose(scn)); clearWarn(); }
+  if (a.reset) {
+    if (maps.session) startHold.reset(car, maps.session, resetCar); else resetCar(startPose(scn));
+    clearWarn();
+    if (maps.session) routeHud.start(maps.session);
+  }
   applyDriverActions(a, inp.clutch, inp, dt);
   // Self-cancelling indicator: turn in the signalled direction past ~110°, then unwind
   if (indicator) {
@@ -375,15 +473,18 @@ function simulate(inp, dt) {
   }
 
   const q = roadQuery(car.x, car.z);
-  const drag = SURFACE_DRAG[q.zone] ?? 0;
-  car.update(dt, { ...inp, wheelRangeDeg: settings.range }, drag);
+  const edge = mapEdge(dt);   // null off the map
+  const drag = Math.max(SURFACE_DRAG[q.zone] ?? 0, edge?.drag ?? 0);
+  if (!startHold.holds(car, maps.session)) car.update(dt, { ...inp, wheelRangeDeg: settings.range }, drag, edge);
+  maps.session?.streamer.update(car.x, car.z);   // async loads; meshes are built one per frame in render.js
   showDrivetrainEvents();
+  if (edge?.message) warn(edge.message);   // re-armed every frame at the map edge
   if (gate.isBlocked) warn(LEVER_WARN);   // re-armed every frame while the lever sits in a refused gear
 
-  // Central island: push the car back out
+  // Central island: push the car back out (only worlds that have the roundabout island)
   const r = Math.hypot(car.x, car.z);
   let kerb = false;
-  if (r < GEO.islandR + 0.9) { const k = (GEO.islandR + 0.9) / r; car.x *= k; car.z *= k; car.v *= 0.6; kerb = true; car.sync(); }
+  if (getWorld().hasIsland && r < GEO.islandR + 0.9) { const k = (GEO.islandR + 0.9) / r; car.x *= k; car.z *= k; car.v *= 0.6; kerb = true; car.sync(); }
 
   const hit = checkCollision();
   if (hit) {
@@ -392,14 +493,14 @@ function simulate(inp, dt) {
     car.x -= rx / d * 0.25; car.z -= rz / d * 0.25; car.sync();
   }
   traffic.update(dt, car);
-  exam.update(dt, car, indicator, traffic, !!hit);
+  exam?.update(dt, car, indicator, traffic, !!hit);
 
   // Force feedback + rev LEDs
   jolt = Math.max(0, jolt - dt * 5);
   // Keyboard steering: the wheel isn't being used, so don't push it around (inp.steer is kbSteer).
   ffb.setForce(inp.source !== 'pad' ? 0 : computeForce(car, inp, { rumble: SURFACE_DRAG[q.zone] > 0, kerb, jolt, joltDir, rangeDeg: settings.range }, t));
   updateEngineOutputs(inp.throttle);
-  renderHud(inp, dt);
+  renderHud(inp, dt, q.road);
 }
 
 let last = performance.now();
@@ -407,12 +508,19 @@ let tickPhase = false;
 function frame(now) {
   // The first frame's timestamp can be earlier than `last` (taken when the module loaded), and a
   // negative dt would run the keyboard clutch ramp backwards, so dt never goes below 0.
+  fpsMeter.frame(now - last);   // real frame time, before the 50 ms simulation clamp
+  fpsOverlay.update(now);
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now; t += dt;
   const inp = input.poll(dt);
   if (wizard?.active) wizard.tick();
   if (!$('menu').classList.contains('hidden')) renderDevicesMonitor();
 
-  if (running && !paused) simulate(inp, dt);
+  // A halt redraws the speed panel once (0 km/j); a pause leaves the HUD as it was (sim-halt.js)
+  simulateOrHalt({ running, paused }, {
+    simulate: () => { simulate(inp, dt); poses.remember(car); },
+    halt: haltOnWorldError,
+    renderDash: () => renderDash(inp),
+  });
 
   // Head look (keyboard Z / C) for checking right at the give-way line, X glances down at the dials
   const lookTarget = input.keys.has('KeyZ') ? 1 : input.keys.has('KeyC') ? -1 : 0;
@@ -425,10 +533,12 @@ function frame(now) {
 }
 
 // Idle background: show the roundabout with traffic behind the menu
-traffic.setDensity(8);
-{ const p = startPose(SCENARIOS[0]); car.reset(p.x, p.z * 0.45, p.h); }
+showIdleRoundabout();
 requestAnimationFrame(frame);
 // Keep the idle scene alive behind the menu
 setInterval(() => { if (!running) traffic.update(1 / 30, car); }, 1000 / 30);
 
-window.__sim = { car, traffic, input, ffb, gate, startScenario, SCENARIOS, view, get exam() { return exam; } };
+window.__sim = {
+  car, traffic, input, ffb, gate, startScenario, startMap, SCENARIOS, view,
+  get exam() { return exam; }, get map() { return maps.session; }, get world() { return getWorld(); },
+};

@@ -200,4 +200,13 @@ export function startPose(scn) {
   return { x: arm.d.x * s + l.x * off, z: arm.d.z * s + l.z * off, h: Math.atan2(-arm.d.x, -arm.d.z) };
 }
 
+/** The idle car behind the menu waits on the first scenario's entry lane, this share of its start distance out. */
+const MENU_CAR_SHARE = 0.45;
+
+/** Pose of the idle car behind the menu: 67.5 m up the first scenario's entry lane. */
+export function menuPose() {
+  const p = startPose(SCENARIOS[0]);
+  return { x: p.x, z: p.z * MENU_CAR_SHARE, h: p.h };
+}
+
 export { MPH, wrapAngle };

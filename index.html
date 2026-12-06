@@ -12,7 +12,7 @@
 
 <div id="hud" class="hidden">
   <div id="topCenter">
-    <div id="instr"></div>
+    <div id="instr"><span id="instrMain"></span><span id="instrSub" class="hidden"><svg id="routeArrow" class="hidden" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 10.5 8 6l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="routeText"></span></span></div>
     <div id="engineOff" role="status" aria-live="polite" aria-hidden="true"></div>
   </div>
   <div id="warn"></div>
@@ -31,6 +31,7 @@
 </div>
 <!-- Outside #hud and above the overlays: menu and wizard toasts must show before the first scenario too -->
 <div id="toasts"></div>
+<div id="fps" class="hidden" aria-hidden="true"></div>
 
 <div id="menu" class="overlay">
   <div class="panel">
@@ -40,6 +41,18 @@
       <section>
         <h2>Skenario</h2>
         <div id="scnList"></div>
+        <section id="mapSection" aria-labelledby="mapTitle">
+          <h2 id="mapTitle">Peta nyata</h2>
+          <div id="mapLede" class="status">Buka paket peta dari kemudipeta (.peta.zip) untuk menyetir di jalan nyata.</div>
+          <div class="status drop-hint" aria-hidden="true">Lepaskan untuk membuka</div>
+          <div class="row">
+            <button id="btnOpenMap" type="button">Buka peta…</button>
+            <input id="mapFile" type="file" accept=".zip" class="hidden" tabindex="-1" aria-hidden="true">
+          </div>
+          <div id="mapError" class="status alert hidden" role="alert"></div>
+          <ul id="mapList" class="hidden" aria-label="Daftar peta"></ul>
+          <p class="keys">Data jalan © OpenStreetMap contributors (ODbL). Ketinggian: ubin Terrarium dari AWS Terrain Tiles (Mapzen, SRTM).</p>
+        </section>
       </section>
       <section>
         <h2>Setir &amp; pedal</h2>

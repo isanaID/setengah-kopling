@@ -1,5 +1,6 @@
 // Fisika mobil, jalan, dan lalu lintas dimuat di Node tanpa three.js (kontrak M7). Berkas ini
-// mengimpor src/car.js, src/world.js, dan src/traffic.js langsung; kalau salah satunya mengimpor
+// mengimpor src/car.js, src/world.js, src/traffic.js, src/active-world.js, src/real-world.js,
+// dan inti peta di vendor/peta-inti/ langsung; kalau salah satunya mengimpor
 // 'three' lagi, seluruh berkas gagal dimuat karena repo tidak punya node_modules.
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -7,6 +8,9 @@ import { CAR, PlayerCar } from '../src/car.js'
 import { GEO, ARMS, armLanePoint, roadQuery } from '../src/world.js'
 import { Traffic } from '../src/traffic.js'
 import { HILL, HILL_START, heightAt, pitchAt } from '../src/hills.js'
+import { getWorld } from '../src/active-world.js'
+import { RealWorld } from '../src/real-world.js'
+import * as petaInti from '../vendor/peta-inti/index.js'
 
 const EPS = 1e-12
 const DT = 1 / 60
@@ -212,4 +216,13 @@ test('update() memajukan s, mengisi lampu, dan mengganti mobil yang sampai ujung
   assert.ok([...seen].some((c) => !initial.has(c)), 'mobil yang hilang diganti spawn baru')
   assert.ok(anyBraking, 'lampu rem pernah menyala')
   assert.ok(anySignal, 'sein pernah menyala')
+})
+
+// --- Dunia aktif dan inti peta ------------------------------------------------
+
+test('active-world.js, real-world.js, dan vendor/peta-inti dimuat di Node tanpa three.js', () => {
+  assert.equal(getWorld().id, 'roundabout')
+  assert.equal(typeof RealWorld, 'function')
+  assert.equal(typeof petaInti.parseKey, 'function')
+  assert.equal(typeof petaInti.createSources, 'function')
 })
