@@ -31,7 +31,8 @@ async function readBytes(file) {
 function packRow(p, onStart) {
   const li = document.createElement('li');
   const name = document.createElement('b'); name.textContent = p.name;   // textContent: the name comes from the file
-  const count = document.createElement('span'); count.textContent = tileCountLabel(p.tiles);
+  const count = document.createElement('span');
+  count.textContent = p.sample ? `${tileCountLabel(p.tiles)} · contoh` : tileCountLabel(p.tiles);   // built-in (sample-maps.js)
   const start = document.createElement('button');
   start.textContent = 'Mulai';
   start.setAttribute('aria-label', `Mulai ${p.name}`);
@@ -93,7 +94,7 @@ function wireDrop(section, onFiles) {
 }
 
 /**
- * @param {{ toast: (text: string, sev?: string) => void, store?: typeof mapStore,
+ * @param {{ toast: (text: string, sev?: string) => void, store?: typeof mapStore,   // main.js adds the samples (sample-maps.js)
  *           onStart?: ((id: string) => void | Promise<void>) | null }} deps
  * @returns {{ focusOpenButton(): void, renderList(): Promise<void> }}
  */

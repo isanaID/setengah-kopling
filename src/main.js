@@ -15,6 +15,7 @@ import { createFpsMeter } from './fps-meter.js';
 import { createFpsOverlay } from './fps-overlay.js';
 import { initMapMenu } from './map-menu.js';
 import { mapStore } from './map-store.js';
+import { withSamplePacks } from './sample-maps.js';
 import { createMapLauncher } from './map-session.js';
 import { haltMessage, createPoseKeeper, simulateOrHalt } from './sim-halt.js';
 import { drawMinimap } from './minimap.js';
@@ -74,6 +75,7 @@ function startScenario(s) {
 /** Run the simulation and swap the menu for the HUD (scenario or real map). */
 function showDriveHud() {
   running = true; paused = false;
+  fpsMeter.mark();   // the overlay's "sejak mulai" count starts with each drive (FPS gate, tests/smoke-peta-nyata.md)
   $('menu').classList.add('hidden'); $('result').classList.add('hidden'); $('hud').classList.remove('hidden');
   audio.start();
   if (!gearHintShown && input.needsGearButtonsHint()) {   // once per page load (spec §9.4)
@@ -168,10 +170,13 @@ function driveMap(session) {
 // Terrarium cache are shared by every map session.
 const liveTile = createLiveTileLoader(createSources({ fetch, decodeImage: browserDecodeImage }));
 
+// Saved packs (IndexedDB) plus the built-in samples under assets/maps/, fetched from this server on Mulai.
+const packStore = withSamplePacks(mapStore, { fetch: url => fetch(url) });
+
 // The latest choice wins: a scenario or another map started while a pack or its first tile is
 // still loading makes the pending map start give up (map-session.js).
 const maps = createMapLauncher({
-  loadPack: mapStore.loadPack, getTile: mapStore.getTile, putTile: mapStore.putTile, liveTile,
+  loadPack: packStore.loadPack, getTile: mapStore.getTile, putTile: mapStore.putTile, liveTile,
   setWorld, roundabout: ROUNDABOUT_WORLD, view, onDrive: driveMap,
 });
 
@@ -184,7 +189,7 @@ function mapEdge(dt) {
 /** Back to the roundabout world: drop any map session and its tile meshes. */
 function endMap() { maps.end(); routeHud.stop(); }
 
-/** Mulai on a saved pack. */
+/** Mulai on a saved pack or a built-in sample. */
 async function startMap(id) {
   try {
     await maps.start(id);
@@ -212,7 +217,7 @@ function haltOnWorldError(e) {
   toast(haltMessage(getWorld().id), 'alert');
 }
 
-const mapMenu = initMapMenu({ toast, onStart: startMap });
+const mapMenu = initMapMenu({ toast, store: packStore, onStart: startMap });
 if (new URLSearchParams(location.search).get('map') === 'pick') { openMenu(); mapMenu.focusOpenButton(); }
 
 // FPS overlay on F. Skipped with Ctrl/Cmd/Alt (browser find), while a wizard is open, or when a
