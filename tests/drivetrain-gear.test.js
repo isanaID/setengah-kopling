@@ -30,8 +30,8 @@ test('PARAMS memuat nilai awal dari rencana', () => {
   assert.equal(PARAMS.idleRpm, 800)
   assert.equal(PARAMS.stallRpm, 450)
   assert.equal(PARAMS.redlineRpm, 6500)
-  assert.equal(PARAMS.biteStart, 0.35)
-  assert.equal(PARAMS.biteEnd, 0.55)
+  assert.equal(PARAMS.biteStart, 0.25)
+  assert.equal(PARAMS.biteEnd, 0.7)
   assert.equal(PARAMS.clutchMaxTorque, 250)
   assert.equal(PARAMS.brakeDecel, 8.5)
   assert.equal(PARAMS.handbrakeDecel, 6)
@@ -57,12 +57,12 @@ test('clutchEngage: pedal dilepas penuh menggigit sepenuhnya', () => {
   assert.equal(clutchEngage(0), 1)
 })
 
-test('clutchEngage: batas bawah titik gigit (travel 35%) = 0', () => {
-  assert.ok(Math.abs(clutchEngage(0.65) - 0) < EPS)
+test('clutchEngage: batas bawah titik gigit (travel 25%) = 0', () => {
+  assert.ok(Math.abs(clutchEngage(0.75) - 0) < EPS)
 })
 
-test('clutchEngage: batas atas titik gigit (travel 55%) = 1', () => {
-  assert.ok(Math.abs(clutchEngage(0.45) - 1) < EPS)
+test('clutchEngage: batas atas titik gigit (travel 70%) = 1', () => {
+  assert.ok(Math.abs(clutchEngage(0.3) - 1) < EPS)
 })
 
 test('clutchEngage: di dalam titik gigit hasilnya antara 0 dan 1', () => {

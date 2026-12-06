@@ -18,8 +18,8 @@ export const PARAMS = Object.freeze({
   idleRpm: 800,
   stallRpm: 450,
   redlineRpm: 6500,
-  biteStart: 0.35, // langkah pedal (0..1) tempat kopling mulai menggigit
-  biteEnd: 0.55, // langkah pedal tempat kopling menggigit penuh
+  biteStart: 0.25, // langkah pedal (0..1) tempat kopling mulai menggigit
+  biteEnd: 0.7, // langkah pedal tempat kopling menggigit penuh (zona 45%: pedal G29 pendek dan bergetar)
   clutchMaxTorque: 250, // Nm
   brakeDecel: 8.5, // m/s^2
   handbrakeDecel: 6, // m/s^2
@@ -118,6 +118,16 @@ function clutchCapacity(engage) {
 function idleGovMaxThrottle(rpm) {
   const { idleGovFadeStartRpm: lo, idleGovFadeEndRpm: hi } = PARAMS
   return clamp01((rpm - lo) / (hi - lo))
+}
+
+/**
+ * Bukaan gas efektif (0..1) dari posisi pedal gas (0..1). Progresif seperti katup gas nyata:
+ * sedikit injakan sudah memberi torsi yang berarti di rpm rendah (pedal 20% = 45%), jadi gas
+ * benar-benar membantu menahan mesin saat setengah kopling.
+ * @param {number} pedal
+ */
+export function throttleOpening(pedal) {
+  return Math.sqrt(clamp01(pedal))
 }
 
 /** Besar friksi mesin (Nm, selalu >= 0) pada putaran omega. */
@@ -325,7 +335,7 @@ export class Drivetrain {
     const wanted = engineFriction(this.omegaE) + PARAMS.idleGovGain * idleError
     const maxGov = idleGovMaxThrottle(rpm)
     const governor = full > 0 ? Math.min(Math.max(0, wanted / full), maxGov) : maxGov
-    return full * Math.max(throttle, governor)
+    return full * Math.max(throttleOpening(throttle), governor)
   }
 
   /**
