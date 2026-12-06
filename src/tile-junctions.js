@@ -141,7 +141,7 @@ function buildRun(roads, { pieces: chain, closed }, extensions) {
 }
 
 /** Titik (x, z) di dalam cincin datar [x0, z0, …]? Aturan genap-ganjil. */
-function insideRing(ring, x, z) {
+export function insideRing(ring, x, z) {
   let inside = false
   for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
     const [xi, zi, xj, zj] = [ring[i], ring[i + 1], ring[j], ring[j + 1]]

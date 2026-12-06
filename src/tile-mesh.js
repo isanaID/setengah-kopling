@@ -73,10 +73,10 @@ function* tileMeshSteps(tile, toSession, baseHeight, routeLonLat) {
   group.name = `tile-${tile.key}`;
   let finished = false;
   try {
-    const { ground, layers, route, routeDashes } = yield* tileGeometrySteps(tile, toSession, baseHeight, routeLonLat);
+    const { ground, layers, junctions, route, routeDashes } = yield* tileGeometrySteps(tile, toSession, baseHeight, routeLonLat);
     group.add(new THREE.Mesh(toGeometry(ground), MATERIALS.grass));
     yield;
-    const roads = roadDrawBuffer(layers, ROAD_COLORS, route, routeDashes);
+    const roads = roadDrawBuffer(layers, ROAD_COLORS, route, routeDashes, junctions);
     if (roads.idx.length > 0) {
       const mesh = new THREE.Mesh(toGeometry(roads), MATERIALS.roads);
       mesh.renderOrder = ROAD_RENDER_ORDER;

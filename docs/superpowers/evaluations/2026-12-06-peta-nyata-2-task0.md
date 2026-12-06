@@ -90,3 +90,52 @@ Tangkapan layar `topView` yang saya ambil sendiri (cek manual Step 3, bukan "seb
   di petaknya, `node scripts/measure-junctions.mjs`): spot 9 **118 segitiga / 25 terbalik**, spot 10 **82 / 5**, spot 13
   **112 / 18**. Total 468 411 segitiga aspal di paket. "Turun jauh" dibaca pada segitiga di jendela dan segitiga terbalik
   menjadi 0, bukan pada jalan utuh.
+
+## Sesudah Task 4 (2026-12-07)
+
+Diukur dengan **objek petak baru** tiap run (`structuredClone`), karena memo `tileJunctions` (WeakMap per petak) dan
+cache inti menyembunyikan biaya graf simpang di `scripts/measure-junctions.mjs`. Satu putaran pemanasan JIT tanpa
+dicatat, lalu 5 run per petak, angka per petak = median 5 run. Node v22.23.2, 18 petak, dengan rute.
+BASE = 8c921b8 (`git archive`), HEAD = pohon kerja Task 4. Langkah generator `tileGeometrySteps`: 0–1 tanah,
+2 draper + `tileJunctions` + `junctionCuts`, 3 `joinedRuns` (HEAD; di BASE ikut di langkah run pertama), lalu satu
+langkah per potongan run jalan, satu per simpang, lalu rute.
+
+```
+                                         BASE 8c921b8      HEAD Task 4
+total petak terberat (ms)                27,24 (52358/34024)  36,59 (52358/34023)
+total median 18 petak (ms)               19,07             24,09
+langkah tileJunctions terberat (ms)      13,61             14,12   (tetap satu langkah sinkron sampai Task 4b, R25)
+langkah tileJunctions median (ms)         8,99              9,48
+langkah jalan terpanjang (ms)             0,97              0,55
+langkah simpang/rute terpanjang (ms)      0,25              0,48
+langkah tanah terpanjang (ms)             0,79              0,81
+langkah > 1 ms di luar tileJunctions      tanah 5, jalan 6, simpang/rute 0 dari 11 105    tanah 8, jalan 3, simpang/rute 8 dari 21 610
+```
+
+- Langkah terpanjang di luar `tileJunctions` tetap ≤ ~1 ms: median 5 run per petak, petak terburuk HEAD 0,93 ms,
+  BASE 0,97 ms. Langkah > 1 ms yang tersisa jarang (19 dari 21 610) dan tidak muncul di sebagian besar run petak yang
+  sama (median per petak < 1 ms di semua petak); penyebabnya tidak diukur (dugaan: jeda GC).
+- Satu run jalan yang terpotong di banyak simpang sempat menjadi satu langkah 1,37 ms (16/52359/34024, run 0: 181
+  titik, 11 potongan; `trimmedRuns` sendiri 0,048 ms). Karena itu `roadLayerBuilder.add` kini jeda di antara
+  potongan run; jumlah langkah naik dari 11 105 ke 21 610 (5 run × 18 petak).
+- Total per petak naik ±5 ms (median) karena aspal cincin, garis kerb, dan pemotongan run. Biaya terbesar tetap
+  langkah `tileJunctions`, yang dipecah ke antrean di Task 4b.
+- `node scripts/measure-junctions.mjs` (memo aktif, angka lama tetap sebanding): segitiga aspal jalan 445 277
+  (BASE 466 762; aspal cincin simpang terpisah), petak terberat 20,65 ms (BASE 14,46 ms).
+
+Angka geometri Task 4 di seluruh Dago (skrip di scratchpad, rincian di laporan Task 4):
+- `lines-bare.mjs` HEAD: **0** segitiga garis jalan di luar aspal dari 430 216 (BASE 0 dari 485 863). Dihitung juga
+  garis kerb di atas aspal jalan + aspal simpang, hanya segitiga yang menghadap atas: 6 dari 56 083 segitiga garis kerb
+  tidak di atas aspal (0,108 m², satu tempat di petak 16/52358/34022).
+- Panjang kerb yang terletak > 0,1 m di dalam aspal jalan yang tergambar (R15): 2,98 m dari 17 013 m kerb, di 25
+  simpul, terpanjang 0,58 m (16/52359/34021, simpul 4294:3615), semuanya di dekat ujung kerb (overlap aspal mulut).
+- Segitiga menghadap bawah (R27, tidak digambar karena back face di-cull): aspal jalan 684, semuanya dalam 6 m dari
+  ujung run terbuka (69,99 m²); garis jalan 83 (73 dalam 6 m); aspal simpang 19 (total 0,0002 m²); garis kerb 8
+  (0,075 m²). Sesudah cull, sampel 0,05 m di jalur mulut (0,3 m di dalam cincin sampai 1,3 m di luar mulut, selebar
+  jalan, di dalam kotak petak) **0 tak tertutup dari 13 261 960**: tidak ada rumput yang terlihat di mulut.
+- Petak tepi (R24) pada simpang nyata Dago di margin dua petak: 24 simpang diperiksa (44 pasangan petak), 16 berbeda
+  > 0,1 m di cincin dan kerb, terburuk 1,91 m (16/52359/34022 simpul 783:6075 lawan 16/52359/34023 783:45). Geseran
+  0,05 m tidak mengubah apa pun (angka sama persis tanpa geseran); penyebab di dua kasus terburuk: satu lengan
+  terpotong pendek oleh margin 20 m di salah satu petak, jadi mulutnya berbeda. Inti tidak diubah.
+- Pita jalan tanpa potongan simpang (`junctionCuts` dipaksa kosong) bit-identik dengan BASE di 18 petak (tanah,
+  lapisan, rute, garis tengah rute; 952 625 segitiga jalan).
