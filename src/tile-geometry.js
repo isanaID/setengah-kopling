@@ -9,6 +9,7 @@
 import { tileFrame, gridHeight, clipSegment } from '../vendor/peta-inti/index.js'
 import { createDraper, drapeBuffer } from './tile-drape.js'
 import { tileJunctions, joinedRuns } from './tile-junctions.js'
+import { ribbonFolds, sidePoint } from './ribbon-folds.js'
 
 /** Sub-sel tanah per sel kisi tinggi: segitiga kisi 19 m menyimpang sampai 0.5 m dari bilinear
  *  di Dago (diukur dari paket Task 4); dibagi 4, simpangannya ≤ 0.03 m, di bawah lift aspal. */
@@ -172,9 +173,9 @@ function clipRun(pts, box) {
   return runs.filter((r) => r.length >= 4)
 }
 
-/** Seperti clipRun, untuk run sambungan: tiap potongan membawa jalan sumber tiap segmennya, dan
+/** Seperti clipRun, untuk run sambungan: tiap potongan membawa keterangan tiap segmennya (segs), dan
  *  whole = tidak ada segmen yang terpotong kotak (jalan tertutup tetap tertutup). */
-function clipJoinedRun(pts, segRoads, box) {
+function clipJoinedRun(pts, segs, box) {
   const runs = []
   let run = null
   let whole = true
@@ -186,10 +187,10 @@ function clipJoinedRun(pts, segRoads, box) {
       continue
     }
     if (!run || cut.t0 > 0) {
-      run = { pts: [...cut.a], segRoads: [] }
+      run = { pts: [...cut.a], segs: [] }
       runs.push(run)
     }
-    if (appendPoint(run.pts, cut.b)) run.segRoads.push(segRoads[k / 2])
+    if (appendPoint(run.pts, cut.b)) run.segs.push(segs[k / 2])
     if (cut.t1 < 1) run = null
   }
   return { runs: runs.filter((r) => r.pts.length >= 4), whole }
@@ -247,22 +248,9 @@ function isConvex(q) {
   return sign !== 0
 }
 
-/** Titik sisi pita yang akan mundur terhadap titik sisi sebelumnya (arah segmen dx, dz), di sisi
- *  dalam tikungan tajam, dijepit ke titik sebelumnya itu: pita tidak terlipat (Task 3). */
-function noFold(prev, pair, dx, dz) {
-  const out = [...pair]
-  for (const s of [0, 2]) {
-    if ((pair[s] - prev[s]) * dx + (pair[s + 1] - prev[s + 1]) * dz < 0) {
-      out[s] = prev[s]
-      out[s + 1] = prev[s + 1]
-    }
-  }
-  return out
-}
-
 /** Satu ruas pita dari pasangan sisi prev ke pair. Sisi a → b lalu c → d: segi empat (a, c, d, b)
  *  menghadap ke atas seperti segitiga (a, c, b) dan (b, c, d); kuad yang tidak cembung dikirim sebagai
- *  dua segitiga, dan sisi yang dijepit noFold menyisakan satu segitiga. */
+ *  dua segitiga, dan sisi yang tinggal di pivot lipatan (ribbon-folds.js) menyisakan satu segitiga. */
 function drapeSegment(target, prev, pair) {
   const plusHeld = pair[0] === prev[0] && pair[1] === prev[1]
   const minusHeld = pair[2] === prev[2] && pair[3] === prev[3]
@@ -282,21 +270,20 @@ function drapeSegment(target, prev, pair) {
 }
 
 /** Pita selebar 2·halfW yang tengahnya `lateral` m dari garis jalan (+ = sisi normal), titik from
- *  sampai to, ditempel di tanah + lift. */
-function pushRibbon(target, run, normals, lateral, halfW, from = 0, to = run.length / 2 - 1) {
+ *  sampai to, ditempel di tanah + lift. folds: keputusan lipatan run (ribbonFolds), dipakai bersama
+ *  oleh semua pita run itu. */
+function pushRibbon(target, run, folds, lateral, halfW, from = 0, to = run.length / 2 - 1) {
   let prev = null
   for (let k = from; k <= to; k++) {
-    const nx = normals[3 * k] * normals[3 * k + 2]
-    const nz = normals[3 * k + 1] * normals[3 * k + 2]
-    const x = run[2 * k]
-    const z = run[2 * k + 1]
-    let pair = [x + nx * (lateral + halfW), z + nz * (lateral + halfW), x + nx * (lateral - halfW), z + nz * (lateral - halfW)]
-    if (prev) {
-      pair = noFold(prev, pair, x - run[2 * k - 2], z - run[2 * k - 1])
-      drapeSegment(target, prev, pair)
-    }
+    const pair = [...sidePoint(folds, k, lateral + halfW), ...sidePoint(folds, k, lateral - halfW)]
+    if (prev) drapeSegment(target, prev, pair)
     prev = pair
   }
+}
+
+/** Pita selebar 2·halfW tepat di sepanjang polyline itu sendiri (garis tengah, garis rute). */
+function pushLine(target, run, halfW) {
+  pushRibbon(target, run, ribbonFolds(run, pointNormals(run), halfW), 0, halfW)
 }
 
 function arcLengths(run) {
@@ -336,42 +323,74 @@ export function dashRuns(run) {
   return dashes
 }
 
-/** Rentang titik [from, to] untuk segmen berurutan yang jalan sumbernya sameSpan dengan jalan segmen
- *  pertama rentang itu: [[from, to, road]]. */
-function segmentSpans(segRoads, sameSpan) {
+/** Rentang titik [from, to] untuk segmen berurutan dengan nilai sama: [[from, to, value]]. */
+function segmentSpans(values) {
   const spans = []
-  for (let i = 0; i < segRoads.length; i++) {
+  for (let i = 0; i < values.length; i++) {
     const last = spans.at(-1)
-    if (last && last[1] === i && sameSpan(last[2], segRoads[i])) last[1] = i + 1
-    else spans.push([i, i + 1, segRoads[i]])
+    if (last && last[1] === i && last[2] === values[i]) last[1] = i + 1
+    else spans.push([i, i + 1, values[i]])
   }
   return spans
 }
 
 const dashed = (road) => !road.oneway && road.lanes >= 2
 
+/** Di titik k tempat run berganti lebar (halfIn → halfOut), ujung siku jalan yang lebih lebar dulu
+ *  menonjol melewati garis miter di sisi dalam tikungan, lebih jauh dari tepi jalan yang sempit.
+ *  Segitiga (titik k, sudut siku, titik miter) mengembalikan aspal itu, seperti sebelum disambung. */
+function widthStepCorner(target, run, normals, k, halfIn, halfOut) {
+  const wide = Math.max(halfIn, halfOut)
+  const [ix, iz] = unitDir(run, k - 1)
+  const [wx, wz] = halfOut > halfIn ? unitDir(run, k) : [ix, iz]
+  const nx = normals[3 * k] * normals[3 * k + 2]
+  const nz = normals[3 * k + 1] * normals[3 * k + 2]
+  const back = nx * ix + nz * iz
+  if (Math.abs(back) < 1e-9) return
+  const side = back > 0 ? -1 : 1                      // sisi dalam: titik miter di belakang ujung siku masuk
+  const x = run[2 * k]
+  const z = run[2 * k + 1]
+  const corner = [x - wz * side * wide, z + wx * side * wide]
+  const miter = [x + nx * side * wide, z + nz * side * wide]
+  const shoelace = (corner[0] - x) * (miter[1] - z) - (corner[1] - z) * (miter[0] - x)
+  const tri = shoelace < 0 ? [x, z, ...corner, ...miter] : [x, z, ...miter, ...corner]   // menghadap ke atas
+  target.drape(target.buf, tri, target.lift)
+}
+
 /** Aspal dan garis tepi satu potongan run, lebar per jalan sumber (miter bersama di sambungan), lalu
- *  garis tengah putus-putus di bagian yang jalannya dua arah dengan 2 lajur atau lebih. */
-function addRoadRun(layer, drape, roads, { pts: run, segRoads }, closed) {
+ *  garis tengah putus-putus di bagian yang jalannya dua arah dengan 2 lajur atau lebih. Perpanjangan
+ *  ujung sempit (seg.ext) tidak diberi garis tengah: ia di bawah jalan lebar, dan garis tengah di atas
+ *  rute digambar ulang di atas semuanya (review M1). Satu keputusan lipatan untuk semua pita (QA T1). */
+function addRoadRun(layer, drape, roads, { pts: run, segs }, closed) {
+  const widths = segmentSpans(segs.map((seg) => seg.road))
+  const reach = Math.max(...widths.map(([, , r]) => roads[r].width / 2))
   const normals = pointNormals(run, closed)
+  const folds = ribbonFolds(run, normals, reach, closed)
   const asphalt = { drape, buf: layer.asphalt, lift: ASPHALT_LIFT }
   const lines = { drape, buf: layer.lines, lift: LINE_LIFT }
-  for (const [from, to, r] of segmentSpans(segRoads, (a, b) => a === b)) {
+  for (const [i, [from, to, r]] of widths.entries()) {
     const half = roads[r].width / 2
-    pushRibbon(asphalt, run, normals, 0, half, from, to)
+    pushRibbon(asphalt, run, folds, 0, half, from, to)
+    const before = i > 0 ? roads[widths[i - 1][2]].width / 2 : half
+    if (before !== half) widthStepCorner(asphalt, run, normals, from, before, half)
     const edge = half - EDGE_LINE_INSET
     if (edge > EDGE_LINE_W / 2) {
-      for (const side of [1, -1]) pushRibbon(lines, run, normals, side * edge, EDGE_LINE_W / 2, from, to)
+      for (const side of [1, -1]) pushRibbon(lines, run, folds, side * edge, EDGE_LINE_W / 2, from, to)
     }
   }
-  const sameDash = (a, b) => dashed(roads[a]) === dashed(roads[b])
-  for (const [from, to, r] of segmentSpans(segRoads, sameDash)) {
-    if (!dashed(roads[r])) continue
+  for (const [from, to, on] of segmentSpans(segs.map((seg) => !seg.ext && dashed(roads[seg.road])))) {
+    if (!on) continue
     for (const dash of dashRuns(run.slice(2 * from, 2 * to + 2))) {
-      pushRibbon(lines, dash, pointNormals(dash), 0, CENTRE_LINE_W / 2)
+      pushLine(lines, dash, CENTRE_LINE_W / 2)
       layer.dashes.push(dash)
     }
   }
+}
+
+/** Keterangan tiap segmen run: jalan sumbernya, dan apakah ia perpanjangan ujung sempit. */
+function runSegments(run) {
+  const last = run.segRoads.length - 1
+  return run.segRoads.map((road, i) => ({ road, ext: (i === 0 && run.extend[0] > 0) || (i === last && run.extend[1] > 0) }))
 }
 
 /** Lapisan aspal dan garis per kelas lebar, diisi satu run (joinedRuns) per add(); finish() memberi
@@ -384,7 +403,7 @@ function roadLayerBuilder(ctx, drape, roads) {
       const cls = widthClass(run.road.width)
       if (!byClass.has(cls)) byClass.set(cls, { width: cls, asphalt: drapeBuffer(), lines: drapeBuffer(), dashes: [] })
       const pad = Math.max(...run.pieces.map((p) => roads[p.road].width)) + RUN_PAD_M
-      const { runs, whole } = clipJoinedRun(run.pts, run.segRoads, paddedBox(ctx.frame, pad))
+      const { runs, whole } = clipJoinedRun(run.pts, runSegments(run), paddedBox(ctx.frame, pad))
       for (const part of runs) addRoadRun(byClass.get(cls), drape, roads, part, run.closed && whole)
     },
     dashes: () => [...byClass.values()].flatMap((l) => l.dashes),
@@ -417,10 +436,10 @@ function* routeSteps(drape, runs) {
   const chunk = Math.round(ROUTE_CHUNK_M / ROUTE_POINT_STEP_M)
   for (const run of runs) {
     const dense = densify(run, ROUTE_POINT_STEP_M)
-    const normals = pointNormals(dense)
+    const folds = ribbonFolds(dense, pointNormals(dense), ROUTE_LINE_W / 2)
     const last = dense.length / 2 - 1
     for (let k = 0; k < last; k += chunk) {
-      pushRibbon(target, dense, normals, 0, ROUTE_LINE_W / 2, k, Math.min(last, k + chunk))
+      pushRibbon(target, dense, folds, 0, ROUTE_LINE_W / 2, k, Math.min(last, k + chunk))
       yield
     }
   }
@@ -467,7 +486,7 @@ function* routeDashSteps(drape, runs, dashes) {
   const target = { drape, buf: drapeBuffer(), lift: ROUTE_DASH_LIFT }
   for (let k = 0; k < dashes.length; k += DASH_CHUNK) {
     for (const dash of dashes.slice(k, k + DASH_CHUNK)) {
-      if (alongRoute(runs, dash)) pushRibbon(target, dash, pointNormals(dash), 0, CENTRE_LINE_W / 2)
+      if (alongRoute(runs, dash)) pushLine(target, dash, CENTRE_LINE_W / 2)
     }
     yield
   }

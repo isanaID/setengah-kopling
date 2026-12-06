@@ -200,21 +200,36 @@ test('joinedRuns extends the narrower way of a join of two width classes width/2
   assert.deepEqual(back.pts, [...reversed(narrow), 100, 97.5])
 })
 
-test('joinedRuns marks a run whose end lies inside a junction ring, e.g. a 4.5 m way joined 2 m from the node', () => {
-  // Simpang T di (200, 200): jalan tembus 7 m, cabang 7 m sepanjang 2 m, lalu jalan 4.5 m (beda kelas).
-  const tile = tileOf(THROUGH(), road(7, [200, 200, 200, 202]), road(4.5, line(200, 202, 200, 240)))
+test('joinedRuns marks a run whose end lies inside a junction ring, e.g. a 4.5 m way joined 3 m from the node', () => {
+  // Simpang T di (200, 200): jalan tembus 7 m, cabang 7 m sepanjang 3 m, lalu jalan 4.5 m (beda kelas).
+  // Cabang lebih panjang dari perpanjangan 2.25 m, jadi run 4.5 m mulai 0.75 m dari simpul, bukan di simpul.
+  // Jalan servis 3 m yang tidak tersambung berujung di rumput 4.7 m dari simpul, di luar cincin.
+  const service = road(3, line(198, 180, 198, 195.5))
+  const tile = tileOf(THROUGH(), road(7, [200, 200, 200, 203]), road(4.5, line(200, 203, 200, 240)), service)
   const { graph, shapes } = tileJunctions(tile)
-  assert.equal(graph.nodes.find((n) => n.id === '2000:2020').kind, 'join', 'fixture: 7 m bertemu 4.5 m di sambungan')
+  assert.equal(graph.nodes.find((n) => n.id === '2000:2030').kind, 'join', 'fixture: 7 m bertemu 4.5 m di sambungan')
+  const ring = shapes.get('2000:2000').ring
+  const reach = Math.max(...ring.filter((_, i) => i % 2 === 1))
+  assert.equal(reach, 203.5, 'fixture: cincin sampai z = 203.5 di sisi cabang')
   const runs = joinedRuns(tile, graph, shapes)
   const of = (r) => runs.find((run) => run.pieces[0].road === r)
-  assert.equal(of(2).startIn, '2000:2000', 'jalan 4.5 m mulai di dalam cincin simpang')
+  assert.deepEqual(of(2).pts.slice(0, 2), [200, 200.75], 'run 4.5 m mulai 0.75 m dari simpul, 2.75 m di dalam cincin')
+  assert.equal(of(2).startIn, '2000:2000')
   assert.equal(of(2).endIn, null)
   assert.equal(of(1).startIn, '2000:2000')
   assert.equal(of(1).endIn, '2000:2000')
   assert.equal(of(0).startIn, null, 'jalan tembus berujung jauh di luar cincin')
   assert.equal(of(0).endIn, null)
-  const unmarked = joinedRuns(tile, graph)
-  assert.equal(unmarked.find((run) => run.pieces[0].road === 2).startIn, null, 'tanpa bentuk: tidak ditandai')
+  assert.ok(Math.hypot(198 - 200, 195.5 - 200) < 5, 'fixture: ujung jalan servis dekat simpul')
+  assert.equal(of(3).endIn, null, 'ujung jalan servis di luar cincin, walau dekat simpul')
+  assert.equal(joinedRuns(tile, graph).find((run) => run.pieces[0].road === 2).startIn, null, 'tanpa bentuk: tidak ditandai')
+
+  // Cabang 12 m: run 4.5 m mulai di (200, 209.75), di luar cincin (z ≤ 205), walau tersambung ke simpang.
+  const far = tileOf(THROUGH(), road(7, line(200, 200, 200, 212)), road(4.5, line(200, 212, 200, 240)))
+  const farJ = tileJunctions(far)
+  const farRun = joinedRuns(far, farJ.graph, farJ.shapes).find((run) => run.pieces[0].road === 2)
+  assert.deepEqual(farRun.pts.slice(0, 2), [200, 209.75])
+  assert.equal(farRun.startIn, null)
 })
 
 // --- Dago ---------------------------------------------------------------------------------
