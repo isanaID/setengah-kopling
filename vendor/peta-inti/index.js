@@ -1,4 +1,4 @@
-// salinan dari kemudipeta 98f9aba
+// salinan dari kemudipeta f5f37e9
 // The shared map core, as one import for kemudipeta and the simulator's vendor copy.
 // Pure modules plus the injected-network sources; relative imports only.
 export * from './tiles.js';

@@ -1,4 +1,4 @@
-// salinan dari kemudipeta 98f9aba
+// salinan dari kemudipeta f5f37e9
 // One junction arm as geometry along its road polyline (ruling R12): the road from the arm's member
 // point outward, its edges at an arc length, the stub strip out to a mouth, where an edge stays on
 // other asphalt, and where two arms' facing edges cross.
@@ -6,6 +6,7 @@
 import { convexHull, clipPrepared, segmentsCross } from './polygon-union.js';
 
 const SAME_M = 1e-6;
+const FIT_SLACK_M = 1e-3; // past the inner cut, so the last piece keeps some length
 
 const add = (p, q, k = 1) => [p[0] + q[0] * k, p[1] + q[1] * k];
 const sub = (p, q) => [p[0] - q[0], p[1] - q[1]];
@@ -14,26 +15,77 @@ const dot = (p, q) => p[0] * q[0] + p[1] * q[1];
 const keyOf = ([x, z]) => `${Math.round(x * 10)}:${Math.round(z * 10)}`; // junctions.js node ids
 const pointAt = (road, k) => [road.pts[2 * k], road.pts[2 * k + 1]];
 
+const touchCache = new WeakMap();
+
+/** Grid key → every {road, at} that touches that point (junctions.js's own index), cached per roads array. */
+function touchesOf(roads) {
+  let byKey = touchCache.get(roads);
+  if (byKey) return byKey;
+  byKey = new Map();
+  roads.forEach((road, r) => {
+    for (let k = 0; k < road.pts.length / 2; k++) {
+      const key = keyOf(pointAt(road, k));
+      const list = byKey.get(key) ?? [];
+      list.push({ road: r, at: k });
+      byKey.set(key, list);
+    }
+  });
+  touchCache.set(roads, byKey);
+  return byKey;
+}
+
 /**
- * The arm's road from its member point out to `reach` m of arc length, as segments
- * {p, f, left, s0, s1} (start point, unit forward, unit left, arc length at start and end).
- * `length` is the road's arc length when the road ends before `reach`, else Infinity.
- * The first segment's frame also sits on the arm as origin/forward/left, as junctions.js gives it.
+ * Where a road that ends at point `at` goes on: at a join (the point has two arms in all, as
+ * junctions.js counts them), the other way's end and the direction leaving it; else null.
  */
-export function armPath(arm, roads, reach) {
-  const road = roads[arm.road];
-  const origin = pointAt(road, arm.at);
-  const segs = [];
-  let s0 = 0;
-  let k = arm.at;
-  for (; s0 < reach && k + arm.dir >= 0 && k + arm.dir < road.pts.length / 2; k += arm.dir) {
+function joinedWay(roads, road, at) {
+  const touches = touchesOf(roads).get(keyOf(pointAt(roads[road], at))) ?? [];
+  const armCount = (t) => (t.at > 0 ? 1 : 0) + (t.at < roads[t.road].pts.length / 2 - 1 ? 1 : 0);
+  if (touches.reduce((n, t) => n + armCount(t), 0) !== 2) return null;
+  const other = touches.find((t) => t.road !== road || t.at !== at);
+  if (!other) return null;
+  return { road: other.road, at: other.at, dir: other.at === 0 ? 1 : -1 };
+}
+
+/** Segments of one road from point `at` in direction `dir`, appended to segs until arc length `reach`. */
+function walkRoad(road, at, dir, segs, s0, reach) {
+  let k = at;
+  for (; s0 < reach && k + dir >= 0 && k + dir < road.pts.length / 2; k += dir) {
     const p = pointAt(road, k);
-    const d = sub(pointAt(road, k + arm.dir), p);
+    const d = sub(pointAt(road, k + dir), p);
     const l = Math.hypot(d[0], d[1]);
     if (l < SAME_M) continue;
     const f = [d[0] / l, d[1] / l];
     segs.push({ p, f, left: [f[1], -f[0]], s0, s1: s0 + l });
     s0 += l;
+  }
+  return { s0, end: k };
+}
+
+const MAX_JOINS = 8; // a run of very short joined ways still ends; reach ends a normal one first
+
+/**
+ * The arm's road from its member point out to `reach` m of arc length, as segments
+ * {p, f, left, s0, s1} (start point, unit forward, unit left, arc length at start and end).
+ * Where the arm's way ends at a join (a plain split of one street into two ways), the path goes on
+ * along the joined way, its arc length continuing (re-review 2, I1); never onto a way it has
+ * already walked, so a closed loop ends where it began.
+ * `length` is the arc length where the run ends at a road end or another junction before `reach`,
+ * else Infinity. The first segment's frame also sits on the arm as origin/forward/left, as
+ * junctions.js gives it.
+ */
+export function armPath(arm, roads, reach) {
+  const origin = pointAt(roads[arm.road], arm.at);
+  const segs = [];
+  let way = { road: arm.road, at: arm.at, dir: arm.dir };
+  const walkedRoads = new Set();
+  let s0 = 0;
+  for (let joins = 0; way && joins <= MAX_JOINS; joins++) {
+    walkedRoads.add(way.road);
+    const walked = walkRoad(roads[way.road], way.at, way.dir, segs, s0, reach);
+    s0 = walked.s0;
+    way = s0 < reach ? joinedWay(roads, way.road, walked.end) : null;
+    if (way && walkedRoads.has(way.road)) way = null; // a closed loop leads back to where it began
   }
   const ended = s0 < reach;
   const h = arm.heading;
@@ -86,11 +138,33 @@ export function stubParts(a, m, arm) {
  * road (see stripOutline), or the quads and bend hulls of stubParts where the road bends too sharply.
  */
 export function stubOutline(a, m, arm) {
-  const live = a.segs.filter((g, k) => k === 0 || g.s0 < m);
-  const last = live[live.length - 1];
-  const strip = stripOutline([...live.map((g) => g.p), add(last.p, last.f, m - last.s0)], a.half);
+  const strip = stripTo(a, m);
   if (!strip) return stubParts(a, m, arm);
   return [{ pts: strip.pts, tags: strip.sides.map((side) => ({ arm, side })) }];
+}
+
+/** stripOutline of the arm's road from its member point out to arc length m, or null. */
+function stripTo(a, m) {
+  const live = a.segs.filter((g, k) => k === 0 || g.s0 < m);
+  const last = live[live.length - 1];
+  return stripOutline([...live.map((g) => g.p), add(last.p, last.f, m - last.s0)], a.half);
+}
+
+/**
+ * The mouth moved forward to where the strip can miter the bend just before it (D5): a mouth a little
+ * past a sharp bend leaves a last piece shorter than the inner-side cut, and the quads and hull that
+ * replace the strip then poke past the mouth line into the road, where the kerb would follow them.
+ * m itself when the strip fits, or when no point up to `cap` on that segment makes it fit.
+ */
+export function fitMouth(a, m, cap) {
+  if (stripTo(a, m)) return m;
+  const k = a.segs.findIndex((g) => m <= g.s1);
+  if (k <= 0) return m;
+  const c = dot(a.segs[k - 1].f, a.segs[k].f);
+  if (c <= SAME_M) return m;
+  const fit = a.segs[k].s0 + a.half * Math.sqrt((1 - c) / (1 + c)) + FIT_SLACK_M;
+  if (fit <= m || fit > cap || fit > a.segs[k].s1) return m;
+  return stripTo(a, fit) ? fit : m;
 }
 
 /**

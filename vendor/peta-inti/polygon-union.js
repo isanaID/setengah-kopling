@@ -1,4 +1,4 @@
-// salinan dari kemudipeta 98f9aba
+// salinan dari kemudipeta f5f37e9
 // Small plane-geometry helpers for junction outlines: the outer boundary of a union of simple
 // polygons, convex hulls, and clipping a segment against a convex polygon.
 // Points are [x, z] pairs in local metres. Pure, relative imports only.
@@ -197,6 +197,12 @@ const lerp = (a, b, t) => (t <= 0 ? a : t >= 1 ? b : [a[0] + (b[0] - a[0]) * t, 
  * and where it crosses other edges, they are inside that polygon too, so it cuts nothing.
  */
 function boundaryPieces(shapes) {
+  cutEdges(shapes);
+  return dedupe(probedPieces(shapes));
+}
+
+/** Give every edge its `others` (shapes whose box meets it) and `ts` (cut parameters; null when buried). */
+function cutEdges(shapes) {
   shapes.forEach((shape, i) => { shape.index = i; });
   const nearby = shapes.map((shape) => shapes.filter((o) => o !== shape && boxesMeet(shape.box, o.box)));
   for (const shape of shapes) {
@@ -214,6 +220,10 @@ function boundaryPieces(shapes) {
       }
     }
   }
+}
+
+/** The pieces between an edge's cuts whose outer-side probe no other shape holds, each turned union-left. */
+function probedPieces(shapes) {
   const pieces = [];
   let last = null; // the shape that last held a probe: neighbouring pieces usually lie in it too
   const covered = (x, z, own, others) => {
@@ -247,7 +257,7 @@ function boundaryPieces(shapes) {
       }
     }
   }
-  return dedupe(pieces);
+  return pieces;
 }
 
 function dedupe(pieces) {

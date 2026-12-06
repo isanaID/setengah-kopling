@@ -1,4 +1,4 @@
-// salinan dari kemudipeta 98f9aba
+// salinan dari kemudipeta f5f37e9
 // Junction graph for one tile: where roads meet, which way each arm leaves the
 // meeting point, and which nearby junctions merge into one cluster.
 // Pure: tile.roads (flat local metres, already on the 0.1 m grid) in, plain data out.

@@ -1,4 +1,4 @@
-// salinan dari kemudipeta 98f9aba
+// salinan dari kemudipeta f5f37e9
 // Outline of one junction: the asphalt polygon where its arms meet, how far along each arm's road
 // its own ribbon should start (its mouth), and the kerb line between neighbours.
 // The polygon is the outer boundary of a union: one stub per arm (its strip along the road from the
@@ -7,7 +7,7 @@
 // Pure: one node from junctionGraph plus the tile's roads in, plain data out. Relative imports only.
 import { MARGIN_M } from './tiles.js';
 import { unionOutline, convexHull, insideConvex, segmentsCross, prepareConvex } from './polygon-union.js';
-import { armPath, arcOf, edgeAt, snapToJoint, stubParts, stubOutline, stripOutline, exitAlong, pathCrossing } from './arm-path.js';
+import { armPath, arcOf, edgeAt, snapToJoint, fitMouth, stubParts, stubOutline, stripOutline, exitAlong, pathCrossing } from './arm-path.js';
 
 /** Shortest mouth (m): even arms that meet at a straight angle leave this much to the junction. */
 export const MOUTH_MIN_M = 1;
@@ -237,7 +237,7 @@ function mouthsOf(frames, order, corners, inner, hubs) {
     const exits = [exitAlong(a, 1, obstacles, MOUTH_MAX_M), exitAlong(a, -1, obstacles, MOUTH_MAX_M)];
     const covers = Math.max(intrusion(frames, far, i), coverReach(farParts[i], fixed));
     const reach = Math.max(...exits, covers, corners[j].reachA, corners[(j + n - 1) % n].reachB);
-    mouths[i] = snapToJoint(a, Math.min(stubCap(a), Math.max(MOUTH_MIN_M, reach)));
+    mouths[i] = fitMouth(a, snapToJoint(a, Math.min(stubCap(a), Math.max(MOUTH_MIN_M, reach))), stubCap(a));
   });
   return mouths;
 }
@@ -359,17 +359,155 @@ function outlineOf(polys) {
   return { points: hull, tags: hull.map(() => null) };
 }
 
+/** A kerb point less than this deep inside another carriageway still sits on the asphalt edge (m). */
+const KERB_INSET_M = 0.1;
+const segmentCache = new WeakMap();
+
+/** Every road segment of the tile as a rectangle {o, f, l, len, half, layer, box}, cached per roads array. */
+function roadSegments(roads) {
+  let segs = segmentCache.get(roads);
+  if (segs) return segs;
+  segs = [];
+  roads.forEach((road) => {
+    for (let k = 0; k + 1 < road.pts.length / 2; k++) {
+      const o = [road.pts[2 * k], road.pts[2 * k + 1]];
+      const d = sub([road.pts[2 * k + 2], road.pts[2 * k + 3]], o);
+      const l = len(d);
+      if (l <= 2 * KERB_INSET_M || road.width / 2 <= KERB_INSET_M) continue;
+      const f = [d[0] / l, d[1] / l];
+      const r = road.width / 2;
+      const box = [Math.min(o[0], o[0] + d[0]) - r, Math.min(o[1], o[1] + d[1]) - r, Math.max(o[0], o[0] + d[0]) + r, Math.max(o[1], o[1] + d[1]) + r];
+      segs.push({ o, f, l: [f[1], -f[0]], len: l, half: r, layer: road.layer ?? 0, box });
+    }
+  });
+  segmentCache.set(roads, segs);
+  return segs;
+}
+
+/** Parameter range [u0, u1] of segment p → q lying more than KERB_INSET_M inside rectangle c, or null. */
+function insideRange(p, q, c) {
+  const s0 = dot(sub(p, c.o), c.f);
+  const t0 = dot(sub(p, c.o), c.l);
+  const ds = dot(sub(q, p), c.f);
+  const dt = dot(sub(q, p), c.l);
+  const w = c.half - KERB_INSET_M;
+  let lo = 0;
+  let hi = 1;
+  for (const [v, k] of [[KERB_INSET_M - s0, -ds], [s0 - c.len + KERB_INSET_M, ds], [t0 - w, dt], [-t0 - w, -dt]]) {
+    if (Math.abs(k) < 1e-12) {
+      if (v >= 0) return null;
+    } else if (k > 0) hi = Math.min(hi, -v / k);
+    else lo = Math.max(lo, -v / k);
+  }
+  return hi - lo > SAME_M ? [lo, hi] : null;
+}
+
+/** The runs of a kerb polyline that lie inside none of the rectangles. */
+function kerbRuns(path, rects) {
+  const runs = [];
+  let run = [path[0]];
+  for (let k = 1; k < path.length; k++) {
+    const [p, q] = [path[k - 1], path[k]];
+    const cuts = rects.map((c) => insideRange(p, q, c)).filter(Boolean).sort((x, y) => x[0] - y[0]);
+    let u = 0;
+    for (const [lo, hi] of cuts) {
+      if (lo > u) run.push(add(p, sub(q, p), lo));
+      if (hi > u) {
+        if (run.length >= 2) runs.push(run);
+        run = [add(p, sub(q, p), hi)];
+        u = hi;
+      }
+    }
+    if (u < 1) run.push(q);
+  }
+  if (run.length >= 2) runs.push(run);
+  return runs;
+}
+
+function boxOfPoints(pts) {
+  const box = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [x, z] of pts) {
+    if (x < box[0]) box[0] = x;
+    if (z < box[1]) box[1] = z;
+    if (x > box[2]) box[2] = x;
+    if (z > box[3]) box[3] = z;
+  }
+  return box;
+}
+
+const CELL_M = 16; // grid cell of the segment index
+const gridCache = new WeakMap();
+const cellOf = (v) => Math.floor(v / CELL_M);
+
+/** roadSegments by grid cell: each segment listed in every cell its box touches, cached per roads array. */
+function segmentGrid(roads) {
+  let grid = gridCache.get(roads);
+  if (grid) return grid;
+  grid = new Map();
+  for (const c of roadSegments(roads)) {
+    for (let i = cellOf(c.box[0]); i <= cellOf(c.box[2]); i++) {
+      for (let j = cellOf(c.box[1]); j <= cellOf(c.box[3]); j++) {
+        const key = `${i}:${j}`;
+        const list = grid.get(key);
+        if (list) list.push(c);
+        else grid.set(key, [c]);
+      }
+    }
+  }
+  gridCache.set(roads, grid);
+  return grid;
+}
+
+/** The road segments on one of `layers` whose box meets the points' box: the carriageways a kerb can lie in. */
+function carriagewaysNear(roads, layers, pts) {
+  const box = boxOfPoints(pts);
+  const grid = segmentGrid(roads);
+  const found = new Set();
+  for (let i = cellOf(box[0]); i <= cellOf(box[2]); i++) {
+    for (let j = cellOf(box[1]); j <= cellOf(box[3]); j++) {
+      for (const c of grid.get(`${i}:${j}`) ?? []) if (layers.has(c.layer) && boxesMeet(c.box, box)) found.add(c);
+    }
+  }
+  return [...found];
+}
+
+const pathLength = (pts) => pts.reduce((sum, p, k) => (k ? sum + len(sub(p, pts[k - 1])) : 0), 0);
+
+/**
+ * The kerb with every stretch more than KERB_INSET_M inside a carriageway of the same level removed
+ * (QA D5): there the asphalt goes on into another road or the arm's own road further out, so there is
+ * no edge to draw. One polyline per kerb stays: the longest run left, or [] when none is KERB_INSET_M long.
+ */
+function trimKerb(path, carriageways) {
+  if (path.length < 2) return [];
+  const box = boxOfPoints(path);
+  const rects = carriageways.filter((c) => boxesMeet(c.box, box));
+  let best = [];
+  let bestLength = KERB_INSET_M;
+  for (const run of kerbRuns(path, rects)) {
+    const l = pathLength(run);
+    if (l >= bestLength) [best, bestLength] = [run, l];
+  }
+  return best;
+}
+
 /**
  * Outline of one junction node from junctionGraph, in the tile's local metres.
  * - ring: the junction polygon [x0, z0, x1, z1, …], a simple polygon wound like pushRibbon's upward
  *   quads (negative shoelace Σ(x_i·z_{i+1} − x_{i+1}·z_i)); every point within MARGIN_M − 1 of (node.x, node.z).
  *   It covers each arm's road up to its mouth, the cluster's internal stretches, and the kerb returns.
  * - mouths[i]: arc length along node.arms[i]'s road polyline, from its own member point, where its
- *   ribbon starts, within [MOUTH_MIN_M, MOUTH_MAX_M] (no farther than the road's end when that comes
- *   first, unless that is under MOUTH_MIN_M). Ribbons are trimmed at arc length mouths[i] − MOUTH_OVERLAP_M.
- * - kerbs[i]: flat polyline along the ring from node.arms[i]'s mouth line to the next mouth line round
- *   the ring (the asphalt edge between those two neighbours, kerb return included); [] where the two
- *   ribbons overlap (narrow Y) or arm i's mouth line does not reach the ring.
+ *   ribbon starts, within [MOUTH_MIN_M, MOUTH_MAX_M]. Where the arm's way ends at a join (two ways
+ *   meeting end to end), the polyline goes on along the joined way and the arc length runs on across
+ *   the join, so a mouth can lie on the joined way. The mouth is no farther than where the run ends
+ *   at a road end or another junction, unless that is under MOUTH_MIN_M. Ribbons, and runs joined
+ *   to the arm's way, are trimmed at arc length mouths[i] − MOUTH_OVERLAP_M along that run.
+ * - kerbs[i]: flat polyline along the ring, starting at node.arms[i]'s mouth line and running towards
+ *   the next mouth line round the ring (the asphalt edge there, kerb return included). Stretches
+ *   lying more than KERB_INSET_M inside any road's carriageway on the arms' layer are cut out, and
+ *   the longest run left is kept. [] where the two ribbons overlap (narrow Y), where arm i's mouth
+ *   line does not reach the ring, or where nothing is left after the cut. Draw kerbs as they come;
+ *   do not pair them with arms by index.
  * A 'join' has no junction asphalt: {ring: [], mouths: [0, 0], kerbs: []}.
  * @param {{kind: 'join'|'junction', x: number, z: number, arms: Array<{road: number, at: number, dir: number, heading: number, width: number}>, internal?: Array<{road: number, from: number, to: number}>}} node
  * @param {Array<{width: number, pts: number[]}>} roads
@@ -404,6 +542,8 @@ export function junctionShape(node, roads) {
     ring = rounded;
     kerbs = kerbs.map((path) => (path.length ? filleted(path, false, k) ?? path : path));
   }
-  const flat = (pts, closed) => simplify(pts.map((p) => clampToMargin(p, centre)), closed).flat();
-  return { ring: flat(ring, true), mouths, kerbs: kerbs.map((k) => (k.length ? flat(k, false) : [])) };
+  const clamped = (pts, closed) => simplify(pts.map((p) => clampToMargin(p, centre)), closed);
+  const finalRing = clamped(ring, true);
+  const carriageways = carriagewaysNear(roads, new Set(node.arms.map((arm) => arm.layer ?? 0)), finalRing);
+  return { ring: finalRing.flat(), mouths, kerbs: kerbs.map((k) => (k.length ? trimKerb(clamped(k, false), carriageways).flat() : [])) };
 }
