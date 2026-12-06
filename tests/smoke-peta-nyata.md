@@ -26,13 +26,15 @@ Pemeriksaannya:
 | Pemeriksaan | Lulus kalau |
 |---|---|
 | Daftar | "Dago · N petak · contoh" tampil walau IndexedDB kosong |
+| Overlay FPS | baris overlay `F` berakhir dengan "· sejak mulai: N" |
 | Paket | `assets/maps/dago.peta.zip` dijawab server dengan status 200 |
 | (a) | tiap titik rute (tiap 50 m, plus B) memberi zona `road` dan petaknya siap |
-| (b) | beda `heightAt` antara A dan B ≥ 20 m (tanjakan Dago) |
+| (b) | `car.y` naik ≥ 20 m dari A ke B (tanjakan Dago); beda `heightAt` ikut dicetak |
 | (c) | jumlah petak berstatus siap tidak pernah > 30 |
 | (d) | baris kedua HUD berbunyi "Sampai di B" |
-| Bundaran | dunia kembali `roundabout`, sesi peta `null`, penguji berjalan, instruksi ujian tampil |
-| Konsol | tidak ada galat halaman atau konsol |
+| Bundaran | dunia kembali `roundabout`, sesi peta `null`, penguji berjalan, menu tertutup, banner sama dengan instruksi penguji |
+| Konsol | tidak ada galat halaman atau konsol (kecuali 404 `favicon.ico` dari browser sendiri) |
+| IndexedDB gagal | di context kedua `indexedDB.open` dibuat gagal; Dago tetap terdaftar dan baris galat penyimpanan tampil |
 
 Hasil terakhir dicatat di `.superpowers/sdd/2026-12-05-peta-nyata/task-12-report.md`.
 
@@ -61,8 +63,10 @@ Overlay `F` menampilkan: `FPS 59 · terlama 40 ms · >33 ms: 1 · sejak mulai: 3
 
 1. Di menu, bagian **Peta nyata**, tekan **Mulai** di baris "Dago · 18 petak · contoh". Tidak perlu
    membuka berkas apa pun; paketnya ikut repo di `assets/maps/dago.peta.zip`.
-2. Tekan `F` supaya overlay tampil. `sejak mulai` harus `0` atau angka kecil dari detik pertama
-   (pembangunan petak pertama); catat angkanya sebagai angka awal.
+2. Tekan `F` supaya overlay tampil, lalu tunggu sampai petak pertama selesai dimuat: jalan tampil di
+   bawah dan di depan mobil, dan `sejak mulai` berhenti naik. Baca `sejak mulai` sekali di sini dan
+   catat sebagai angka awal. Frame lambat sebelum titik ini adalah pemuatan awal, bukan perlintasan
+   batas petak, jadi tidak dihitung.
 3. Setir ke B mengikuti garis kuning dan HUD "Sisa … ke B", dengan kecepatan sekitar 80 km/j di ruas
    yang lurus. Rute naik dari Simpang Dago ke Terminal Dago sekitar 3,7 km.
 4. Sesudah HUD menulis "Sampai di B", putar balik dan kembali ke A di jalan yang sama (sekitar 7,4 km
@@ -74,7 +78,8 @@ Overlay `F` menampilkan: `FPS 59 · terlama 40 ms · >33 ms: 1 · sejak mulai: 3
 ### Langkah 3: menilai dan mencatat
 
 - **Lulus** kalau rata-rata catatan `FPS` ≥ 90% FPS dasar **dan** `sejak mulai` di akhir dikurangi
-  angka awal dari langkah 2 sama dengan 0.
+  angka awal dari langkah 2 sama dengan 0. Ini satu-satunya aturan lulus gerbang; `HANDOFF.md` dan
+  handoff sprint merujuk ke sini.
 - Tulis semua angka (FPS dasar, tiap catatan FPS, angka awal dan akhir `sejak mulai`, tempat frame
   lambat) di `docs/superpowers/evaluations/2026-12-05-peta-nyata-fps.md`, lalu kirim ke sesi Mac.
 - **Gagal:** batasnya tidak dinaikkan. Pembangunan mesh petak dipindah ke Web Worker sebagai task

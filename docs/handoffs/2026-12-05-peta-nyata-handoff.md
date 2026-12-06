@@ -1,13 +1,13 @@
 # Handoff: Peta nyata (real-world map driving), sprint 1
 
 **Date:** 2026-12-05
-**Branch:** `feat/peta-nyata` in setengah-kopling, HEAD `829be24` (clean, not pushed). kemudipeta `master` at `cfe6f42` (local only, no remote).
+**Branch:** `feat/peta-nyata` in setengah-kopling, HEAD `650ed00` plus the Task 12 fix round (not pushed). kemudipeta `master` at `cfe6f42` (local only, no remote).
 **Session:** 1 stopped after Task 10 (2026-12-05). Session 2 (2026-12-06) finished Tasks 11 and 12; the final whole-branch review remains.
-**Phase status:** all 12 tasks implemented. Tag `peta-nyata-code-complete` comes after the final review; `peta-nyata-complete` waits for the owner's FPS gate on Windows.
+**Phase status:** all 12 tasks implemented; Task 12 is in review. Tag `peta-nyata-code-complete` comes after the final review; `peta-nyata-complete` waits for the owner's FPS gate on Windows.
 
 ---
 
-## Completed (every task passed task review and browser QA)
+## Completed (Tasks 0–11 passed task review and browser QA; Task 12 is in review, its FPS gate is the owner's)
 
 | Task | What | Commits |
 |---|---|---|
@@ -21,9 +21,9 @@
 | 9 | Tile streamer, tile meshes (draped, time-boxed build), minimap, Mulai starts a map | `9d8f7ce`, `81712ca`, `1f80343`, `0187a9f` |
 | 10 | Route guide in the HUD, yellow route line, B marker, D2/D3 from T9 | `9709fda`, `e1eac54`, `864fb2e`, `829be24` |
 | 11 | Live tiles beyond the pack (cache, then Overpass + Terrarium), smooth stop at the map edge | `ec2fcf9`, `d7370e3`, `f82538d` |
-| 12 | Dago sample pack as a built-in list entry, cumulative `>33 ms` count in the FPS overlay, integration smoke, owner gate steps | see `git log` after `f82538d` |
+| 12 (in review, gate pending) | Dago sample pack as a built-in list entry, cumulative `>33 ms` count in the FPS overlay, integration smoke, owner gate steps | `6e4a7ef`, `650ed00`, fix round 1 |
 
-Tests: `npm test` passes 646/646 at `829be24`.
+Tests: `npm test` passes 646/646 at `829be24` and 694/694 at `650ed00` (the Task 12 report has the count after fix round 1).
 
 ## Not started
 
@@ -60,7 +60,7 @@ Tests: `npm test` passes 646/646 at `829be24`.
 
 ## Waiting on the owner
 
-1. **FPS gate on the Windows PC** (`tests/smoke-peta-nyata.md` Part B): baseline on the roundabout, then Dago A → B → A at about 80 km/h with the `F` overlay. Pass: average FPS ≥ 90% of the baseline and the `sejak mulai` count stays 0. Write the numbers in `docs/superpowers/evaluations/2026-12-05-peta-nyata-fps.md`.
+1. **FPS gate on the Windows PC** (`tests/smoke-peta-nyata.md` Part B): baseline on the roundabout, then Dago A → B → A at about 80 km/h with the `F` overlay. Pass: average FPS ≥ 90% of the baseline, and the `sejak mulai` reading at the end of the lap minus the reading taken once the first tiles are in (just after Mulai) equals 0; start-up frames are not tile crossings. Steps: `tests/smoke-peta-nyata.md` Part B. Write the numbers in `docs/superpowers/evaluations/2026-12-05-peta-nyata-fps.md`.
 2. Install a multi-tile Drive AC track in Content Manager and check that the car spawns at A on the road.
 3. In normal Chrome, confirm real popup blocking and a delayed download for "Drive in Setengah Kopling".
 4. Still from the cockpit sprint: the Windows FPS result before tagging `kokpit-complete`.

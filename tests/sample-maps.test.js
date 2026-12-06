@@ -1,11 +1,11 @@
 // Paket contoh bawaan (Task 12): entri "Dago" di daftar peta yang tidak disimpan di IndexedDB.
-// Daftarnya muncul walau store kosong; Mulai mengambil assets/maps/dago.peta.zip lewat fetch dan
-// membacanya dengan openPack (readPack). Id lain tetap ke store yang asli.
+// Daftarnya muncul walau store kosong atau gagal (listAll); Mulai mengambil assets/maps/dago.peta.zip
+// lewat fetch dan membacanya dengan openPack (readPack). Id lain tetap ke store yang asli.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { SAMPLE_PACKS, isSamplePackId, withSamplePacks } from '../src/sample-maps.js'
+import { SAMPLE_PACKS, withSamplePacks } from '../src/sample-maps.js'
 import { openPack } from '../src/map-pack.js'
 import { createMapSession } from '../src/map-session.js'
 
@@ -37,9 +37,6 @@ function fakeStore(rows = []) {
 test('the Dago sample is a built-in entry with a relative url under assets/maps', () => {
   assert.ok(DAGO, 'Dago is listed')
   assert.equal(DAGO.url, 'assets/maps/dago.peta.zip')
-  assert.ok(isSamplePackId(DAGO.id))
-  assert.equal(isSamplePackId('lq1x2y3abc'), false, 'a saved pack id is not a sample id')
-  assert.equal(isSamplePackId(undefined), false)
 })
 
 test('the shipped dago.peta.zip opens, is named Dago, and matches the listed tile count', () => {
@@ -59,18 +56,32 @@ test('the Dago route runs from Simpang Dago to Terminal Dago and is 3 to 6 km lo
   assert.ok(index.route.lengthM >= 3000 && index.route.lengthM <= 6000, `length ${index.route.lengthM}`)
 })
 
-test('listPacks shows the sample first even when the store is empty', async () => {
+test('listAll shows the sample first even when the store is empty', async () => {
   const store = withSamplePacks(fakeStore([]), { fetch: fakeFetch() })
-  const rows = await store.listPacks()
+  const { rows, error } = await store.listAll()
+  assert.equal(error, null)
   assert.equal(rows.length, SAMPLE_PACKS.length)
   assert.deepEqual(rows[0], { id: DAGO.id, name: 'Dago', created: '', tiles: DAGO.tiles, sample: true })
 })
 
-test('listPacks keeps the saved packs after the samples, in the store\'s order', async () => {
+test('listAll keeps the saved packs after the samples, in the store\'s order', async () => {
   const saved = [{ id: 'b', name: 'Baru', created: '2026-12-06', tiles: 3 }, { id: 'a', name: 'Lama', created: '2026-12-01', tiles: 2 }]
-  const rows = await withSamplePacks(fakeStore(saved), { fetch: fakeFetch() }).listPacks()
+  const { rows } = await withSamplePacks(fakeStore(saved), { fetch: fakeFetch() }).listAll()
   assert.deepEqual(rows.map((r) => r.id), [DAGO.id, 'b', 'a'])
   assert.equal(rows[1].sample, undefined, 'a saved pack is not marked as a sample')
+})
+
+test('listAll still lists the sample when the store cannot be read, and hands back the store error', async () => {
+  const blocked = new Error('IndexedDB blocked by another tab')
+  const base = { ...fakeStore([]), listPacks: async () => { throw blocked } }
+  const { rows, error } = await withSamplePacks(base, { fetch: fakeFetch() }).listAll()
+  assert.deepEqual(rows.map((r) => r.id), [DAGO.id])
+  assert.equal(error, blocked)
+})
+
+test('listPacks stays the store\'s own list of saved packs', async () => {
+  const base = fakeStore([])
+  assert.equal(withSamplePacks(base, { fetch: fakeFetch() }).listPacks, base.listPacks)
 })
 
 test('loadPack on the sample id fetches the zip and returns index and tiles without touching the store', async () => {
@@ -110,6 +121,12 @@ test('a sample the server does not serve fails with an Indonesian message naming
 test('a network failure while fetching the sample gets an Indonesian message', async () => {
   const offline = async () => { throw new TypeError('Failed to fetch') }
   const store = withSamplePacks(fakeStore([]), { fetch: offline })
+  await assert.rejects(store.loadPack(DAGO.id), { message: 'Peta contoh Dago tidak bisa diambil dari server.' })
+})
+
+test('a body that fails to arrive gets the same Indonesian message as a network failure', async () => {
+  const dropped = async () => ({ ok: true, status: 200, arrayBuffer: async () => { throw new TypeError('network error') } })
+  const store = withSamplePacks(fakeStore([]), { fetch: dropped })
   await assert.rejects(store.loadPack(DAGO.id), { message: 'Peta contoh Dago tidak bisa diambil dari server.' })
 })
 

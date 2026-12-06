@@ -42,11 +42,18 @@ function packRow(p, onStart) {
   return li;
 }
 
+/** The store's list as {rows, error}: listAll keeps the samples listed when IndexedDB fails (sample-maps.js). */
+async function listRows(store) {
+  if (store.listAll) return store.listAll();
+  return { rows: await store.listPacks(), error: null };
+}
+
+/** Draws every row it got, then throws a store error so the caller shows it under the list. */
 async function renderList(ui) {
-  const packs = await ui.store.listPacks();
-  ui.list.replaceChildren(...packs.map(p => packRow(p, ui.onStart)));
-  ui.list.classList.toggle('hidden', packs.length === 0);
-  ui.empty.classList.toggle('hidden', packs.length > 0);
+  const { rows, error } = await listRows(ui.store);
+  ui.list.replaceChildren(...rows.map(p => packRow(p, ui.onStart)));
+  ui.list.classList.toggle('hidden', rows.length === 0);
+  if (error) throw error;
 }
 
 /** Reads, checks and saves one file. The roundabout keeps running whatever happens here. */
@@ -102,7 +109,7 @@ export function initMapMenu({ toast, store = mapStore, onStart = null }) {
   const $ = id => document.getElementById(id);
   const ui = {
     toast, store, onStart,
-    button: $('btnOpenMap'), input: $('mapFile'), errorLine: $('mapError'), list: $('mapList'), empty: $('mapEmpty'),
+    button: $('btnOpenMap'), input: $('mapFile'), errorLine: $('mapError'), list: $('mapList'),
   };
   ui.button.onclick = () => ui.input.click();
   ui.input.onchange = () => { openFirst(ui, ui.input.files).finally(() => { ui.input.value = ''; }); };

@@ -3,8 +3,9 @@
 //   PLAYWRIGHT_CORE=/path/ke/node_modules/playwright-core node tests/smoke-peta-nyata.mjs
 // Opsi env: SK_URL (bawaan http://localhost:8765/), OUT (folder bukti, bawaan .playwright-mcp/task12).
 // Lewat titik masuk nyata: klik "Mulai Dago" di menu, lalu teleport tiap 50 m sepanjang session.route
-// dan tunggu petaknya sebelum roadQuery. Menegaskan (a) zona road di tiap titik, (b) beda tinggi A–B
-// ≥ 20 m, (c) petak siap ≤ 30, (d) HUD "Sampai di B"; lalu Esc dan skenario bundaran pertama dari menu.
+// dan tunggu petaknya sebelum roadQuery. Menegaskan (a) zona road di tiap titik, (b) car.y naik
+// ≥ 20 m dari A ke B, (c) petak siap ≤ 30, (d) HUD "Sampai di B"; lalu Esc dan skenario bundaran
+// pertama dari menu. Terakhir: dengan IndexedDB yang gagal dibuka, Dago tetap terdaftar.
 import { createRequire } from 'node:module'
 import fs from 'node:fs'
 
@@ -90,52 +91,85 @@ async function roundaboutAfter(page) {
   await page.waitForTimeout(1500)
   return page.evaluate(() => ({
     worldId: window.__sim.world.id, map: window.__sim.map, examRunning: !!window.__sim.exam,
-    instruction: document.getElementById('instrMain').textContent, routeTextShown: !document.getElementById('instrSub').classList.contains('hidden'),
+    instruction: document.getElementById('instrMain').textContent, examInstruction: window.__sim.exam?.instruction() ?? null,
+    routeTextShown: !document.getElementById('instrSub').classList.contains('hidden'),
     menuHidden: document.getElementById('menu').classList.contains('hidden'),
   }))
+}
+
+/** A fresh context (empty IndexedDB), HTTP cache off over CDP, page errors collected into `errors`. */
+async function openPage(browser, errors, initScript = null) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+  if (initScript) await ctx.addInitScript(initScript)
+  const page = await ctx.newPage()
+  page.on('pageerror', (e) => errors.push(String(e).slice(0, 300)))
+  // The browser asks for /favicon.ico on its own and the repo has none; that 404 is not the app's.
+  page.on('console', (m) => {
+    if (m.type() === 'error' && !m.location().url.endsWith('/favicon.ico')) errors.push(`${m.text().slice(0, 300)} @ ${m.location().url}`)
+  })
+  const cdp = await ctx.newCDPSession(page)
+  await cdp.send('Network.clearBrowserCache')
+  await cdp.send('Network.setCacheDisabled', { cacheDisabled: true })
+  await page.goto(SK_URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => !!window.__sim, null, { timeout: 30000 })
+  return page
+}
+
+/** Walks the Dago route and checks (a)–(d); returns the walk for smoke.json. */
+async function driveDago(page, results) {
+  const route = await page.evaluate(() => ({ xz: [...window.__sim.map.route], lonlat: window.__sim.map.routeLonLat }))
+  const walk = await page.evaluate(walkRoute, { stepM: STEP_M, pts: walkPoints(route.xz, route.lonlat, STEP_M) })
+  await page.screenshot({ path: `${OUT}/02-dago-at-b.png` })
+  const climb = walk.b.heightAt - walk.a.heightAt
+  const carRise = walk.b.carY - walk.a.carY
+  check(results, '(a) every route point is road', walk.nonRoad.length === 0 && walk.unsettled.length === 0, { zones: walk.zones, nonRoad: walk.nonRoad, unsettled: walk.unsettled })
+  check(results, '(b) car.y rises at least 20 m from A to B', carRise >= MIN_CLIMB_M, { a: walk.a, b: walk.b, carYRiseM: +carRise.toFixed(1), heightAtRiseM: +climb.toFixed(1) })
+  check(results, '(c) ready tiles never above 30', walk.maxReady <= MAX_READY, { maxReady: walk.maxReady, maxTracked: walk.maxTracked })
+  check(results, '(d) HUD reaches Sampai di B', walk.hud.route === 'Sampai di B', { hud: walk.hud, toasts: walk.toasts })
+  return walk
+}
+
+/** IndexedDB that cannot be opened: the Dago sample is still listed and the store error shows. */
+async function blockedStoreCheck(browser, results) {
+  const errors = []
+  const page = await openPage(browser, errors, () => {
+    IDBFactory.prototype.open = () => { throw new DOMException('blocked for the smoke', 'InvalidStateError') }
+  })
+  await page.waitForFunction(() => !document.getElementById('mapError').classList.contains('hidden'), null, { timeout: 10000 })
+  const seen = await page.evaluate(() => ({
+    rows: [...document.querySelectorAll('#mapList li')].map((li) => li.innerText), error: document.getElementById('mapError').textContent,
+  }))
+  check(results, 'Dago stays listed when IndexedDB fails, with the store error shown', seen.rows.some((r) => /Dago/.test(r) && /contoh/.test(r)) && seen.error !== '', seen)
+  await page.context().close()
+}
+
+async function runChecks(browser, results) {
+  const errors = []
+  const page = await openPage(browser, errors)
+  const row = await page.locator('#mapList li', { hasText: 'Dago' }).first().innerText()
+  check(results, 'Dago is listed with IndexedDB empty', /Dago/.test(row) && /contoh/.test(row), { row })
+  const started = await startDago(page, results)
+  await page.keyboard.press('KeyF')
+  await page.waitForTimeout(600)
+  const fps = await page.locator('#fps').innerText()
+  check(results, 'FPS overlay shows the count since the drive started', /· sejak mulai: \d+$/.test(fps), { fps })
+  await page.screenshot({ path: `${OUT}/01-dago-start.png` })
+  const walk = await driveDago(page, results)
+  const scn = await roundaboutAfter(page)
+  await page.screenshot({ path: `${OUT}/03-roundabout-after.png` })
+  const examShown = scn.instruction !== '' && scn.instruction === scn.examInstruction
+  check(results, 'roundabout scenario runs after the map', scn.worldId === 'roundabout' && scn.map === null && scn.examRunning && examShown && scn.menuHidden && !scn.routeTextShown, scn)
+  check(results, 'no page errors', errors.length === 0, { errors })
+  await blockedStoreCheck(browser, results)
+  fs.writeFileSync(`${OUT}/smoke.json`, JSON.stringify({ when: new Date().toISOString(), started, walk, results }, null, 1))
 }
 
 async function main() {
   fs.mkdirSync(OUT, { recursive: true })
   const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] })
   const results = []
-  const errors = []
   try {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
-    const page = await ctx.newPage()
-    page.on('pageerror', (e) => errors.push(String(e).slice(0, 300)))
-    // The browser asks for /favicon.ico on its own and the repo has none; that 404 is not the app's.
-    page.on('console', (m) => {
-      if (m.type() === 'error' && !m.location().url.endsWith('/favicon.ico')) errors.push(`${m.text().slice(0, 300)} @ ${m.location().url}`)
-    })
-    const cdp = await ctx.newCDPSession(page)
-    await cdp.send('Network.clearBrowserCache')
-    await cdp.send('Network.setCacheDisabled', { cacheDisabled: true })
-    await page.goto(SK_URL, { waitUntil: 'load' })
-    await page.waitForFunction(() => !!window.__sim, null, { timeout: 30000 })
-    const row = await page.locator('#mapList li', { hasText: 'Dago' }).first().innerText()
-    check(results, 'Dago is listed with IndexedDB empty', /Dago/.test(row) && /contoh/.test(row), { row })
-    const started = await startDago(page, results)
-    await page.keyboard.press('KeyF')
-    await page.waitForTimeout(600)
-    const fps = await page.locator('#fps').innerText()
-    check(results, 'FPS overlay shows the count since the drive started', /· sejak mulai: \d+$/.test(fps), { fps })
-    await page.screenshot({ path: `${OUT}/01-dago-start.png` })
-    const route = await page.evaluate(() => ({ xz: [...window.__sim.map.route], lonlat: window.__sim.map.routeLonLat }))
-    const pts = walkPoints(route.xz, route.lonlat, STEP_M)
-    const walk = await page.evaluate(walkRoute, { stepM: STEP_M, pts })
-    await page.screenshot({ path: `${OUT}/02-dago-at-b.png` })
-    const climb = walk.b.heightAt - walk.a.heightAt
-    check(results, '(a) every route point is road', walk.nonRoad.length === 0 && walk.unsettled.length === 0, { zones: walk.zones, nonRoad: walk.nonRoad, unsettled: walk.unsettled })
-    check(results, '(b) A to B climbs at least 20 m', Math.abs(climb) >= MIN_CLIMB_M, { a: walk.a, b: walk.b, climbM: +climb.toFixed(1), carYDeltaM: +(walk.b.carY - walk.a.carY).toFixed(1) })
-    check(results, '(c) ready tiles never above 30', walk.maxReady <= MAX_READY, { maxReady: walk.maxReady, maxTracked: walk.maxTracked })
-    check(results, '(d) HUD reaches Sampai di B', walk.hud.route === 'Sampai di B', { hud: walk.hud, toasts: walk.toasts })
-    const scn = await roundaboutAfter(page)
-    await page.screenshot({ path: `${OUT}/03-roundabout-after.png` })
-    check(results, 'roundabout scenario runs after the map', scn.worldId === 'roundabout' && scn.map === null && scn.examRunning && scn.instruction !== '' && !scn.routeTextShown, scn)
-    check(results, 'no page errors', errors.length === 0, { errors })
-    const report = { when: new Date().toISOString(), started, walk: { ...walk, nonRoad: walk.nonRoad.length }, results }
-    fs.writeFileSync(`${OUT}/smoke.json`, JSON.stringify({ ...report, walk }, null, 1))
+    await runChecks(browser, results)
   } finally {
     await browser.close()
   }
