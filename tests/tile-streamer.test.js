@@ -254,3 +254,126 @@ test('constructor and update refuse bad input', () => {
   const streamer = new TileStreamer({ world, loadTile })
   assert.throws(() => streamer.update(Number.NaN, 0), /update/)
 })
+
+// --- Task 11: petak live di luar paket ----------------------------------------------
+
+/** Jam palsu untuk jeda coba ulang. */
+function fakeClock(start = 1_000_000) {
+  let t = start
+  return { now: () => t, advance: (ms) => { t += ms } }
+}
+
+/** Selesaikan semua pemuatan lokal (paket/cache) yang menunggu, tanpa menyentuh yang live. */
+async function settleLocal(local) {
+  for (let guard = 0; guard < 500 && local.pending.size > 0; guard++) {
+    local.pending.values().next().value.resolve()
+    await flush()
+  }
+}
+
+test('live loader failure marks missing and retries no sooner than 30 s', async () => {
+  const local = deferredLoader((key) => (key === KEY_C ? tileFor(key) : null))
+  const live = deferredLoader()
+  const clock = fakeClock()
+  const { world, streamer } = streamerWith(local, { loadLive: live.loadTile, now: clock.now })
+  const errors = []
+  streamer.onError((key) => errors.push(key))
+  streamer.update(0, 0)
+  await settleLocal(local)
+  const expected = keysWithin(world, 0, 0, 900).filter((k) => k !== KEY_C)
+  assert.ok(live.calls.length > 0, 'petak yang tidak ada di paket/cache diminta live')
+  assert.equal(live.calls.includes(KEY_C), false, 'petak paket tidak diminta live')
+  for (let guard = 0; guard < 50 && live.pending.size > 0; guard++) {
+    live.pending.values().next().value.reject(new Error('offline'))
+    await flush()
+    await settleLocal(local)
+  }
+  for (const key of expected) assert.equal(streamer.status(key), 'missing', `${key} missing sesudah live gagal`)
+  assert.deepEqual([...live.calls].sort(), [...expected].sort(), 'tiap petak diminta live sekali')
+  assert.ok(errors.length > 0, 'kegagalan live dilaporkan lewat onError')
+
+  clock.advance(29_999)
+  for (let k = 0; k < 5; k++) streamer.update(0, 0)
+  await settleLocal(local)
+  assert.equal(live.calls.length, expected.length, 'belum 30 s: tidak ada permintaan ulang')
+  for (const key of expected) assert.equal(streamer.status(key), 'missing')
+
+  clock.advance(1)
+  streamer.update(0, 0)
+  await settleLocal(local)
+  assert.ok(live.calls.length > expected.length, 'sesudah 30 s petak missing diminta lagi')
+  assert.equal(streamer.status(live.calls.at(-1)), 'loading', 'selama dicoba ulang statusnya loading')
+})
+
+test('a missing tile from a live loader that answered null also waits 30 s before a retry', async () => {
+  const local = deferredLoader(() => null)
+  const live = deferredLoader(() => null)
+  const clock = fakeClock()
+  const { streamer } = streamerWith(local, { loadLive: live.loadTile, now: clock.now })
+  streamer.update(0, 0)
+  for (let guard = 0; guard < 100 && (local.pending.size > 0 || live.pending.size > 0); guard++) {
+    await settleLocal(local)
+    if (live.pending.size > 0) live.pending.values().next().value.resolve()
+    await flush()
+  }
+  assert.equal(streamer.status(KEY_C), 'missing')
+  const asked = live.calls.length
+  for (let k = 0; k < 5; k++) streamer.update(0, 0)
+  await flush()
+  assert.equal(live.calls.length, asked, 'tidak ada badai permintaan')
+  clock.advance(30_000)
+  streamer.update(0, 0)
+  await settleLocal(local)
+  assert.ok(live.calls.length > asked)
+})
+
+test('live tile is added and ready; live loads never exceed 2 at once', async () => {
+  const local = deferredLoader(() => null)
+  const live = deferredLoader()
+  const { world, streamer } = streamerWith(local, { loadLive: live.loadTile })
+  const ready = []
+  streamer.onReady((tile) => ready.push(tile.key))
+  streamer.update(0, 0)
+  await settleLocal(local)
+  assert.equal(streamer.status(KEY_C), 'loading', 'menunggu live: loading')
+  assert.equal(live.pending.size, 2, 'dua pemuatan live berjalan')
+  assert.equal(live.calls[0], KEY_C, 'petak di bawah mobil lebih dulu')
+  await settleAll(live)
+  assert.equal(live.maxInFlight, 2)
+  const expected = keysWithin(world, 0, 0, 900)
+  for (const key of expected) assert.equal(streamer.status(key), 'ready')
+  assert.deepEqual([...ready].sort(), [...expected].sort())
+})
+
+test('pack and cache loads never wait behind slow live loads', async () => {
+  const east = tileKey(16, TX + 1, TY)
+  const local = deferredLoader((key) => (key === KEY_C || key === east ? null : tileFor(key)))
+  const live = deferredLoader()   // tidak pernah diselesaikan: server lambat
+  const { world, streamer } = streamerWith(local, { loadLive: live.loadTile })
+  streamer.update(0, 0)
+  await settleLocal(local)
+  assert.deepEqual([...live.calls].sort(), [KEY_C, east].sort(), 'dua petak menunggu live')
+  const localKeys = keysWithin(world, 0, 0, 900).filter((k) => k !== KEY_C && k !== east)
+  for (const key of localKeys) assert.equal(streamer.status(key), 'ready', `${key} dari paket/cache tidak tertahan`)
+  assert.equal(local.maxInFlight, 2, 'pemuatan lokal tetap paling banyak 2 sekaligus')
+})
+
+test('a live tile that finishes after the car left the drop radius is not added', async () => {
+  const local = deferredLoader(() => null)
+  const live = deferredLoader()
+  const { world, streamer } = streamerWith(local, { loadLive: live.loadTile })
+  streamer.update(0, 0)
+  await settleLocal(local)
+  streamer.update(5000, 0)
+  live.pending.get(KEY_C).resolve()
+  await flush()
+  assert.equal(world.hasTile(KEY_C), false)
+  assert.notEqual(streamer.status(KEY_C), 'loading')
+})
+
+test('constructor refuses a loadLive or now that is not a function', () => {
+  const world = new RealWorld(INDEX)
+  const loadTile = async () => null
+  assert.throws(() => new TileStreamer({ world, loadTile, loadLive: 'x' }), /loadLive/)
+  assert.throws(() => new TileStreamer({ world, loadTile, now: 5 }), /now/)
+})

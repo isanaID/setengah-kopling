@@ -232,3 +232,75 @@ test('launcher: a pack that fails to load after being overtaken stays quiet', as
   calls[1].reject(new Error('IndexedDB rusak'))
   await assert.rejects(again, /IndexedDB rusak/, 'galat mulai yang masih berlaku dilempar')
 })
+
+// --- Task 11: petak live di luar paket, disimpan ke cache --------------------------------
+
+/** Penyimpan petak palsu (pengganti mapStore.getTile/putTile, yang hanya jalan di browser). */
+function fakeStore() {
+  const saved = new Map()
+  return {
+    saved,
+    getTile: async (key) => saved.get(key) ?? null,
+    putTile: async (tile) => { saved.set(tile.key, tile) },
+  }
+}
+
+test('live tile is cached and the second load comes from cache', async () => {
+  const store = fakeStore()
+  const asked = []
+  const liveTile = async (key) => { asked.push(key); return key === KEY_EAST ? tileFor(key) : null }
+  const deps = { index: INDEX, tiles: new Map([[KEY_C, tileFor(KEY_C)]]), getTile: store.getTile, putTile: store.putTile, liveTile }
+
+  const first = createMapSession(deps)
+  first.streamer.update(first.start.x, first.start.z)
+  await settle(first.streamer)
+  assert.equal(first.streamer.status(KEY_EAST), 'ready', 'petak di luar paket datang live')
+  assert.equal(asked.includes(KEY_C), false, 'petak paket tidak diminta live')
+  assert.equal(asked.filter((k) => k === KEY_EAST).length, 1)
+  assert.equal(store.saved.get(KEY_EAST)?.key, KEY_EAST, 'petak live disimpan lewat putTile')
+  assert.equal(store.saved.size, 1, 'hanya petak live yang berhasil disimpan')
+  first.dispose()
+
+  const second = createMapSession(deps)
+  second.streamer.update(second.start.x, second.start.z)
+  await settle(second.streamer)
+  assert.equal(second.streamer.status(KEY_EAST), 'ready')
+  assert.equal(asked.filter((k) => k === KEY_EAST).length, 1, 'pemuatan kedua dari cache, bukan live')
+  second.dispose()
+})
+
+test('a cache that cannot save a live tile still drives on it', async () => {
+  const errors = []
+  const session = createMapSession({
+    index: INDEX, tiles: new Map([[KEY_C, tileFor(KEY_C)]]), getTile: async () => null,
+    putTile: async () => { throw new Error('kuota penuh') }, liveTile: async (key) => (key === KEY_EAST ? tileFor(key) : null),
+    onSaveError: (key, err) => errors.push([key, err.message]),
+  })
+  session.streamer.update(session.start.x, session.start.z)
+  await settle(session.streamer)
+  assert.equal(session.streamer.status(KEY_EAST), 'ready')
+  assert.deepEqual(errors, [[KEY_EAST, 'kuota penuh']])
+  session.dispose()
+})
+
+test('without a live loader a tile outside pack and cache stays missing', async () => {
+  const session = createMapSession({ index: INDEX, tiles: new Map([[KEY_C, tileFor(KEY_C)]]), getTile: async () => null })
+  session.streamer.update(session.start.x, session.start.z)
+  await settle(session.streamer)
+  assert.equal(session.streamer.status(KEY_EAST), 'missing')
+  session.dispose()
+})
+
+test('launcher passes the live loader and putTile to its sessions', async () => {
+  const store = fakeStore()
+  const launcher = createMapLauncher({
+    loadPack: async () => ({ index: INDEX, tiles: new Map() }),
+    getTile: store.getTile, putTile: store.putTile, liveTile: async (key) => tileFor(key),
+    setWorld, roundabout: ROUNDABOUT_WORLD, view: { setWorld: () => {} }, onDrive: () => {},
+  })
+  const session = await launcher.start('live')
+  assert.ok(session, 'titik awal datang live, sesi berjalan')
+  assert.equal(session.streamer.status(KEY_C), 'ready')
+  assert.equal(store.saved.has(KEY_C), true)
+  launcher.end()
+})

@@ -290,3 +290,31 @@ test('verge answers name the road whose verge it is', () => {
   assert.equal(q.road.name, NAME_A)
   near(q.lat, -4.0, 0.1, 'lat bahu selatan')
 })
+
+// --- Task 11: ujung peta -------------------------------------------------------------
+
+/** Titik sesi di batas timur petak A (garis tengah jalan A), lalu digeser dx meter. */
+const eastBorderA = (w, dx = 0) => {
+  const [x, z] = w.toSession(lonLatIn(KEY_A, 1, 0.5))
+  return [x + dx, z]
+}
+
+test('edgeAhead is true when the point 8 m ahead is in a missing tile', () => {
+  const w = worldWith(TILE_A)
+  const EAST = Math.PI / 2   // maju = (sin h, cos h): h = π/2 menuju +x (timur)
+  const [x7, z] = eastBorderA(w, -7)
+  const [x9] = eastBorderA(w, -9)
+  assert.equal(w.edgeAhead(x7, z, EAST), true, '7 m dari batas, titik 8 m di depan sudah di petak B')
+  assert.equal(w.edgeAhead(x9, z, EAST), false, '9 m dari batas, titik 8 m di depan masih di petak A')
+  assert.equal(w.edgeAhead(x7, z, -EAST), false, 'menghadap barat, depannya petak A')
+  assert.equal(w.edgeAhead(x9, z, EAST, 10), true, 'lookM dipakai')
+  w.addTile(TILE_B)
+  assert.equal(w.edgeAhead(x7, z, EAST), false, 'sesudah petak B dimuat tidak ada tepi')
+})
+
+test('keyAhead names the tile under the point lookM ahead', () => {
+  const w = worldWith(TILE_A)
+  const [x, z] = eastBorderA(w, -7)
+  assert.equal(w.keyAhead(x, z, Math.PI / 2, 8), KEY_B)
+  assert.equal(w.keyAhead(x, z, Math.PI / 2, 2), KEY_A)
+})

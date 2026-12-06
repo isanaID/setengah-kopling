@@ -19,6 +19,9 @@ import { createMapLauncher } from './map-session.js';
 import { haltMessage, createPoseKeeper, simulateOrHalt } from './sim-halt.js';
 import { drawMinimap } from './minimap.js';
 import { createRouteHud } from './route-hud.js';
+import { createLiveTileLoader } from './live-tiles.js';
+import { edgeGuard } from './map-edge.js';
+import { createSources, browserDecodeImage } from '../vendor/peta-inti/index.js';
 
 const $ = id => document.getElementById(id);
 const SETTINGS_KEY = 'setengah-kopling.settings.v1';
@@ -160,12 +163,23 @@ function driveMap(session) {
   showDriveHud();
 }
 
+// Tiles beyond the pack: cache (mapStore), then live from Overpass + Terrarium, saved to the cache.
+// One sources object for the page, so its Overpass queue (one request at a time, ≥ 1 s apart) and
+// Terrarium cache are shared by every map session.
+const liveTile = createLiveTileLoader(createSources({ fetch, decodeImage: browserDecodeImage }));
+
 // The latest choice wins: a scenario or another map started while a pack or its first tile is
 // still loading makes the pending map start give up (map-session.js).
 const maps = createMapLauncher({
-  loadPack: mapStore.loadPack, getTile: mapStore.getTile,
+  loadPack: mapStore.loadPack, getTile: mapStore.getTile, putTile: mapStore.putTile, liveTile,
   setWorld, roundabout: ROUNDABOUT_WORLD, view, onDrive: driveMap,
 });
+
+/** Map edge guard for this step (map-edge.js): slow down and stop before a tile that is not ready. */
+function mapEdge() {
+  const s = maps.session;
+  return s ? edgeGuard(s.world, key => s.streamer.status(key), car) : null;
+}
 
 /** Back to the roundabout world: drop any map session and its tile meshes. */
 function endMap() { maps.end(); routeHud.stop(); }
@@ -183,7 +197,8 @@ async function startMap(id) {
 /**
  * An error inside a frame (NaN or an off-map position, or any simulate bug) stops the car instead
  * of the frame loop: the wheel lets go and the scene keeps drawing. A broken pose goes back to the
- * last finite one so the cockpit stays in view. The full edge stop is Task 11.
+ * last finite one so the cockpit stays in view. The map edge itself is not an error: mapEdge()
+ * stops the car before a tile that is not ready.
  */
 function haltOnWorldError(e) {
   console.error(e);
@@ -446,10 +461,12 @@ function simulate(inp, dt) {
   }
 
   const q = roadQuery(car.x, car.z);
-  const drag = SURFACE_DRAG[q.zone] ?? 0;
-  car.update(dt, { ...inp, wheelRangeDeg: settings.range }, drag);
+  const edge = mapEdge();   // null off the map
+  const drag = Math.max(SURFACE_DRAG[q.zone] ?? 0, edge?.drag ?? 0);
+  car.update(dt, { ...inp, wheelRangeDeg: settings.range }, drag, edge);
   maps.session?.streamer.update(car.x, car.z);   // async loads; meshes are built one per frame in render.js
   showDrivetrainEvents();
+  if (edge?.message) warn(edge.message);   // re-armed every frame at the map edge
   if (gate.isBlocked) warn(LEVER_WARN);   // re-armed every frame while the lever sits in a refused gear
 
   // Central island: push the car back out (only worlds that have the roundabout island)

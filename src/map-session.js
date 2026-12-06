@@ -1,5 +1,6 @@
 // Satu sesi menyetir di paket peta: dunia RealWorld, pemuat petak bertahap, jalan minimap per
-// petak termuat, garis rute, dan pose awal mobil di titik A menghadap rute. main.js memasang
+// petak termuat, garis rute, dan pose awal mobil di titik A menghadap rute. Petak di luar paket
+// diambil dari cache, lalu live dari internet (Task 11) dan disimpan ke cache. main.js memasang
 // dunia dan streamer ini; render.js (lewat view.setWorld) membangun mesh petaknya, termasuk
 // garis rute kuning di jalan dari routeLonLat.
 // Murni: tanpa DOM dan three.js, dimuat di Node (tests/map-session.test.js).
@@ -44,19 +45,45 @@ export function routeLine(world, route) {
 }
 
 /**
- * @param {{index: object, tiles: Map<string, object>, getTile: (key: string) => Promise<object|null>}} pack
- *   index dan tiles dari mapStore.loadPack; getTile = mapStore.getTile (petak live, Task 11)
+ * Petak live: diambil liveTile lalu disimpan lewat putTile, supaya pemuatan berikutnya datang dari
+ * cache. Gagal menyimpan tidak membatalkan petaknya (mobil tetap bisa memakainya sekarang).
+ * @returns {((key: string) => Promise<object|null>)|null} null kalau tidak ada liveTile
+ */
+function liveLoader({ liveTile, putTile, onSaveError }) {
+  if (typeof liveTile !== 'function') return null
+  return async (key) => {
+    const tile = (await liveTile(key)) ?? null
+    if (tile?.key === key && typeof putTile === 'function') {
+      try {
+        await putTile(tile)
+      } catch (err) {
+        onSaveError(key, err)
+      }
+    }
+    return tile
+  }
+}
+
+const logSaveError = (key, err) => console.error(`Petak ${key} tidak bisa disimpan ke cache`, err)
+
+/**
+ * @param {{index: object, tiles: Map<string, object>, getTile: (key: string) => Promise<object|null>,
+ *   putTile?: (tile: object) => Promise<void>, liveTile?: (key: string) => Promise<object|null>,
+ *   onSaveError?: (key: string, err: Error) => void}} deps
+ *   index dan tiles dari mapStore.loadPack; getTile/putTile = cache petak live (mapStore);
+ *   liveTile = pembangun petak dari internet (live-tiles.js). Rantai: paket, cache, lalu live.
  * @returns {{name: string, world: RealWorld, streamer: TileStreamer, start: {x: number, z: number, h: number},
  *   route: Float64Array, routeLonLat: number[][], roads: Map<string, object[]>, dispose: () => void}}
  *   route: garis rute dalam meter sesi (minimap, panduan rute); routeLonLat: index.route.lonlat
  *   (garis rute di mesh petak); roads: kunci petak → polyline jalan minimap (meter sesi), diisi
  *   saat petak siap, dihapus saat dibuang.
  */
-export function createMapSession({ index, tiles, getTile }) {
+export function createMapSession({ index, tiles, getTile, putTile, liveTile, onSaveError = logSaveError }) {
   const world = new RealWorld(index)
   const start = routeStart(world, index.route)
   const loadTile = async (key) => tiles.get(key) ?? (await getTile(key)) ?? null
-  const streamer = new TileStreamer({ world, loadTile })
+  const loadLive = liveLoader({ liveTile, putTile, onSaveError })
+  const streamer = new TileStreamer({ world, loadTile, loadLive })
   const roads = new Map()
   const lonLatToSession = (lonLat) => world.toSession(lonLat)
   streamer.onReady((tile) => roads.set(tile.key, minimapRoads(tile, tileToSession(tileFrame(tile.key), lonLatToSession))))
@@ -85,8 +112,8 @@ async function packOrNull(loadPack, id, isLatest) {
  * Sesi baru dari paket: tampil di view, lalu menunggu petak di bawah titik awal.
  * @returns {Promise<{next: object, status: string}>} status whenSettled petak awal
  */
-async function openSession(pack, getTile, view) {
-  const next = createMapSession({ index: pack.index, tiles: pack.tiles, getTile })
+async function openSession(pack, store, view) {
+  const next = createMapSession({ index: pack.index, tiles: pack.tiles, ...store })
   next.streamer.onError((key, err) => console.error(`Petak ${key} tidak bisa dimuat`, err))
   view.setWorld('real', { streamer: next.streamer, route: next.routeLonLat })
   const { x, z } = next.start
@@ -99,12 +126,14 @@ async function openSession(pack, getTile, view) {
  * token, dan start() yang mendapati token berubah sesudah menunggu (paket atau petak di bawah A)
  * mundur dan membuang sesinya. Dunia aktif, view, dan kait menyetir diberikan dari luar (main.js).
  * @param {{ loadPack: (id: string) => Promise<{index: object, tiles: Map<string, object>}>,
- *   getTile: (key: string) => Promise<object|null>, setWorld: (world: object) => void, roundabout: object,
+ *   getTile: (key: string) => Promise<object|null>, putTile?: (tile: object) => Promise<void>,
+ *   liveTile?: (key: string) => Promise<object|null>, setWorld: (world: object) => void, roundabout: object,
  *   view: {setWorld: (kind: string, opts?: object) => void}, onDrive: (session: object) => void }} deps
  * @returns {{ start: (id: string) => Promise<object|null>, end: () => void, readonly session: object|null }}
  *   start() mengembalikan sesi yang disetir, atau null kalau sudah didahului pilihan lain.
  */
-export function createMapLauncher({ loadPack, getTile, setWorld, roundabout, view, onDrive }) {
+export function createMapLauncher({ loadPack, getTile, putTile, liveTile, setWorld, roundabout, view, onDrive }) {
+  const store = { getTile, putTile, liveTile }
   let token = 0
   let session = null
 
@@ -124,7 +153,7 @@ export function createMapLauncher({ loadPack, getTile, setWorld, roundabout, vie
     const isLatest = () => mine === token
     const pack = await packOrNull(loadPack, id, isLatest)
     if (!pack) return null
-    const { next, status } = await openSession(pack, getTile, view)
+    const { next, status } = await openSession(pack, store, view)
     if (!isLatest()) {
       next.dispose()
       return null

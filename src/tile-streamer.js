@@ -2,13 +2,19 @@
 // petak dalam loadRadiusM, terdekat dulu, paling banyak MAX_LOADS sekaligus, dan membuang petak
 // yang lewat dari dropRadiusM. Pemuatan async (loadTile mengembalikan Promise), jadi tidak
 // pernah memakan anggaran frame; update() sendiri hanya menghitung puluhan persegi petak.
+// Dua tahap (Task 11): loadTile lokal (paket, lalu cache), lalu loadLive (internet) untuk petak
+// yang tidak ada di sana. Tiap tahap punya MAX_LOADS slot sendiri, jadi petak lokal tidak pernah
+// menunggu di belakang pemuatan live yang lambat. Petak yang gagal live (null atau galat) jadi
+// missing dan baru diminta lagi sesudah LIVE_RETRY_MS.
 // Murni: tanpa DOM dan three.js, dimuat di Node (tests/tile-streamer.test.js).
 import { TILE_Z, lonLatToTile, parseKey, tileKey, tileToLonLat } from '../vendor/peta-inti/index.js'
 
 export const LOAD_RADIUS_M = 900
 export const DROP_RADIUS_M = 1300
-/** Pemuatan yang boleh berjalan bersamaan. */
+/** Pemuatan yang boleh berjalan bersamaan, per tahap (lokal dan live masing-masing). */
 export const MAX_LOADS = 2
+/** Jeda paling cepat sebelum petak yang gagal dimuat live diminta lagi (ms). */
+export const LIVE_RETRY_MS = 30000
 
 const LAST_TILE = 2 ** TILE_Z - 1
 const clampTile = (v) => Math.min(LAST_TILE, Math.max(0, Math.floor(v)))
@@ -19,14 +25,25 @@ const isFiniteNumber = (v) => typeof v === 'number' && Number.isFinite(v)
  * missing: loadTile memberi null, gagal, atau petaknya rusak; juga petak yang belum pernah diminta.
  */
 
-function checkOptions({ world, loadTile, loadRadiusM, dropRadiusM }) {
+function checkOptions({ world, loadTile, loadLive, now, loadRadiusM, dropRadiusM }) {
   const worldOk = world && typeof world.addTile === 'function' && typeof world.removeTile === 'function'
     && typeof world.toSession === 'function' && typeof world.session?.toLonLat === 'function'
   if (!worldOk) throw new TypeError('TileStreamer: world harus RealWorld (addTile, removeTile, toSession, session)')
   if (typeof loadTile !== 'function') throw new TypeError('TileStreamer: loadTile harus fungsi key → Promise<Tile|null>')
+  if (loadLive != null && typeof loadLive !== 'function') throw new TypeError('TileStreamer: loadLive harus fungsi key → Promise<Tile|null>')
+  if (typeof now !== 'function') throw new TypeError('TileStreamer: now harus fungsi → milidetik')
   if (!isFiniteNumber(loadRadiusM) || loadRadiusM <= 0) throw new TypeError(`TileStreamer: loadRadiusM tidak sah: ${loadRadiusM}`)
   if (!isFiniteNumber(dropRadiusM) || dropRadiusM < loadRadiusM) {
     throw new TypeError(`TileStreamer: dropRadiusM (${dropRadiusM}) harus ≥ loadRadiusM (${loadRadiusM})`)
+  }
+}
+
+/** Promise dari fn(key); galat sinkron jadi penolakan. */
+function callLoader(fn, key) {
+  try {
+    return Promise.resolve(fn(key))
+  } catch (err) {
+    return Promise.reject(err)
   }
 }
 
@@ -47,12 +64,19 @@ function listeners() {
 export class TileStreamer {
   /**
    * @param {{world: import('./real-world.js').RealWorld, loadTile: (key: string) => Promise<object|null>,
+   *   loadLive?: (key: string) => Promise<object|null>, now?: () => number,
    *   loadRadiusM?: number, dropRadiusM?: number}} options
+   *   loadTile: petak lokal (paket, cache), null kalau tidak ada; loadLive: petak dari internet
+   *   untuk yang null di loadTile (tanpa loadLive petak itu langsung missing); now: jam (ms).
    */
-  constructor({ world, loadTile, loadRadiusM = LOAD_RADIUS_M, dropRadiusM = DROP_RADIUS_M } = {}) {
-    checkOptions({ world, loadTile, loadRadiusM, dropRadiusM })
+  constructor({
+    world, loadTile, loadLive = null, now = Date.now, loadRadiusM = LOAD_RADIUS_M, dropRadiusM = DROP_RADIUS_M,
+  } = {}) {
+    checkOptions({ world, loadTile, loadLive, now, loadRadiusM, dropRadiusM })
     this.world = world
     this.loadTile = loadTile
+    this.loadLive = loadLive
+    this.now = now
     this.loadRadiusM = loadRadiusM
     this.dropRadiusM = dropRadiusM
     /** @type {Map<string, TileStatus>} petak yang sedang dilacak */
@@ -60,7 +84,12 @@ export class TileStreamer {
     /** @type {Map<string, Array<(s: TileStatus) => void>>} penunggu whenSettled */
     this.settlers = new Map()
     this.queue = []
-    this.inFlight = 0
+    /** @type {string[]} petak (status loading) yang menunggu slot live */
+    this.liveQueue = []
+    /** @type {Map<string, number>} petak yang sudah dicoba live → waktu paling cepat dicoba lagi */
+    this.retryAt = new Map()
+    this.localLoads = 0
+    this.liveLoads = 0
     this.pos = null
     this.disposed = false
     this.readyListeners = listeners()
@@ -74,8 +103,13 @@ export class TileStreamer {
     if (this.disposed) return
     this.pos = [x, z]
     this.dropFar()
-    this.queue = this.wantedKeys(x, z).filter((key) => !this.state.has(key))
+    this.queue = this.wantedKeys(x, z).filter((key) => !this.state.has(key) || this.canRetry(key))
     this.pump()
+  }
+
+  /** Pemuatan yang sedang berjalan, lokal dan live. */
+  get inFlight() {
+    return this.localLoads + this.liveLoads
   }
 
   /** @returns {TileStatus} */
@@ -104,6 +138,7 @@ export class TileStreamer {
   dispose() {
     this.disposed = true
     this.queue = []
+    this.liveQueue = []
     for (const l of [this.readyListeners, this.dropListeners, this.errorListeners]) l.clear()
   }
 
@@ -146,49 +181,93 @@ export class TileStreamer {
     for (const [key, status] of this.state) {
       if (status === 'loading' || this.distanceTo(key) <= this.dropRadiusM) continue
       this.state.delete(key)
+      this.retryAt.delete(key)
       if (status === 'ready') {
         this.world.removeTile(key)
         this.dropListeners.emit(key)
       }
     }
+    this.liveQueue = this.liveQueue.filter((key) => this.isNear(key) || (this.untrack(key), false))
+  }
+
+  isNear(key) {
+    return this.distanceTo(key) <= this.dropRadiusM
+  }
+
+  /** Petak missing karena gagal live yang jeda coba ulangnya sudah lewat. */
+  canRetry(key) {
+    return this.state.get(key) === 'missing' && this.retryAt.has(key) && this.now() >= this.retryAt.get(key)
   }
 
   pump() {
-    while (!this.disposed && this.inFlight < MAX_LOADS && this.queue.length > 0) {
+    while (!this.disposed && this.localLoads < MAX_LOADS && this.queue.length > 0) {
       const key = this.queue.shift()
-      if (!this.state.has(key)) this.start(key)
+      if (!this.state.has(key) || this.canRetry(key)) this.start(key)
+    }
+    this.pumpLive()
+  }
+
+  /** Slot live diisi petak antrean live yang terdekat. */
+  pumpLive() {
+    this.liveQueue.sort((a, b) => this.distanceTo(a) - this.distanceTo(b))
+    while (!this.disposed && this.liveLoads < MAX_LOADS && this.liveQueue.length > 0) {
+      const key = this.liveQueue.shift()
+      if (this.state.get(key) === 'loading') this.startLive(key)
     }
   }
 
+  /** Tahap lokal: paket, lalu cache. Null diteruskan ke antrean live kalau ada loadLive. */
   start(key) {
+    this.retryAt.delete(key)
     this.state.set(key, 'loading')
-    this.inFlight++
-    let loading
-    try {
-      loading = Promise.resolve(this.loadTile(key))
-    } catch (err) {
-      loading = Promise.reject(err)
+    this.localLoads++
+    callLoader(this.loadTile, key).then((tile) => {
+      this.localLoads--
+      if (tile == null && this.loadLive) this.queueLive(key)
+      else this.finish(key, tile)
+    }, (err) => {
+      this.localLoads--
+      this.fail(key, err)
+    })
+  }
+
+  queueLive(key) {
+    if (this.disposed || !this.isNear(key)) return this.forget(key)
+    this.liveQueue.push(key)
+    this.pump()
+  }
+
+  /** Tahap live; apa pun hasilnya, petak ini baru boleh dicoba lagi sesudah LIVE_RETRY_MS. */
+  startLive(key) {
+    this.liveLoads++
+    const settled = () => {
+      this.liveLoads--
+      this.retryAt.set(key, this.now() + LIVE_RETRY_MS)
     }
-    loading.then((tile) => this.finish(key, tile), (err) => this.fail(key, err))
+    callLoader(this.loadLive, key).then((tile) => {
+      settled()
+      this.finish(key, tile)
+    }, (err) => {
+      settled()
+      this.fail(key, err)
+    })
   }
 
   /** Petak selesai dimuat: masuk ke world, kecuali streamer sudah berhenti atau mobil sudah jauh. */
   finish(key, tile) {
-    this.inFlight--
-    if (this.disposed || this.distanceTo(key) > this.dropRadiusM) return this.forget(key)
+    if (this.disposed || !this.isNear(key)) return this.forget(key)
     if (tile == null) return this.done(key, 'missing')
     try {
       if (tile.key !== key) throw new Error(`Petak ${key} memuat kunci lain (${tile.key}).`)
       this.world.addTile(tile)
     } catch (err) {
-      return this.fail(key, err, false)
+      return this.fail(key, err)
     }
     this.done(key, 'ready')
     this.readyListeners.emit(tile)   // terakhir: listener yang melempar tidak merusak status streamer
   }
 
-  fail(key, err, countLoad = true) {
-    if (countLoad) this.inFlight--
+  fail(key, err) {
     if (this.disposed) return this.forget(key)
     this.done(key, 'missing')
     this.errorListeners.emit(key, err instanceof Error ? err : new Error(String(err)))
@@ -196,9 +275,14 @@ export class TileStreamer {
 
   /** Petak tidak dilacak lagi (streamer berhenti atau mobil sudah jauh); diminta lagi kalau perlu. */
   forget(key) {
-    this.state.delete(key)
-    this.settle(key)
+    this.untrack(key)
     this.pump()
+  }
+
+  untrack(key) {
+    this.state.delete(key)
+    this.retryAt.delete(key)
+    this.settle(key)
   }
 
   done(key, status) {

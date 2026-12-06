@@ -185,6 +185,16 @@ export class RealWorld {
     return tileKey(TILE_Z, Math.floor(t.x), Math.floor(t.y))
   }
 
+  /** Kunci petak di bawah titik lookM meter di depan (x, z) menurut arah h (maju = (sin h, cos h)). */
+  keyAhead(x, z, h, lookM) {
+    return this.tileKeyAt(x + Math.sin(h) * lookM, z + Math.cos(h) * lookM)
+  }
+
+  /** true kalau titik lookM meter di depan (x, z) menurut arah h ada di petak yang tidak dimuat. */
+  edgeAhead(x, z, h, lookM = 8) {
+    return !this.tiles.has(this.keyAhead(x, z, h, lookM))
+  }
+
   /** Tinggi tanah (m) dikurangi baseHeight; 0 kalau petaknya tidak dimuat. */
   heightAt(x, z) {
     const lonLat = this.session.toLonLat([x, z])
