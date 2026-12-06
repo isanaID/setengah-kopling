@@ -740,3 +740,71 @@ test('Calibrator ignores the shifter handbrake button (A7 button 8) on the indLe
     assert.equal(cal.newMap.buttons.indLeft, undefined)
   } finally { mock.timers.reset() }
 })
+
+// Buttons set on the "Tombol G29" screen (button-map.js)
+const screenButtons = {
+  ...V2_BASE.buttons,
+  neutral: g29Role({ index: 10 }), pause: g29Role({ index: 11 }), handbrake: g29Role({ index: 12 }),
+  lookLeft: g29Role({ index: 13 }), lookRight: g29Role({ index: 14 }),
+}
+
+test('Tombol G29: neutral gives actions.gear N and pause actions.pause, once per press', () => {
+  const g = g29Pad()
+  const input = v2Input({ shifter: null, over: { buttons: screenButtons }, padList: [g] })
+  input.poll(FRAME)
+  press(g, 10)
+  assert.equal(input.poll(FRAME).actions.gear, 'N')
+  assert.equal(input.poll(FRAME).actions.gear, null)
+  press(g, 11)
+  assert.equal(input.poll(FRAME).actions.pause, true)
+  assert.equal(input.poll(FRAME).actions.pause, false)
+})
+
+test('Tombol G29: handbrake button holds state.handbrake while down', () => {
+  const g = g29Pad()
+  const input = v2Input({ shifter: null, over: { buttons: screenButtons }, padList: [g] })
+  assert.equal(input.poll(FRAME).handbrake, false)
+  press(g, 12)
+  assert.equal(input.poll(FRAME).handbrake, true)
+  assert.equal(input.poll(FRAME).handbrake, true)
+  press(g, 12, false)
+  assert.equal(input.poll(FRAME).handbrake, false)
+})
+
+test('Tombol G29: look buttons and Z/C set state.look 1 / -1, nothing gives 0', () => {
+  const g = g29Pad()
+  const input = v2Input({ shifter: null, over: { buttons: screenButtons }, padList: [g] })
+  assert.equal(input.poll(FRAME).look, 0)
+  press(g, 13)
+  assert.equal(input.poll(FRAME).look, 1)
+  press(g, 13, false)
+  press(g, 14)
+  assert.equal(input.poll(FRAME).look, -1)
+  press(g, 14, false)
+  send('keydown', 'KeyZ')
+  assert.equal(input.poll(FRAME).look, 1)
+  send('keyup', 'KeyZ')
+  send('keydown', 'KeyC')
+  assert.equal(input.poll(FRAME).look, -1)
+  send('keyup', 'KeyC')
+  assert.equal(input.poll(FRAME).look, 0)
+})
+
+test('Tombol G29: a look button on an unplugged pad stays 0', () => {
+  const input = v2Input({ shifter: null, over: { buttons: screenButtons }, padList: [] })
+  assert.equal(input.poll(FRAME).look, 0)
+})
+
+test('Calibrator: a button chosen in the wizard leaves an action from the Tombol G29 screen', () => {
+  mock.timers.enable({ apis: ['setTimeout'] })
+  try {
+    const { cal, g29 } = wizardAtIndLeft()
+    cal.newMap.buttons.lookLeft = { device: G29_ID, index: 4 }
+    cal.newMap.buttons.pause = { device: G29_ID, index: 6 }
+    press(g29, 4)
+    cal.tick()
+    assert.deepEqual(cal.newMap.buttons.indLeft, { device: G29_ID, index: 4 })
+    assert.equal(cal.newMap.buttons.lookLeft, null, 'the button moved to indLeft')
+    assert.deepEqual(cal.newMap.buttons.pause, { device: G29_ID, index: 6 }, 'other buttons stay')
+  } finally { mock.timers.reset() }
+})

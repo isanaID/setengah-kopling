@@ -21,6 +21,7 @@
     <div id="ind"><span id="indL">◀</span><span id="gear">N</span><span id="indR">▶</span></div>
     <div id="spd">0</div><div id="unit">km/j</div>
     <div id="rpmLine"><span id="rpm">800</span> <span id="rpmUnit">rpm</span></div>
+    <div id="lamps"><span id="hbLamp" title="Rem tangan">(P)<small>rem tangan</small></span></div>
     <div id="pedals">
       <div class="pd"><div class="pt"><i id="pC"></i></div><span>K</span></div>
       <div class="pd"><div class="pt"><i id="pB"></i></div><span>R</span></div>
@@ -61,6 +62,7 @@
         <div class="row">
           <button id="btnCalib">Kalibrasi setir</button>
           <button id="btnCalibShifter" class="ghost">Kalibrasi shifter</button>
+          <button id="btnButtons" class="ghost">Tombol G29</button>
           <button id="btnResetMap" class="ghost">Reset mapping</button>
         </div>
         <h2>Force feedback (WebHID)</h2>
@@ -84,6 +86,16 @@
     <p id="calibText"></p>
     <p id="calibMsg" class="status" aria-live="polite"></p>
     <div class="row"><button id="calibNext">Lanjut</button><button id="calibSkip" class="ghost">Lewati</button><button id="calibCancel" class="ghost">Batal</button></div>
+  </div>
+</div>
+
+<div id="btnmap" class="overlay hidden">
+  <div class="panel small" tabindex="-1">
+    <h2>Tombol G29</h2>
+    <p class="lede">Klik Ubah, lalu tekan tombol di setir (paddle, tombol muka, D-pad). Satu tombol hanya untuk satu fungsi. Perubahan langsung tersimpan. Baris menyala selama tombolnya ditekan.</p>
+    <table id="btnmapRows"></table>
+    <p id="btnmapMsg" class="status" aria-live="polite">Pilih fungsi yang mau diubah.</p>
+    <div class="row"><button id="btnmapDone">Selesai</button></div>
   </div>
 </div>
 

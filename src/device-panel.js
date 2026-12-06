@@ -2,9 +2,13 @@
 // state into plain block descriptions and their HTML. No DOM: main.js only writes the string.
 // Texts pinned by spec §7.7 live here so node:test can check them.
 
+import { isWheelId } from './devices.js';
+
 /** #padStatus text when no gamepad is listed. */
 export const NO_PAD_TEXT = 'Setir/gamepad belum terdeteksi. Tekan tombol apa pun di G29 (browser baru melihat gamepad setelah ada input).';
 const SHIFTER_UNCALIBRATED = 'Shifter belum dikalibrasi. Hubungkan shifter lalu klik Kalibrasi shifter.';
+/** In-game toast when an uncalibrated shifter is used (see uncalibratedShifterPad). */
+export const SHIFTER_UNCALIBRATED_TOAST = 'Shifter terdeteksi tapi belum dikalibrasi. Tekan Esc, lalu klik Kalibrasi shifter.';
 const NO_ROLE = 'belum dipetakan';
 const AXIS_ROLES = [['steer', 'setir'], ['throttle', 'gas'], ['brake', 'rem'], ['clutch', 'kopling']];
 const ZERO_BELOW = 0.005;   // |v| below this shows 0.00, never -0.00
@@ -39,6 +43,19 @@ export function roleOwners(map, padFor) {
     if (id) buttons.push(id);
   }
   return { axes, buttons };
+}
+
+/**
+ * A pad that is probably an uncalibrated shifter being used: no shifter is mapped, the pad holds
+ * no wheel role, its id does not look like a Logitech wheel, and one of its buttons is pressed.
+ * A spare gamepad with a button down also matches; main.js shows the toast once per scenario.
+ * @param {{ pads: PadLike[], map: object, owners: RoleOwners }} data
+ * @returns {PadLike | null}
+ */
+export function uncalibratedShifterPad({ pads, map, owners }) {
+  if (map.shifter) return null;
+  const owned = new Set([...owners.axes.map(a => a.id), ...owners.buttons]);
+  return pads.find(p => !owned.has(p.id) && !isWheelId(p.id) && p.buttons.some(b => b.pressed)) ?? null;
 }
 
 /**
