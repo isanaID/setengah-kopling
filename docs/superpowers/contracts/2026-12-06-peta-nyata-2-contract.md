@@ -51,9 +51,9 @@ Semua cek browser: server statis, cache HTTP dimatikan lewat CDP, menu → "Mula
   - **Verify:** `topView` 25 m di titik sambungan way Task 0
   - **Expected:** pita jalan menyambung tanpa takik
   - **Playwright:** yes
-- [ ] `MUST` **Tikungan tajam tanpa lipatan**: tikungan yang dulu 1710 segitiga tampil rapi
-  - **Verify:** `topView` 25 m di tikungan itu; jumlah segitiga dari `measure-junctions.mjs`
-  - **Expected:** tidak ada sisi dalam yang berbalik atau berkedip; jumlah segitiga turun jauh dari 1710
+- [ ] `MUST` **Tikungan tajam tanpa lipatan**: tikungan tajam titik 9 dan 10 (bukan simpang) tampil rapi
+  - **Verify:** `topView` 25 m di titik 9 dan 10; angka per tikungan (jendela ±10 m) dari `measure-junctions.mjs`
+  - **Expected:** tidak ada sisi dalam yang berbalik atau berkedip; segitiga berbalik turun dari 25 (titik 9) dan 5 (titik 10) ke 0, jumlah segitiga jendela tidak naik dari 118 dan 82
   - **Playwright:** yes
 - [ ] `MUST` **Garis rute utuh di simpang**: garis rute kuning terlihat menembus dan berbelok di setiap simpang rute Dago, dengan lebar tetap
   - **Verify:** setir/teleport sepanjang rute; tangkapan layar kursi dan `topView` di simpang rute
