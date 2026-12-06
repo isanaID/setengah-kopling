@@ -541,4 +541,6 @@ setInterval(() => { if (!running) traffic.update(1 / 30, car); }, 1000 / 30);
 window.__sim = {
   car, traffic, input, ffb, gate, startScenario, startMap, SCENARIOS, view,
   get exam() { return exam; }, get map() { return maps.session; }, get world() { return getWorld(); },
+  /** QA debug hook: topView(x, z, heightM) looks straight down at session point (x, z); topView(null) is the cockpit again. */
+  topView: (x, z, heightM) => view.setTopView(x == null ? null : { x, z, h: heightM }, (px, pz) => getWorld().heightAt(px, pz)),
 };
