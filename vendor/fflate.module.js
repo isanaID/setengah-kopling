@@ -1,4 +1,4 @@
-// salinan dari fflate 0.8.3 (esm/browser.js, lisensi MIT: lihat vendor/fflate.LICENSE), lewat kemudipeta 62157c5
+// salinan dari fflate 0.8.3 (esm/browser.js, lisensi MIT: lihat vendor/fflate.LICENSE), lewat kemudipeta 98f9aba
 // DEFLATE is a complex format; to read this code, you should probably check the RFC first:
 // https://tools.ietf.org/html/rfc1951
 // You may also wish to take a look at the guide I made about this program:

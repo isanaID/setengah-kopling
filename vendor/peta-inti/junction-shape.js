@@ -1,16 +1,17 @@
-// salinan dari kemudipeta 62157c5
-// Outline of one junction: the asphalt polygon where its arms meet, how far from the meeting
-// point each arm's own ribbon should start (its mouth), and the kerb line between neighbours.
-// The polygon is the outer boundary of a union: one stub per arm (its strip from the member point
-// to its mouth), the cluster's internal stretches, a core hull at each member and a miter on the
-// outside of a bend; kerb returns are then rounded into the true corners.
+// salinan dari kemudipeta 98f9aba
+// Outline of one junction: the asphalt polygon where its arms meet, how far along each arm's road
+// its own ribbon should start (its mouth), and the kerb line between neighbours.
+// The polygon is the outer boundary of a union: one stub per arm (its strip along the road from the
+// member point to its mouth), the cluster's internal stretches, a core hull at each member and a miter
+// on the outside of a bend; kerb returns are then rounded into the true corners.
 // Pure: one node from junctionGraph plus the tile's roads in, plain data out. Relative imports only.
 import { MARGIN_M } from './tiles.js';
-import { unionOutline, convexHull, clipToConvex, insideConvex, segmentsCross } from './polygon-union.js';
+import { unionOutline, convexHull, insideConvex, segmentsCross, prepareConvex } from './polygon-union.js';
+import { armPath, arcOf, edgeAt, snapToJoint, stubParts, stubOutline, stripOutline, exitAlong, pathCrossing } from './arm-path.js';
 
 /** Shortest mouth (m): even arms that meet at a straight angle leave this much to the junction. */
 export const MOUTH_MIN_M = 1;
-/** Longest mouth (m): no arm's ribbon starts farther than this from its member point. */
+/** Longest mouth (m): no arm's ribbon starts farther than this along its road from its member point. */
 export const MOUTH_MAX_M = 8;
 /** How far (m) an arm's ribbon may reach back past its mouth into the junction polygon. */
 export const MOUTH_OVERLAP_M = 0.3;
@@ -21,6 +22,7 @@ const KERB_STEPS = 4;            // arc segments per corner: 5 points, inside th
 const FAR_M = 40;                // arms are ordered by where they are this far out, seen from the centre
 const MITER_BACK_M = 4;          // outer crossing of a bend kept when at most this far behind both arms
 const RING_MAX_M = MARGIN_M - 1; // no ring or kerb point farther than this from the centre
+const STEP_M = 0.5;              // a shorter piece of mouth line on the outline is a width step, not a mouth
 const SAME_M = 1e-6;
 const TWO_PI = 2 * Math.PI;
 
@@ -29,22 +31,13 @@ const sub = (p, q) => [p[0] - q[0], p[1] - q[1]];
 const dot = (p, q) => p[0] * q[0] + p[1] * q[1];
 const len = (p) => Math.hypot(p[0], p[1]);
 const same = (p, q) => Math.abs(p[0] - q[0]) <= SAME_M && Math.abs(p[1] - q[1]) <= SAME_M;
-const keyOf = ([x, z]) => `${Math.round(x * 10)}:${Math.round(z * 10)}`; // junctions.js node ids
-const pointAt = (road, k) => [road.pts[2 * k], road.pts[2 * k + 1]];
+const headingOf = (f) => Math.atan2(f[0], f[1]);
+const turn = (ha, hb) => (((hb - ha) % TWO_PI) + TWO_PI) % TWO_PI;
 
-/** One arm as geometry: member point, forward and left unit vectors, half width. */
-function armFrame(arm, roads) {
-  const h = arm.heading;
-  const origin = pointAt(roads[arm.road], arm.at);
-  return { origin, key: keyOf(origin), forward: [Math.sin(h), Math.cos(h)], left: [Math.cos(h), -Math.sin(h)], half: arm.width / 2, heading: h };
-}
-const leftEdge = (a, s) => add(add(a.origin, a.forward, s), a.left, a.half);
-const rightEdge = (a, s) => add(add(a.origin, a.forward, s), a.left, -a.half);
-/** The arm's strip from its member point out to `s`, edges tagged for the outline. */
-const stub = (a, s, arm) => ({
-  pts: [rightEdge(a, 0), rightEdge(a, s), leftEdge(a, s), leftEdge(a, 0)],
-  tags: [{ arm, side: 'right' }, { arm, side: 'end' }, { arm, side: 'left' }, { arm, side: 'base' }],
-});
+/** One arm as geometry: its road from the member point out to MOUTH_MAX_M (see arm-path.js). */
+const armFrame = (arm, roads) => armPath(arm, roads, MOUTH_MAX_M);
+/** Longest stub the arm may have: MOUTH_MAX_M, or its road's end when that comes sooner. */
+const stubCap = (a) => Math.min(MOUTH_MAX_M, Math.max(MOUTH_MIN_M, a.length));
 
 /** Arm indices in ring order: by the bearing of a point FAR_M out on each arm, seen from the centre. */
 function ringOrder(frames, centre) {
@@ -55,7 +48,7 @@ function ringOrder(frames, centre) {
   return frames.map((a, i) => ({ i, b: bearing(a) })).sort((p, q) => p.b - q.b || p.i - q.i).map((e) => e.i);
 }
 
-/** Where the left edge of arm a meets the right edge of arm b: {s, t} along each, or null if parallel. */
+/** Where the lines of arm a's left edge and arm b's right edge (first segments) meet: {s, t}, or null. */
 function edgeCrossing(a, b) {
   const d = sub(add(b.origin, b.left, -b.half), add(a.origin, a.left, a.half));
   const det = a.forward[1] * b.forward[0] - a.forward[0] * b.forward[1]; // solve s·fa − t·fb = d
@@ -65,87 +58,186 @@ function edgeCrossing(a, b) {
 
 /**
  * The corner between neighbouring arms a (on the right) and b (on its left):
- * - 'kerb': a sidewalk corner; the edges cross at c within MOUTH_MAX_M, in front of both arms or,
- *   in a cluster, on the cluster's own asphalt; a kerb return of `tangent` m is rounded in there.
+ * - 'kerb': a sidewalk corner; the edges cross at c within MOUTH_MAX_M along both roads, in front of
+ *   both arms or, in a cluster, on the cluster's own asphalt; a kerb return of `tangent` m goes there.
  * - 'miter': the outside of a bend (gap past a straight angle); c is the edges' crossing behind both.
- * - 'overlap': the two ribbons still overlap at MOUTH_MAX_M (a narrow Y); there is no kerb between them.
+ * - 'overlap': the edges meet beyond MOUTH_MAX_M along both roads (or never) and the two stubs still
+ *   overlap at their full length (a narrow Y); there is no kerb between them.
  * - 'plain': anything else (the flat side of a T, a width step); the union outline alone gives the edge.
- * reachA / reachB: how far along each arm the corner needs that arm's stub to reach.
+ * reachA / reachB: how far along each arm's road the corner needs that arm's stub to reach.
  */
 function corner(a, b, onClusterAsphalt) {
-  const gap = (((b.heading - a.heading) % TWO_PI) + TWO_PI) % TWO_PI;
+  const gap = turn(a.heading, b.heading);
   const x = edgeCrossing(a, b);
   const plain = { kind: 'plain', reachA: 0, reachB: 0 };
   if (gap >= Math.PI - 1e-9) {
     const behind = x && x.s <= 0 && x.t <= 0 && x.s >= -MITER_BACK_M && x.t >= -MITER_BACK_M && a.key === b.key;
-    return behind ? { ...plain, kind: 'miter', c: leftEdge(a, x.s) } : plain;
+    return behind ? { ...plain, kind: 'miter', c: edgeAt(a, x.s, 1) } : plain;
   }
-  if (!x) return gap < Math.PI / 2 ? { ...plain, kind: 'overlap' } : plain;
-  if (x.s > MOUTH_MAX_M || x.t > MOUTH_MAX_M) return x.s > 0 && x.t > 0 ? { ...plain, kind: 'overlap' } : plain;
-  const c = leftEdge(a, x.s);
+  const overlap = () => (stillOverlap(a, b) ? { ...plain, kind: 'overlap' } : plain);
+  if (!x) return gap < Math.PI / 2 ? overlap() : plain;
+  if (x.s > 0 && x.t > 0 && (x.s > a.segs[0].s1 || x.t > b.segs[0].s1)) {
+    const y = pathCrossing(a, b, MOUTH_MAX_M); // the roads bend before the lines meet: follow them
+    if (y) return kerbAt(y, turn(headingOf(y.fa), headingOf(y.fb)), plain);
+    return x.s > MOUTH_MAX_M && x.t > MOUTH_MAX_M ? overlap() : plain;
+  }
+  if (x.s > MOUTH_MAX_M || x.t > MOUTH_MAX_M) return x.s > MOUTH_MAX_M && x.t > MOUTH_MAX_M ? overlap() : plain;
+  const c = edgeAt(a, x.s, 1);
   const backOk = (v) => v >= -SAME_M || (v >= -MOUTH_MAX_M && onClusterAsphalt(c));
   if (!backOk(x.s) || !backOk(x.t)) return plain;
-  const tangent = Math.max(0, Math.min(KERB_RADIUS_M / Math.tan(gap / 2), MOUTH_MAX_M - x.s, MOUTH_MAX_M - x.t));
-  return { kind: 'kerb', c, gap, tangent, fa: a.forward, fb: b.forward, reachA: x.s + tangent, reachB: x.t + tangent };
+  const roomA = a.segs.length > 1 ? a.segs[0].s1 - Math.max(x.s, 0) : Infinity;
+  const roomB = b.segs.length > 1 ? b.segs[0].s1 - Math.max(x.t, 0) : Infinity;
+  return kerbAt({ ...x, c, fa: a.forward, fb: b.forward, roomA, roomB }, gap, plain);
 }
 
-/** Rectangles along the cluster's internal stretches, hulls at their bends, and the corners at each end. */
+/**
+ * Do the two arms still overlap where their stubs end: a's left edge there on b's road, or b's right
+ * edge on a's (a road that goes on is followed past its own stub's end).
+ */
+function stillOverlap(a, b) {
+  const on = (p, arm) => {
+    const reach = arm.length === Infinity ? 2 * MOUTH_MAX_M : stubCap(arm);
+    return stubParts(arm, reach, 0).some((part) => insideConvex(p, part.pts));
+  };
+  return on(edgeAt(a, stubCap(a), 1), b) || on(edgeAt(b, stubCap(b), -1), a);
+}
+
+/** A kerb corner at crossing {s, t, c, fa, fb} with outward edge directions fa, fb, gap between them. */
+function kerbAt({ s, t, c, fa, fb, roomA, roomB }, gap, plain) {
+  if (gap <= 1e-9 || gap >= Math.PI - 1e-9) return plain;
+  const tangent = Math.max(0, Math.min(KERB_RADIUS_M / Math.tan(gap / 2), MOUTH_MAX_M - s, MOUTH_MAX_M - t, roomA, roomB));
+  return { kind: 'kerb', c, gap, tangent, fa, fb, reachA: s + tangent, reachB: t + tangent };
+}
+
+/**
+ * One internal stretch as few polygons for the union: one strip where it fits, else the outline of its
+ * own pieces (its holes do not matter: the junction keeps only its outer boundary), else the pieces.
+ */
+function stretchOutline(points, half, pieces) {
+  const strip = stripOutline(points, half);
+  if (strip) return [strip.pts];
+  const own = unionOutline(pieces.map((pts) => ({ pts }))).points;
+  return own.length >= 3 ? [own] : pieces;
+}
+
+/**
+ * The cluster's internal stretches: convex pieces (a rectangle per segment, a hull at each bend), the
+ * same asphalt as one polygon per stretch where it fits (strips, for the union), and the corners at
+ * each end.
+ */
 function internalParts(node, roads) {
   const polys = [];
+  const strips = [];
   const ends = [];
   for (const { road, from, to } of node.internal ?? []) {
     const r = roads[road];
     const half = r.width / 2;
     const corners = [];
+    const own = [];
+    const at = (k) => [r.pts[2 * k], r.pts[2 * k + 1]];
     for (let k = from; k < to; k++) {
-      const p = pointAt(r, k);
-      const q = pointAt(r, k + 1);
-      const d = sub(q, p);
+      const p = at(k);
+      const d = sub(at(k + 1), p);
       const n = [d[1] / len(d), -d[0] / len(d)];
-      const quad = [add(p, n, half), add(q, n, half), add(q, n, -half), add(p, n, -half)];
-      polys.push(quad);
+      const quad = [add(p, n, half), add(at(k + 1), n, half), add(at(k + 1), n, -half), add(p, n, -half)];
+      own.push(quad);
       corners.push(quad);
     }
     for (let k = 1; k < corners.length; k++) {
       const joint = convexHull([corners[k - 1][1], corners[k - 1][2], corners[k][0], corners[k][3]]);
-      if (joint.length) polys.push(joint);
+      if (joint.length) own.push(joint);
     }
-    ends.push({ key: keyOf(pointAt(r, from)), pts: [corners[0][0], corners[0][3]] });
-    ends.push({ key: keyOf(pointAt(r, to)), pts: [corners[corners.length - 1][1], corners[corners.length - 1][2]] });
+    polys.push(...own);
+    strips.push(...stretchOutline(Array.from({ length: to - from + 1 }, (_, k) => at(from + k)), half, own));
+    const key = (p) => `${Math.round(p[0] * 10)}:${Math.round(p[1] * 10)}`;
+    ends.push({ key: key(at(from)), pts: [corners[0][0], corners[0][3]] });
+    ends.push({ key: key(at(to)), pts: [corners[corners.length - 1][1], corners[corners.length - 1][2]] });
   }
-  return { polys, ends };
+  return { polys, strips, ends };
 }
 
 /** One hull per member point over the base corners of everything that starts there. */
 function cores(frames, ends) {
   const byKey = new Map();
   const put = (key, pts) => byKey.set(key, [...(byKey.get(key) ?? []), ...pts]);
-  for (const a of frames) put(a.key, [leftEdge(a, 0), rightEdge(a, 0)]);
+  for (const a of frames) put(a.key, [edgeAt(a, 0, 1), edgeAt(a, 0, -1)]);
   for (const e of ends) put(e.key, e.pts);
   return [...byKey.values()].map(convexHull).filter((h) => h.length);
 }
 
-/** How far out from s = 0 the edge p0 + s·dir stays on other asphalt without a break. */
-function exitAlong(p0, dir, obstacles) {
-  const spans = obstacles.map((poly) => clipToConvex(p0, dir, MOUTH_MAX_M, poly)).filter(Boolean);
+/**
+ * How far along arm i's road the other arms' edges, followed from their member points, stay on its
+ * stub: the farthest of where each edge starts, bends and leaves it.
+ */
+function intrusion(frames, far, i) {
   let reach = 0;
-  for (let grown = true; grown;) {
-    grown = false;
-    for (const [lo, hi] of spans) if (lo <= reach + SAME_M && hi > reach + SAME_M) [reach, grown] = [hi, true];
+  frames.forEach((b, j) => {
+    if (j === i) return;
+    for (const side of [1, -1]) {
+      const r = exitAlong(b, side, far[i], stubCap(b));
+      if (r <= SAME_M) continue;
+      const stops = [0, ...b.segs.map((g) => g.s1).filter((s) => s < r), r];
+      for (const s of stops) reach = Math.max(reach, arcOf(frames[i], edgeAt(b, s, side)));
+    }
+  });
+  return reach;
+}
+
+/** Where segments pq and uv meet (ends included), or null. */
+function meet(p, q, u, v) {
+  const d = sub(q, p);
+  const e = sub(v, u);
+  const den = d[0] * e[1] - d[1] * e[0];
+  if (Math.abs(den) < 1e-12) return null;
+  const w = sub(u, p);
+  const s = (w[0] * e[1] - w[1] * e[0]) / den;
+  const t = (w[0] * d[1] - w[1] * d[0]) / den;
+  return s >= 0 && s <= 1 && t >= 0 && t <= 1 ? add(p, d, s) : null;
+}
+
+const boxesMeet = (p, q) => p[0] <= q[2] + SAME_M && q[0] <= p[2] + SAME_M && p[1] <= q[3] + SAME_M && q[1] <= p[3] + SAME_M;
+/** Is p inside (or within SAME_M of) a prepared convex polygon? */
+const holds = (poly, p) => poly.edges.every((e) => poly.sign * (e.d[0] * (p[1] - e.p[1]) - e.d[1] * (p[0] - e.p[0])) >= -SAME_M * e.len);
+
+/**
+ * How far along its road an arm's stub parts (prepareConvex, with their arc spans) are overlapped by the
+ * prepared convex pieces: the farthest arc of any corner of an overlap, measured along the part's own
+ * segment (a bend hull counts at its bend). A piece none of whose corners projects past the reach so
+ * far cannot add to it: every point of an overlap projects between its corners.
+ */
+function coverReach(parts, pieces) {
+  let reach = 0;
+  for (const part of parts) {
+    const arcOn = (p) => (part.seg ? Math.min(part.to, Math.max(part.from, part.seg.s0 + dot(sub(p, part.seg.p), part.seg.f))) : part.to);
+    for (const piece of pieces) {
+      if (!boxesMeet(piece.box, part.poly.box) || !piece.pts.some((p) => arcOn(p) > reach)) continue;
+      const see = (p) => { reach = Math.max(reach, arcOn(p)); };
+      for (const p of piece.pts) if (holds(part.poly, p)) see(p);
+      for (const p of part.poly.pts) if (holds(piece, p)) see(p);
+      for (const e of piece.edges) for (const f of part.poly.edges) { const x = meet(e.p, e.q, f.p, f.q); if (x) see(x); }
+    }
   }
   return reach;
 }
 
-function mouthsOf(frames, order, corners, inner) {
-  const far = frames.map((a, i) => stub(a, MOUTH_MAX_M, i).pts);
+/**
+ * Mouth per arm (arc length): far enough that both its edges leave other asphalt (the other arms'
+ * stubs, the internal stretches and the core hulls), that the other arms' edges, the internal
+ * stretches and the core hulls stay behind it inside its own strip, and that its kerb corners fit.
+ */
+function mouthsOf(frames, order, corners, inner, hubs) {
+  const farParts = frames.map((a, i) => stubParts(a, stubCap(a), i).map((p) => ({ ...p, poly: prepareConvex(p.pts) })));
+  const far = farParts.map((parts) => parts.map((p) => p.poly));
+  const fixed = [...inner, ...hubs].map(prepareConvex);
   const n = order.length;
   const mouths = frames.map(() => MOUTH_MIN_M);
   order.forEach((i, j) => {
     const a = frames[i];
-    const obstacles = [...far.filter((_, k) => k !== i), ...inner];
-    const exits = [exitAlong(leftEdge(a, 0), a.forward, obstacles), exitAlong(rightEdge(a, 0), a.forward, obstacles)];
-    const reach = Math.max(...exits, corners[j].reachA, corners[(j + n - 1) % n].reachB);
-    mouths[i] = Math.min(MOUTH_MAX_M, Math.max(MOUTH_MIN_M, reach));
+    const obstacles = [...far.filter((_, k) => k !== i).flat(), ...fixed];
+    const exits = [exitAlong(a, 1, obstacles, MOUTH_MAX_M), exitAlong(a, -1, obstacles, MOUTH_MAX_M)];
+    const covers = Math.max(intrusion(frames, far, i), coverReach(farParts[i], fixed));
+    const reach = Math.max(...exits, covers, corners[j].reachA, corners[(j + n - 1) % n].reachB);
+    mouths[i] = snapToJoint(a, Math.min(stubCap(a), Math.max(MOUTH_MIN_M, reach)));
   });
   return mouths;
 }
@@ -166,19 +258,49 @@ function simplify(points, closed) {
   });
 }
 
-/** The outline from arm a's left mouth corner forward to arm b's right mouth corner, or [] if none. */
-function kerbPath(outline, from, to, kind) {
-  if (kind === 'overlap') return [];
-  const { points, tags } = outline;
-  const ia = points.findIndex((p) => same(p, from));
-  const ib = points.findIndex((p) => same(p, to));
-  if (ia < 0 || ib < 0 || ia === ib) return [];
-  const path = [points[ia]];
-  for (let k = ia; k !== ib; k = (k + 1) % points.length) {
-    if (tags[k]?.side === 'end') return []; // would run across some arm's mouth
-    path.push(points[(k + 1) % points.length]);
+/** Runs of consecutive outline edges on one arm's mouth line: {arm, from, to, length} by vertex index. */
+function mouthRuns({ points, tags }) {
+  const n = points.length;
+  const armAt = (k) => (tags[k]?.side === 'end' ? tags[k].arm : -1);
+  let start = 0; // an edge that does not continue a run from the edge before it
+  while (start < n && armAt(start) >= 0 && armAt(start) === armAt((start + n - 1) % n)) start++;
+  if (start === n) return [];
+  const runs = [];
+  for (let j = 0; j < n; j++) {
+    const k = (start + j) % n;
+    if (armAt(k) < 0) continue;
+    const step = len(sub(points[(k + 1) % n], points[k]));
+    const last = runs[runs.length - 1];
+    if (last && last.to === k && last.arm === armAt(k)) [last.to, last.length] = [(k + 1) % n, last.length + step];
+    else runs.push({ arm: armAt(k), from: k, to: (k + 1) % n, length: step });
   }
-  return simplify(path, false);
+  return runs;
+}
+
+/**
+ * Kerbs along the outline between neighbouring mouths. A mouth is a run of one arm's mouth line on the
+ * outline: its longest run, or any run of at least STEP_M (an overlapping Y cuts a mouth line in two).
+ * Shorter runs are width steps of a third arm and stay inside the kerb. The kerb runs from the end of
+ * one mouth to the start of the next; none runs between two pieces of one mouth or across an
+ * overlapping narrow Y. kerbs[i] starts at arm i's mouth; it is [] when arm i has none on the outline.
+ */
+function kerbsOf(outline, count, overlapping) {
+  const all = mouthRuns(outline);
+  const longest = new Map();
+  for (const r of all) if (!longest.has(r.arm) || r.length > longest.get(r.arm).length) longest.set(r.arm, r);
+  const runs = all.filter((r) => r.length >= STEP_M || longest.get(r.arm) === r).sort((p, q) => p.from - q.from);
+  const kerbs = Array.from({ length: count }, () => []);
+  runs.forEach((r, j) => {
+    const next = runs[(j + 1) % runs.length];
+    if (runs.length < 2 || next.arm === r.arm || overlapping(r.arm, next.arm)) return;
+    const path = [];
+    for (let k = r.to; ; k = (k + 1) % outline.points.length) {
+      path.push(outline.points[k]);
+      if (k === next.from) break;
+    }
+    if (path.length >= 2 && path.length > kerbs[r.arm].length) kerbs[r.arm] = simplify(path, false);
+  });
+  return kerbs;
 }
 
 /** Kerb return between outward edge directions fa and fb around corner c. */
@@ -229,18 +351,27 @@ function clampToMargin(p, centre) {
   return d <= RING_MAX_M ? p : add(centre, sub(p, centre), RING_MAX_M / d);
 }
 
+/** The union's outline, or, should it close no loop, the hull of its pieces (no tags, so no kerbs). */
+function outlineOf(polys) {
+  const outline = unionOutline(polys);
+  if (outline.points.length >= 3) return outline;
+  const hull = convexHull(polys.flatMap((p) => p.pts)).reverse();
+  return { points: hull, tags: hull.map(() => null) };
+}
+
 /**
  * Outline of one junction node from junctionGraph, in the tile's local metres.
  * - ring: the junction polygon [x0, z0, x1, z1, …], a simple polygon wound like pushRibbon's upward
  *   quads (negative shoelace Σ(x_i·z_{i+1} − x_{i+1}·z_i)); every point within MARGIN_M − 1 of (node.x, node.z).
- *   It covers each arm's strip up to its mouth, the cluster's internal stretches, and the kerb returns.
- * - mouths[i]: how far along node.arms[i] from its own member point its ribbon starts,
- *   within [MOUTH_MIN_M, MOUTH_MAX_M].
- * - kerbs: one flat polyline per pair of neighbouring arms in ring order, along the ring from the
- *   right arm's left mouth corner to the left arm's right mouth corner; [] where the two ribbons
- *   overlap (narrow Y) or no such edge exists.
+ *   It covers each arm's road up to its mouth, the cluster's internal stretches, and the kerb returns.
+ * - mouths[i]: arc length along node.arms[i]'s road polyline, from its own member point, where its
+ *   ribbon starts, within [MOUTH_MIN_M, MOUTH_MAX_M] (no farther than the road's end when that comes
+ *   first, unless that is under MOUTH_MIN_M). Ribbons are trimmed at arc length mouths[i] − MOUTH_OVERLAP_M.
+ * - kerbs[i]: flat polyline along the ring from node.arms[i]'s mouth line to the next mouth line round
+ *   the ring (the asphalt edge between those two neighbours, kerb return included); [] where the two
+ *   ribbons overlap (narrow Y) or arm i's mouth line does not reach the ring.
  * A 'join' has no junction asphalt: {ring: [], mouths: [0, 0], kerbs: []}.
- * @param {{kind: 'join'|'junction', x: number, z: number, arms: Array<{road: number, at: number, heading: number, width: number}>, internal?: Array<{road: number, from: number, to: number}>}} node
+ * @param {{kind: 'join'|'junction', x: number, z: number, arms: Array<{road: number, at: number, dir: number, heading: number, width: number}>, internal?: Array<{road: number, from: number, to: number}>}} node
  * @param {Array<{width: number, pts: number[]}>} roads
  * @returns {{ring: number[], mouths: number[], kerbs: number[][]}}
  */
@@ -253,27 +384,26 @@ export function junctionShape(node, roads) {
   const inner = internalParts(node, roads);
   const onClusterAsphalt = (p) => inner.polys.some((poly) => insideConvex(p, poly));
   const corners = order.map((i, j) => corner(frames[i], frames[order[(j + 1) % n]], onClusterAsphalt));
-  const mouths = mouthsOf(frames, order, corners, inner.polys);
+  const hubs = cores(frames, inner.ends);
+  const mouths = mouthsOf(frames, order, corners, inner.polys, hubs);
   const miters = order.flatMap((i, j) => (corners[j].kind === 'miter'
-    ? [{ pts: [leftEdge(frames[i], 0), corners[j].c, rightEdge(frames[order[(j + 1) % n]], 0)] }] : []));
-  const outline = unionOutline([
-    ...frames.map((a, i) => stub(a, mouths[i], i)),
-    ...inner.polys.map((pts) => ({ pts })),
-    ...cores(frames, inner.ends).map((pts) => ({ pts })),
+    ? [{ pts: [edgeAt(frames[i], 0, 1), corners[j].c, edgeAt(frames[order[(j + 1) % n]], 0, -1)] }] : []));
+  const outline = outlineOf([
+    ...frames.flatMap((a, i) => stubOutline(a, mouths[i], i)),
+    ...inner.strips.map((pts) => ({ pts })),
+    ...hubs.map((pts) => ({ pts })),
     ...miters,
   ]);
+  const overlapping = (p, q) => order.some((i, j) => i === p && order[(j + 1) % n] === q && corners[j].kind === 'overlap');
+  let kerbs = kerbsOf(outline, n, overlapping);
   let ring = simplify(outline.points, true);
-  const kerbs = order.map((i, j) => {
-    const b = order[(j + 1) % n];
-    return kerbPath(outline, leftEdge(frames[i], mouths[i]), rightEdge(frames[b], mouths[b]), corners[j].kind);
-  });
-  corners.forEach((k, j) => {
-    if (k.kind !== 'kerb' || k.tangent < SAME_M) return;
+  for (const k of corners) {
+    if (k.kind !== 'kerb' || k.tangent < SAME_M) continue;
     const rounded = filleted(ring, true, k);
-    if (!rounded) return;
+    if (!rounded) continue;
     ring = rounded;
-    kerbs[j] = filleted(kerbs[j], false, k) ?? kerbs[j];
-  });
+    kerbs = kerbs.map((path) => (path.length ? filleted(path, false, k) ?? path : path));
+  }
   const flat = (pts, closed) => simplify(pts.map((p) => clampToMargin(p, centre)), closed).flat();
   return { ring: flat(ring, true), mouths, kerbs: kerbs.map((k) => (k.length ? flat(k, false) : [])) };
 }

@@ -1,4 +1,4 @@
-// salinan dari kemudipeta 62157c5
+// salinan dari kemudipeta 98f9aba
 // OpenStreetMap roads for the shared map core: read an Overpass answer into
 // plain road records, then cut them to one tile in local metres.
 // Pure: no DOM, no three.js, relative imports only.
