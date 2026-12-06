@@ -1,11 +1,11 @@
-// Ujung peta (Task 11, fix round 1 ruling T11-soft): di depan petak yang belum siap kecepatan ke
-// arah tepi dibatasi max(2 m/s, √(2·4·(d − 2))) dengan d jarak ke petak itu, jadi mobil mengerem
-// paling keras 4 m/s²; drag 3,0 dalam 8 m; 0 m/s ke arah tepi dalam 2 m; HUD memberi pesan menurut
-// status petak. Arah lihat mengikuti arah gerak: mundur melihat ke belakang (h + π).
+// Ujung peta (Task 11, ruling T11-soft, fix round 2 tanpa lantai 2 m/s): di depan petak yang belum
+// siap kecepatan ke arah tepi dibatasi √(2·4·max(0, d − 2)) dengan d jarak ke petak itu, jadi mobil
+// mengerem paling keras 4 m/s² dan diam dengan mulus di garis 2 m; drag 3,0 dalam 8 m; di dalam 2 m
+// kecepatan ke arah tepi 0 (jaring pengaman); HUD memberi pesan menurut status petak. Arah lihat mengikuti arah gerak: mundur melihat ke belakang (h + π).
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  edgeGuard, EDGE_TEXT, LOADING_TEXT, EDGE_DRAG, EDGE_CREEP_MS, EDGE_DECEL, EDGE_STOP_M,
+  edgeGuard, EDGE_TEXT, LOADING_TEXT, EDGE_DRAG, EDGE_DECEL, EDGE_STOP_M,
 } from '../src/map-edge.js'
 import { RealWorld } from '../src/real-world.js'
 import { PlayerCar } from '../src/car.js'
@@ -39,7 +39,7 @@ const fromEastBorder = (world, dx) => {
 }
 const missing = () => 'missing'
 /** Batas kecepatan ruling T11-soft pada jarak d (m) ke petak yang belum siap. */
-const capAt = (d) => Math.max(EDGE_CREEP_MS, Math.sqrt(2 * EDGE_DECEL * (d - EDGE_STOP_M)))
+const capAt = (d) => Math.sqrt(2 * EDGE_DECEL * Math.max(0, d - EDGE_STOP_M))
 const near = (actual, expected, tol, msg) =>
   assert.ok(Math.abs(actual - expected) <= tol, `${msg}: ${actual} vs ${expected} (tol ${tol})`)
 
@@ -59,7 +59,6 @@ test('within 8 m of a missing tile ahead: drag 3.0, speed toward it capped by th
   assert.equal(EDGE_STOP_M, 2)
   near(g.maxV, Math.sqrt(2 * 4 * 5), 0.05, 'maxV = √(2·4·(7 − 2))')
   assert.ok(g.maxV <= capAt(7) + 1e-9, 'jarak dibulatkan ke bawah (sisi aman)')
-  assert.equal(EDGE_CREEP_MS, 2)
   assert.equal(g.minV, -Infinity, 'mundur menjauh tidak dibatasi')
   assert.equal(g.message, EDGE_TEXT)
   assert.equal(EDGE_TEXT, 'Ujung peta. Sambungkan internet untuk menjelajah lebih jauh.')
@@ -98,14 +97,15 @@ test('reversing toward an edge looks behind (h + π)', () => {
   assert.equal(away.message, null)
 })
 
-test('the cap follows max(2 m/s, √(2·4·(d − 2))) and never goes below 2 m/s outside the stop line', () => {
+test('the cap follows √(2·4·max(0, d − 2)) with no floor: it falls toward 0 at the 2 m line', () => {
   const world = worldA()
-  for (const d of [2.2, 2.5, 3, 5, 12, 30, 60]) {
+  for (const d of [2.05, 2.2, 2.5, 3, 5, 12, 30, 60]) {
     const p = fromEastBorder(world, -d)
     const g = edgeGuard(world, missing, { ...p, h: EAST, v: Math.sqrt(2 * EDGE_DECEL * d) + 1 })
-    near(g.maxV, capAt(d), 0.05, `maxV pada ${d} m`)
-    assert.ok(g.maxV >= EDGE_CREEP_MS)
+    near(g.maxV, capAt(d), 0.02, `maxV pada ${d} m`)
   }
+  const atLine = edgeGuard(world, missing, { ...fromEastBorder(world, -2.05), h: EAST, v: 1 })
+  assert.ok(atLine.maxV < 1, `5 cm dari garis 2 m tidak ada lantai 2 m/s: ${atLine.maxV}`)
 })
 
 test('the look range grows with speed so braking from 100 km/h starts in time', () => {
@@ -120,6 +120,19 @@ test('the look range grows with speed so braking from 100 km/h starts in time', 
   assert.equal(fast.message, EDGE_TEXT, 'pengemudi diberi tahu sejak mulai mengerem')
   const slow = edgeGuard(world, missing, { ...p, h: EAST, v: 5 })
   assert.deepEqual(slow, OPEN, 'pelan: tepi sejauh itu belum dilihat')
+})
+
+test('with dt the cap is the step form √((a·dt/2)² + 2a·x) − a·dt/2: within a·dt/2 of the formula', () => {
+  const world = worldA()
+  const half = EDGE_DECEL * DT / 2
+  for (const d of [2.05, 3, 12]) {
+    const p = fromEastBorder(world, -d)
+    const g = edgeGuard(world, missing, { ...p, h: EAST, v: capAt(d) + 1 }, DT)
+    const x = d - EDGE_STOP_M
+    near(g.maxV, Math.sqrt(half * half + 2 * EDGE_DECEL * x) - half, 0.01, `maxV pada ${d} m`)
+    assert.ok(g.maxV <= capAt(d) && g.maxV >= capAt(d) - half - 0.01)
+  }
+  assert.throws(() => edgeGuard(world, missing, { ...fromEastBorder(world, -3), h: EAST, v: 1 }, -1), /dt/)
 })
 
 test('a car inside a non-ready tile cannot move either way and gets the edge message', () => {
@@ -140,7 +153,7 @@ const DT = 1 / 60
 function drive(car, world, inp, seconds, onStep = () => {}) {
   for (let t = 0; t < seconds; t += DT) {
     const v0 = car.v
-    const g = edgeGuard(world, missing, car)
+    const g = edgeGuard(world, missing, car, DT)
     car.update(DT, inp, g.drag, g)
     onStep(car, v0 - car.v, g)
   }
@@ -150,27 +163,24 @@ function drive(car, world, inp, seconds, onStep = () => {}) {
 const MAX_DROP = EDGE_DECEL * DT * 1.5 + 1e-6
 
 /**
- * Gas penuh menuju tepi timur: mobil tidak pernah masuk petak yang hilang, perlambatan per
- * langkah selama mengerem ≤ MAX_DROP, dan langkah berhenti di garis 2 m paling banyak 2 m/s.
- * @returns {{maxV: number, maxDrop: number, stopDrop: number}}
+ * Gas penuh menuju tepi timur: mobil tidak pernah masuk petak yang hilang, dan perlambatan tiap
+ * langkah, termasuk langkah terakhir sampai diam, ≤ MAX_DROP. Mobil diam dekat garis 2 m.
+ * @returns {{maxV: number, maxDrop: number}}
  */
 function driveToEdge(world, car, seconds) {
   let maxV = 0
   let maxDrop = 0
-  let stopDrop = 0
-  drive(car, world, FULL_THROTTLE, seconds, (c, drop, g) => {
+  drive(car, world, FULL_THROTTLE, seconds, (c, drop) => {
     maxV = Math.max(maxV, c.v)
     assert.equal(world.hasTile(world.tileKeyAt(c.x, c.z)), true, `mobil masuk petak yang tidak ada (x=${c.x})`)
     assert.ok(Number.isFinite(c.x) && Number.isFinite(c.v))
-    if (g.maxV === 0) stopDrop = Math.max(stopDrop, drop)
-    else maxDrop = Math.max(maxDrop, drop)
+    maxDrop = Math.max(maxDrop, drop)
   })
   assert.ok(maxDrop <= MAX_DROP, `perlambatan satu langkah ${maxDrop} m/s > ${MAX_DROP} m/s`)
-  assert.ok(stopDrop <= EDGE_CREEP_MS + 1e-9, `langkah berhenti ${stopDrop} m/s > ${EDGE_CREEP_MS} m/s`)
   const gap = fromEastBorder(world, 0).x - car.x
-  assert.ok(gap > 0 && gap < 3, `berhenti dekat tepi: ${gap} m`)
+  assert.ok(gap > EDGE_STOP_M - 0.05 && gap < EDGE_STOP_M + 0.1, `diam di garis 2 m: ${gap} m`)
   assert.ok(Math.abs(car.v) < 1e-9, `diam di tepi, v = ${car.v}`)
-  return { maxV, maxDrop, stopDrop }
+  return { maxV, maxDrop }
 }
 
 test('full throttle in gear 1 toward an edge: the car never enters the missing tile', () => {
@@ -188,6 +198,23 @@ test('full throttle in gear 1 toward an edge: the car never enters the missing t
     const before = car.x
     drive(car, world, FULL_THROTTLE, 2)
     assert.ok(car.x < before - 1, 'mundur menjauh dari tepi tetap bisa')
+  } finally {
+    setWorld(ROUNDABOUT_WORLD)
+  }
+})
+
+test('the last step is soft from any start distance (the stop lands at a different phase each time)', () => {
+  const world = worldA()
+  setWorld(world)
+  try {
+    for (let k = 0; k < 12; k++) {
+      const car = new PlayerCar()
+      const p = fromEastBorder(world, -(60 + k * 0.137))
+      car.reset(p.x, p.z, EAST)
+      car.drivetrain.gear = 2
+      car.v = 8
+      driveToEdge(world, car, 30)
+    }
   } finally {
     setWorld(ROUNDABOUT_WORLD)
   }

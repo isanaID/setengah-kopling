@@ -175,10 +175,10 @@ const maps = createMapLauncher({
   setWorld, roundabout: ROUNDABOUT_WORLD, view, onDrive: driveMap,
 });
 
-/** Map edge guard for this step (map-edge.js): slow down and stop before a tile that is not ready. */
-function mapEdge() {
+/** Map edge guard for a step of dt s (map-edge.js): brake to rest before a tile that is not ready. */
+function mapEdge(dt) {
   const s = maps.session;
-  return s ? edgeGuard(s.world, key => s.streamer.hudStatus(key), car) : null;
+  return s ? edgeGuard(s.world, key => s.streamer.hudStatus(key), car, dt) : null;
 }
 
 /** Back to the roundabout world: drop any map session and its tile meshes. */
@@ -461,7 +461,7 @@ function simulate(inp, dt) {
   }
 
   const q = roadQuery(car.x, car.z);
-  const edge = mapEdge();   // null off the map
+  const edge = mapEdge(dt);   // null off the map
   const drag = Math.max(SURFACE_DRAG[q.zone] ?? 0, edge?.drag ?? 0);
   car.update(dt, { ...inp, wheelRangeDeg: settings.range }, drag, edge);
   maps.session?.streamer.update(car.x, car.z);   // async loads; meshes are built one per frame in render.js
