@@ -1,6 +1,7 @@
 // Mengukur paket Dago sebelum pekerjaan simpang (sprint peta nyata 2, Task 0).
 // Per petak: titik yang dipakai bersama per jumlah lengan, pasangan simpul ≥ 3 lengan < 12 m,
-// tikungan tajam, segitiga aspal, waktu tileGeometry (median 5 kali), dan jalan oneway.
+// tikungan tajam (tiap sudut dihitung sekali; segitiga aspal dan segitiga terbalik per tikungan),
+// segitiga aspal petak, waktu tileGeometry (median 5 kali), dan jalan oneway.
 // Lalu daftar titik kamera QA dalam meter sesi (frame sesi = makeProjection(...index.origin),
 // petak lokal → lon/lat → sesi, ruling R6, sama dengan src/real-world.js).
 // Pakai: node scripts/measure-junctions.mjs [berkas.peta.zip]
@@ -18,6 +19,8 @@ const PACK = process.argv[2] ?? `${ROOT}assets/maps/dago.peta.zip`
 const GRID = 10
 const NEAR_NODE_M = 12
 const BEND_DEG = 90
+/** Jendela ukur tikungan: titik jalan sejauh ini (m) di tiap sisi puncak; segmen yang melintasi batas ikut utuh. */
+const BEND_WINDOW_M = 10
 const TIMING_RUNS = 5
 /** Titik simpul dianggap di tepi petak bila sedekat ini ke sisi petak (m). */
 const EDGE_M = 6
@@ -69,7 +72,11 @@ const angleDeg = (a, b) => {
   return (Math.acos(Math.max(-1, Math.min(1, dot / (Math.hypot(...a) * Math.hypot(...b))))) * 180) / Math.PI
 }
 
-/** Tikungan > 90° dalam ≤ 2 titik berurutan: belok di satu titik, atau antara segmen i dan i+2. */
+/**
+ * Tikungan > 90° dalam ≤ 2 titik berurutan: belok di satu titik, atau antara segmen i dan i+2.
+ * Satu sudut bisa menandai dua titik berurutan (k−1 lewat segmen k−1/k+1, k lewat segmen k−1/k);
+ * titik berurutan satu jalan digabung jadi satu tikungan, puncaknya titik dengan belok tunggal terbesar.
+ */
 function sharpBends(tile) {
   const bends = []
   tile.roads.forEach((road, r) => {
@@ -77,11 +84,21 @@ function sharpBends(tile) {
     const n = p.length / 2
     const seg = (k) => [p[2 * k + 2] - p[2 * k], p[2 * k + 3] - p[2 * k + 1]]
     const ok = (k) => Math.hypot(...seg(k)) > 1e-6
+    let open = null
     for (let k = 1; k < n - 1; k++) {
-      if (!ok(k - 1) || !ok(k)) continue
-      let deg = angleDeg(seg(k - 1), seg(k))
-      if (k + 2 < n && ok(k + 1)) deg = Math.max(deg, angleDeg(seg(k - 1), seg(k + 1)))
-      if (deg > BEND_DEG) bends.push({ r, k, deg, x: p[2 * k], z: p[2 * k + 1] })
+      const flagged = ok(k - 1) && ok(k)
+      const single = flagged ? angleDeg(seg(k - 1), seg(k)) : 0
+      let deg = single
+      if (flagged && k + 2 < n && ok(k + 1)) deg = Math.max(deg, angleDeg(seg(k - 1), seg(k + 1)))
+      if (!flagged || deg <= BEND_DEG) { open = null; continue }
+      if (open && open.last === k - 1) {
+        open.last = k
+        open.deg = Math.max(open.deg, deg)
+        if (single > open.single) Object.assign(open, { single, k, x: p[2 * k], z: p[2 * k + 1] })
+      } else {
+        open = { r, k, deg, single, last: k, x: p[2 * k], z: p[2 * k + 1] }
+        bends.push(open)
+      }
     }
   })
   return bends
@@ -100,9 +117,50 @@ function timeGeometry(tile, toSession, route) {
   return { ms: median(ms), geo }
 }
 
-/** Segitiga aspal satu jalan sendirian di petaknya (untuk mencari tikungan 1710 segitiga). */
-function roadTriangles(tile, road, toSession) {
-  return asphaltTriangles(tileGeometry({ ...tile, roads: [road] }, toSession, index.baseHeight, null))
+/** Potongan jalan di jendela ±BEND_WINDOW_M di sepanjang jalan dari titik puncak k (titik jalan utuh). */
+function windowPiece(road, k) {
+  const p = road.pts
+  const n = p.length / 2
+  const at = (i) => [p[2 * i], p[2 * i + 1]]
+  const reach = (step) => {
+    let i = k
+    let arc = 0
+    while (i + step >= 0 && i + step < n && arc <= BEND_WINDOW_M) {
+      arc += Math.hypot(at(i + step)[0] - at(i)[0], at(i + step)[1] - at(i)[1])
+      i += step
+    }
+    return i
+  }
+  const lo = reach(-1)
+  const hi = reach(1)
+  return { ...road, pts: p.slice(2 * lo, 2 * hi + 2) }
+}
+
+/** Segitiga aspal dan yang belitannya di XZ berlawanan dengan mayoritas (kriteria Task 3 Step 4). */
+function windingCounts(geo) {
+  let pos = 0
+  let neg = 0
+  for (const { asphalt } of geo.layers) {
+    const { pos: v, idx } = asphalt
+    for (let t = 0; t < idx.length; t += 3) {
+      const [a, b, c] = [idx[t] * 3, idx[t + 1] * 3, idx[t + 2] * 3]
+      const area2 = (v[b] - v[a]) * (v[c + 2] - v[a + 2]) - (v[b + 2] - v[a + 2]) * (v[c] - v[a])
+      if (area2 > 0) pos++
+      else if (area2 < 0) neg++
+    }
+  }
+  return { triangles: pos + neg, reversed: Math.min(pos, neg) }
+}
+
+/** Ukuran satu tikungan: jendela jalan sendirian di petaknya, dan jalan utuhnya sebagai pembanding;
+ *  junctionM = jarak puncak ke simpul ≥ 3 lengan terdekat di petak (m). */
+function measureBend(tile, bend, toSession, sharedKeys, junctions) {
+  const road = tile.roads[bend.r]
+  const solo = (r) => windingCounts(tileGeometry({ ...tile, roads: [r] }, toSession, index.baseHeight, null))
+  const win = solo(windowPiece(road, bend.k))
+  const whole = solo(road)
+  const junctionM = Math.min(Infinity, ...junctions.map((n) => Math.hypot(n.x - bend.x, n.z - bend.z)))
+  return { ...win, whole: whole.triangles, shared: sharedKeys.has(gridKey(bend.x, bend.z)), junctionM }
 }
 
 const world = new RealWorld(index)
@@ -110,8 +168,7 @@ for (const tile of pack.tiles.values()) world.addTile(tile)
 
 const rows = []
 const spots = []
-const worstBends = []
-const roadTri = []
+const bendList = []
 for (const [key, tile] of pack.tiles) {
   const frame = tileFrame(key)
   const toSession = tileToSession(frame, (p) => world.toSession(p))
@@ -133,12 +190,11 @@ for (const [key, tile] of pack.tiles) {
     const edge = Math.min(Math.abs(n.x), Math.abs(n.z), Math.abs(frame.w - n.x), Math.abs(frame.h - n.z)) < EDGE_M
     spots.push({ ...n, key, sx, sz, edge, names: n.list.map((o) => tile.roads[o.r].name ?? tile.roads[o.r].kind) })
   }
-  const bendRoads = new Set(bends.map((b) => b.r))
-  for (const r of bendRoads) {
-    roadTri.push({ key, road: tile.roads[r], tri: roadTriangles(tile, tile.roads[r], toSession),
-      worst: bends.filter((b) => b.r === r).sort((a, b) => b.deg - a.deg)[0], sess })
+  const sharedKeys = new Set(nodes.map((n) => gridKey(n.x, n.z)))
+  for (const b of bends) {
+    const road = tile.roads[b.r]
+    bendList.push({ key, ...b, session: sess(b.x, b.z), road, ...measureBend(tile, b, toSession, sharedKeys, nodes.filter((n) => n.arms >= 3)) })
   }
-  for (const b of bends) worstBends.push({ key, ...b, session: sess(b.x, b.z) })
 }
 
 const f1 = (v) => v.toFixed(2)
@@ -152,16 +208,16 @@ console.log(`${'JUMLAH'.padEnd(16)} ${String(sum('roads')).padStart(5)} ${String
 const heaviest = rows.reduce((a, b) => (b.ms > a.ms ? b : a))
 console.log(`Petak terberat: ${heaviest.key}, ${f1(heaviest.ms)} ms (tanpa rute), ${f1(heaviest.msRoute)} ms (dengan rute)`)
 
-console.log('\nTikungan tajam: jalan dengan segitiga aspal terbanyak (jalan sendirian di petaknya)')
-roadTri.sort((a, b) => b.tri - a.tri)
-for (const r of roadTri.slice(0, 5)) {
-  const [sx, sz] = r.sess(r.worst.x, r.worst.z)
-  console.log(`  ${r.key} id ${r.road.id} ${r.road.name ?? r.road.kind} w${r.road.width}: ${r.tri} segitiga, belok terburuk ${f1(r.worst.deg)}° di sesi (${f1(sx)}, ${f1(sz)})`)
-}
-console.log(`  angka 1710 ${roadTri.some((r) => r.tri === 1710) ? 'MUNCUL' : 'tidak muncul'} di antara ${roadTri.length} jalan bertikungan tajam`)
-worstBends.sort((a, b) => b.deg - a.deg)
-console.log('Tikungan terburuk (derajat belok):')
-for (const b of worstBends.slice(0, 5)) console.log(`  ${b.key} jalan #${b.r} titik ${b.k}: ${f1(b.deg)}° di sesi (${f1(b.session[0])}, ${f1(b.session[1])})`)
+const roadName = (r) => r.name ?? r.kind
+const bendLine = (b) => `${b.key} id ${b.road.id} ${roadName(b.road)} w${b.road.width} titik ${b.k}: belok ${f1(b.deg)}°, jendela ±${BEND_WINDOW_M} m ${b.triangles} segitiga, ${b.reversed} terbalik (jalan utuh ${b.whole}), puncak ${b.shared ? 'DIPAKAI jalan lain' : 'tidak dipakai jalan lain'}, simpang terdekat ${f1(b.junctionM)} m, sesi (${f1(b.session[0])}, ${f1(b.session[1])})`
+console.log(`\nTikungan tajam (tiap sudut sekali): ${bendList.length}; puncak tidak dipakai jalan lain: ${bendList.filter((b) => !b.shared).length}; berjendela dengan segitiga terbalik: ${bendList.filter((b) => b.reversed > 0).length}`)
+console.log(`  angka 1710 ${bendList.some((b) => b.triangles === 1710 || b.whole === 1710) ? 'MUNCUL' : 'tidak muncul'} (jendela atau jalan utuh) di antara ${bendList.length} tikungan`)
+console.log('Belok terbesar:')
+for (const b of [...bendList].sort((a, c) => c.deg - a.deg).slice(0, 5)) console.log('  ' + bendLine(b))
+console.log('Segitiga terbalik terbanyak, puncak tidak dipakai jalan lain (calon titik lipatan):')
+for (const b of bendList.filter((x) => !x.shared).sort((a, c) => c.reversed - a.reversed || c.deg - a.deg).slice(0, 5)) console.log('  ' + bendLine(b))
+console.log('Segitiga terbalik terbanyak, semua tikungan:')
+for (const b of [...bendList].sort((a, c) => c.reversed - a.reversed).slice(0, 3)) console.log('  ' + bendLine(b))
 
 // ---- titik kamera QA (meter sesi)
 const pick = (list, n) => list.slice(0, n)
