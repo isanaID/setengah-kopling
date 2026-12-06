@@ -147,11 +147,11 @@ function gear2FullThrottle(clutch) {
   return { car, dv: car.v - 10 }
 }
 
-test('kapasitas kopling membatasi torsi: pedal 0.7275 slip, percepatan jauh di bawah pedal 0', () => {
+test('kapasitas kopling membatasi torsi: pedal 0.53 slip, percepatan jauh di bawah pedal 0', () => {
   const full = gear2FullThrottle(0)
-  const partial = gear2FullThrottle(0.7275)
+  const partial = gear2FullThrottle(0.53)
   assert.ok(full.dv > 1, `pedal 0: dv = ${full.dv}`)
-  assert.ok(partial.dv < 0.25 * full.dv, `pedal 0.7275: dv ${partial.dv}, pedal 0: dv ${full.dv}`)
+  assert.ok(partial.dv < 0.25 * full.dv, `pedal 0.53: dv ${partial.dv}, pedal 0: dv ${full.dv}`)
   assert.equal(partial.car.locked, false)
   assert.ok(partial.car.rpm > syncRpm(2, partial.car.v) + 100, 'mesin harus berputar di atas rpm sinkron')
 })
@@ -162,10 +162,10 @@ test('merayap lalu kopling diinjak ke 0.9: mobil melambat', () => {
   assert.ok(car.v < 1.0, `v = ${car.v}`)
 })
 
-test('merayap lalu kopling hampir diinjak (0.7275, kapasitas <= 1.8 Nm): kunci lepas, mobil melambat', () => {
+test('merayap lalu kopling hampir diinjak (0.53, kapasitas <= 1.8 Nm): kunci lepas, mobil melambat', () => {
   const v0 = syncSpeed(1, PARAMS.idleRpm)
   const car = lockedIn(1, v0)
-  sim(car, 5, () => input({ clutch: 0.7275 }))
+  sim(car, 5, () => input({ clutch: 0.53 }))
   assert.equal(car.locked, false)
   assert.ok(car.v < v0 - 0.3, `v ${car.v} dari ${v0}`)
 })

@@ -30,8 +30,8 @@ test('PARAMS memuat nilai awal dari rencana', () => {
   assert.equal(PARAMS.idleRpm, 800)
   assert.equal(PARAMS.stallRpm, 450)
   assert.equal(PARAMS.redlineRpm, 6500)
-  assert.equal(PARAMS.biteStart, 0.25)
-  assert.equal(PARAMS.biteEnd, 0.7)
+  assert.equal(PARAMS.biteStart, 0.45)
+  assert.equal(PARAMS.biteEnd, 0.85)
   assert.equal(PARAMS.clutchMaxTorque, 250)
   assert.equal(PARAMS.brakeDecel, 8.5)
   assert.equal(PARAMS.handbrakeDecel, 6)
@@ -57,16 +57,16 @@ test('clutchEngage: pedal dilepas penuh menggigit sepenuhnya', () => {
   assert.equal(clutchEngage(0), 1)
 })
 
-test('clutchEngage: batas bawah titik gigit (travel 25%) = 0', () => {
-  assert.ok(Math.abs(clutchEngage(0.75) - 0) < EPS)
+test('clutchEngage: batas bawah titik gigit (travel 45%) = 0', () => {
+  assert.ok(Math.abs(clutchEngage(0.55) - 0) < EPS)
 })
 
-test('clutchEngage: batas atas titik gigit (travel 70%) = 1', () => {
-  assert.ok(Math.abs(clutchEngage(0.3) - 1) < EPS)
+test('clutchEngage: batas atas titik gigit (travel 85%) = 1', () => {
+  assert.ok(Math.abs(clutchEngage(0.15) - 1) < EPS)
 })
 
 test('clutchEngage: di dalam titik gigit hasilnya antara 0 dan 1', () => {
-  const e = clutchEngage(0.55)
+  const e = clutchEngage(0.35)
   assert.ok(e > 0 && e < 1, `engage ${e}`)
 })
 
@@ -158,7 +158,7 @@ test('requestGear: gigi 1 dengan kopling terinjak penuh diterima tanpa event', (
 
 test('requestGear: kopling setengah (masih menggigit) ditolak', () => {
   const dt = carIn('N')
-  assert.equal(dt.requestGear(2, 0.5), false)
+  assert.equal(dt.requestGear(2, 0.35), false)
   assert.equal(dt.gear, 'N')
   assert.ok(dt.drainEvents().includes('grind'))
 })

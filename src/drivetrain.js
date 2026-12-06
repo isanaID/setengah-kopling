@@ -18,8 +18,8 @@ export const PARAMS = Object.freeze({
   idleRpm: 800,
   stallRpm: 450,
   redlineRpm: 6500,
-  biteStart: 0.25, // langkah pedal (0..1) tempat kopling mulai menggigit
-  biteEnd: 0.7, // langkah pedal tempat kopling menggigit penuh (zona 45%: pedal G29 pendek dan bergetar)
+  biteStart: 0.45, // langkah lepas pedal (0 = diinjak penuh) tempat kopling mulai menggigit: di atas, seperti mobil asli
+  biteEnd: 0.85, // langkah lepas pedal tempat kopling menggigit penuh (zona 40%: pedal G29 pendek dan bergetar)
   clutchMaxTorque: 250, // Nm
   brakeDecel: 8.5, // m/s^2
   handbrakeDecel: 6, // m/s^2
@@ -48,8 +48,8 @@ export const PARAMS = Object.freeze({
   // --- kopling otomatis (Task 3; pemain tanpa pedal, clutch === null) ---
   autoShiftHoldS: 0.3, // s, kopling terlepas penuh sesudah ganti gigi berhasil
   autoRpmFloor: 1100, // rpm; di bawah ini pedal otomatis diinjak, di atasnya dilepas
-  autoReleaseRate: 1.2, // pedal/s saat melepas (menyambung)
-  autoPressRate: 3, // pedal/s saat menginjak (memutus), lebih cepat supaya mesin tak mati
+  autoReleaseRate: 2.4, // pedal/s saat melepas (menyambung); 0,17 s melintasi zona gigit 0,4, sama seperti dulu (1,2 di zona 0,2)
+  autoPressRate: 6, // pedal/s saat menginjak (memutus), lebih cepat supaya mesin tak mati (3 di zona 0,2)
   autoLookaheadS: 0.15, // s; rpm yang sedang turun diproyeksikan sejauh ini sebelum dibandingkan ke ambang
 })
 

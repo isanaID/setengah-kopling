@@ -136,7 +136,8 @@ const RESIST_VEL_DEG = 30;       // rim °/s where resistance reaches ~76% (tanh
 
 // Force model: speed-dependent self-centring (stand-in for self-aligning torque) that is zero when
 // parked, rises fast at small rim angles then levels off, lighter when the front tyres saturate;
-// power-steering resistance to turning; kerb / verge rumble; collision jolts.
+// power-steering resistance to turning; kerb / verge rumble; collision jolts; env.engine = engine
+// vibration force from EngineShake, added as is.
 // env.rangeDeg = wheel rotation range (default 900). input.steerVel is in steer units per second.
 export function computeForce(car, input, env, t) {
   const v = car.speed;
@@ -154,5 +155,6 @@ export function computeForce(car, input, env, t) {
   if (env.rumble) f += Math.sin(t * 90) * 0.12 * Math.min(1, v / 5);
   if (env.kerb) f += Math.sin(t * 140) * 0.25 * Math.min(1, v / 4);
   if (env.jolt > 0) f += env.jolt * env.joltDir;
+  if (env.engine) f += env.engine;                   // engine vibration (engine-shake.js)
   return Math.max(-1, Math.min(1, f)) || 0;          // || 0 turns -0 into 0
 }

@@ -85,6 +85,7 @@ Aturannya:
 | `src/drivetrain.js` | Mesin, kopling slip/kunci, gigi N/1–6/R, mesin mati, rem, sub-step 1/240 s | Modul murni tanpa DOM. `PARAMS` berisi semua konstanta. Event: `grind`, `stall`, `started`, `startRefused` |
 | `src/hills.js` | Model tinggi area latihan tanjakan: `heightAt()`, `hillQuery()`, `pitchAt()`, konstanta `HILL` dan `HILL_START` | Modul murni tanpa DOM dan tanpa three.js, diuji di Node. Tiga lajur 8%, 12%, 18% |
 | `src/engine-curve.js` | Kurva torsi `torqueAt(rpm)` | Plateau lemah di 450–560 rpm supaya mesin bisa mati |
+| `src/engine-shake.js` | Getaran mesin untuk FFB: titik gigit, mesin ngelitik di bawah 1000 rpm, hentakan mesin mati | Modul murni. `EngineShake.update(dt, state)` dipanggil tiap frame di `main.js`, hasilnya masuk `computeForce` sebagai `env.engine` |
 | `src/auto-clutch.js` | Kopling otomatis (pedal virtual) saat pedal kopling tidak dikalibrasi | Dipakai kalau `input.clutch === null` |
 | `src/traffic.js` | AI: ikut jalur, beri jalan di garis give-way, jaga jarak, sein | Tanpa three.js. Tiap mobil menyimpan `x`, `z`, `h`, dan `lamps` (`braking`, `left`, `right`) |
 | `src/car-mesh.js` | `makeCarMesh()`, `setLamps()`, `PlayerCarView` (`attach(model)` memasang kokpit, `sync()` meneruskan pose dan jarak tempuh `movedM`), `TrafficView` | Grafis (three.js). View hanya membaca state `PlayerCar` dan `Traffic`. Warna mobil AI dipilih di sini. Kokpit balok lama dihapus di sprint kokpit |
@@ -306,7 +307,7 @@ Rencana awal Langkah 1, disimpan sebagai riwayat:
 Buat modul baru `src/drivetrain.js` dan jalankan dengan fixed timestep sekitar 240 Hz (sub-step di dalam frame), supaya slip kopling stabil.
 
 - **Mesin:** state `ωe` (rad/s). Torsi = `curve(rpm) * throttle - friksi(rpm)`. Ada pengatur idle sekitar 800 rpm. **Mesin mati** kalau rpm < sekitar 450 saat kopling terhubung. Mesin mati harus ditangani dengan jelas: mesin berhenti, ada indikator, dan perlu start ulang (tombol).
-- **Kopling:** `engage = f(1 - pedalKopling)` dengan titik gigit yang bisa diatur (default 25 sampai 70% langkah pedal; dilebarkan dari 35–55% pada 2026-12-06 karena mesin terlalu cepat mati dengan pedal G29). Gas efektif progresif: `throttleOpening(pedal) = sqrt(pedal)`, jadi sedikit gas sudah menahan mesin saat setengah kopling. Torsi kopling maksimum = `engage * Tc_max`. Kalau `ωe` berbeda dari `ωw * rasio`, kopling **slip** dan mentransfer `Tc_max * engage * sign(Δω)`. Kalau tidak, kopling **terkunci**.
+- **Kopling:** `engage = f(1 - pedalKopling)` dengan titik gigit yang bisa diatur (default 45 sampai 85% langkah lepas pedal, dihitung dari pedal diinjak penuh. 2026-12-06: dari 35–55% dilebarkan ke 25–70% karena mesin terlalu cepat mati dengan pedal G29, lalu digeser ke atas ke 45–85% supaya titik gigit ada di bagian atas langkah seperti mobil asli. Laju kopling otomatis ikut digandakan supaya waktu di zona gigit sama). Gas efektif progresif: `throttleOpening(pedal) = sqrt(pedal)`, jadi sedikit gas sudah menahan mesin saat setengah kopling. Torsi kopling maksimum = `engage * Tc_max`. Kalau `ωe` berbeda dari `ωw * rasio`, kopling **slip** dan mentransfer `Tc_max * engage * sign(Δω)`. Kalau tidak, kopling **terkunci**.
 - **Gigi:** 5 maju dan R. Nilai awal tipikal mobil kecil (perkiraan, sesuaikan dengan rasa): 1 = 3.5, 2 = 1.9, 3 = 1.3, 4 = 1.0, 5 = 0.8, R = 3.3, final drive 4.1, jari-jari ban 0.3 m, massa 1100 kg.
 - **Kendaraan:** gaya dorong = torsi roda / jari-jari, dikurangi rem, drag, rolling resistance, dan `m * g * sin(kemiringan)`. Rem tangan sebagai gaya penahan.
 - **Ganti gigi tanpa kopling:** gigi tidak masuk, plus event "gigi bergesekan" (dipakai untuk penilaian dan haptics).
@@ -356,8 +357,9 @@ Metrik penilaian:
 Hasil akhir: skor, daftar kesalahan dengan saran berbahasa Indonesia, dan satu "skill yang perlu dilatih". Ikuti pola `HABIT_TEXT`.
 
 ### Langkah 5: Haptics dan force feedback
-- Getaran mesin di setir yang makin kuat saat rpm mendekati mati. Ini sinyal utama untuk belajar merasakan titik gigit.
-- Hentakan saat gigi masuk, getaran saat gigi bergesekan, dan kejutan saat mesin mati.
+- ~~Getaran mesin di setir yang makin kuat saat rpm mendekati mati.~~ Dibuat 2026-12-06 (`src/engine-shake.js`, belum diuji di G29): getaran halus saat kopling slip di gigi (titik gigit), getaran kasar di bawah 1000 rpm dengan gigi masuk dan kopling menyambung yang makin kuat menuju 450 rpm, dan hentakan sekali saat mesin mati. Frekuensi = putaran poros engkol (rpm/60), karena gaya dikirim sekali per frame. Ditambahkan ke gaya setir lewat `env.engine` di `computeForce`.
+  Kurva torsi sengaja tidak diubah: semua varian yang lebih landai hanya menambah 0,1–0,2 s sebelum mati dan melanggar spec gigi 3 di 10 km/j. Di bawah idle pengatur idle membuka gas penuh, jadi pedal gas tidak berpengaruh saat mesin ngelitik; membatasinya mematahkan merayap tanpa gas (spec §9.1), jadi dibiarkan.
+- Hentakan saat gigi masuk, getaran saat gigi bergesekan. (Kejutan saat mesin mati: sudah, lihat butir di atas.)
 - Pedal G29 pasif, tidak bisa diberi gaya. Semua umpan balik harus lewat setir, suara, dan visual.
 
 ### Langkah 6: Lokalisasi Indonesia

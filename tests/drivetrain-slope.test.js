@@ -13,7 +13,7 @@ const STALL_SETTLE_S = 3 // sentakan mati mesin sudah reda di 8/12/18%
 const STALL_HOLD_S = 27 // sisa jendela 30 s tempat cacat lama diukur (spec tanjakan §9)
 const STALL_DRIFT_M = 0.01 // selisih maksimum dari geser rayapan yang diharapkan (m)
 const CREEP_MAX_MS = 0.06 // rayapan mesin mati tidak boleh lebih cepat dari ini (m/s)
-const SLIPPING_PEDAL = 0.705 // engage ~0,03: kapasitas ~7 Nm, di bawah torsi tahan 8% (~18 Nm)
+const SLIPPING_PEDAL = 0.51 // engage ~0,03: kapasitas ~7 Nm, di bawah torsi tahan 8% (~18 Nm)
 
 /** Drivetrain baru di gigi N, mesin hidup di idle. */
 function neutralCar() {

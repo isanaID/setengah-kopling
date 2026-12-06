@@ -11,6 +11,7 @@ import { RollWatch, HandbrakeWatch } from './drive-warnings.js';
 import { ShifterCalibrator } from './shifter-calib.js';
 import { roleOwners, describeDevices, devicesHtml, NO_PAD_TEXT, uncalibratedShifterPad, SHIFTER_UNCALIBRATED_TOAST, escapeHtml } from './device-panel.js';
 import { G29FFB, computeForce } from './ffb.js';
+import { EngineShake } from './engine-shake.js';
 import { SCENARIOS, Examiner, HABIT_TEXT, startPose, menuPose, MPH } from './scenario.js';
 import { clutchPedalLevel } from './cockpit-pose.js';
 import { createFpsMeter } from './fps-meter.js';
@@ -55,6 +56,7 @@ let shifterHintShown = false;   // uncalibrated-shifter toast, once per scenario
 const gate = new LeverGate();
 const leverResync = new ReconnectSync();
 const rollWatch = new RollWatch();   // "Mobil mundur" warning while the car rolls against its gear
+const engineShake = new EngineShake();   // engine vibration through the wheel: bite, lugging, stall lurch
 const handbrakeWatch = new HandbrakeWatch();   // "Rem tangan masih aktif" while driving off against it
 const LEVER_WARN = 'Tuas ke netral, injak kopling, masukkan lagi';
 
@@ -65,6 +67,7 @@ function resetCar(p) {
   poses.remember(car);
   rollWatch.reset();
   handbrakeWatch.reset();
+  engineShake.reset();
 }
 
 function startScenario(s) {
@@ -489,7 +492,7 @@ function showDrivetrainEvents() {
   for (const ev of car.drivetrain.drainEvents()) {
     if (ev === 'started') clearWarn();   // engine is running again, the stall / refused hint is stale
     else if (ev === 'grind' && gate.isBlocked) continue;   // the lever warning says how to fix it
-    else if (ev === 'stall') warn(handbrakeWatch.stallText() ?? EVENT_WARN.stall, EVENT_WARN_HOLD_S);   // name the cause
+    else if (ev === 'stall') { engineShake.stall(); warn(handbrakeWatch.stallText() ?? EVENT_WARN.stall, EVENT_WARN_HOLD_S); }   // lurch the wheel, name the cause
     else if (EVENT_WARN[ev]) warn(EVENT_WARN[ev], EVENT_WARN_HOLD_S);
   }
 }
@@ -599,7 +602,8 @@ function simulate(inp, dt) {
   // Force feedback + rev LEDs
   jolt = Math.max(0, jolt - dt * 5);
   // Keyboard steering: the wheel isn't being used, so don't push it around (inp.steer is kbSteer).
-  ffb.setForce(inp.source !== 'pad' ? 0 : computeForce(car, inp, { rumble: SURFACE_DRAG[q.zone] > 0, kerb, jolt, joltDir, rangeDeg: settings.range }, t));
+  const engine = engineShake.update(dt, { engineOn: d.engineOn, gear: d.gear, engage: d.engage, locked: d.locked, rpm: d.rpm });
+  ffb.setForce(inp.source !== 'pad' ? 0 : computeForce(car, inp, { rumble: SURFACE_DRAG[q.zone] > 0, kerb, jolt, joltDir, engine, rangeDeg: settings.range }, t));
   updateEngineOutputs(inp.throttle);
   renderHud(inp, dt, q.road);
 }
