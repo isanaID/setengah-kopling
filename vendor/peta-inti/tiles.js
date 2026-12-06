@@ -1,4 +1,4 @@
-// salinan dari kemudipeta cfe6f42
+// salinan dari kemudipeta 2f41418
 // Map tiles for the shared map core: z/x/y keys (XYZ scheme, y counted from
 // the north, the same scheme as the Terrarium terrain URLs), the local metre
 // frame of one tile, and which tiles a route needs.
