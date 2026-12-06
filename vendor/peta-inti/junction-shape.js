@@ -1,13 +1,23 @@
-// salinan dari kemudipeta f5f37e9
+// salinan dari kemudipeta ce8bc1b
 // Outline of one junction: the asphalt polygon where its arms meet, how far along each arm's road
 // its own ribbon should start (its mouth), and the kerb line between neighbours.
 // The polygon is the outer boundary of a union: one stub per arm (its strip along the road from the
 // member point to its mouth), the cluster's internal stretches, a core hull at each member and a miter
 // on the outside of a bend; kerb returns are then rounded into the true corners.
 // Pure: one node from junctionGraph plus the tile's roads in, plain data out. Relative imports only.
+//
+// Tile-wide indexes (re-review 3, N1): junctionShape reads where roads touch and every road segment
+// (a rectangle, plus the wedge of each bend) on a grid. They are kept per roads array (WeakMap) and
+// built on first use, which on Dago's heaviest tile takes about 3 ms in one go. A time-boxed queue
+// (Task 4b) builds them in its own steps instead, each under 0.3 ms there:
+//   while (!prepareJunctionShapes(tile.roads)) yield;      // PREPARE_STEP_POINTS road points a step
+//   const { nodes } = junctionGraph(tile.roads);           // reuses the touch index
+//   for (const node of nodes) { junctionShape(node, tile.roads); yield; }
+// Pass the same tile.roads array to all three and do not change it: a copy starts the indexes over.
 import { MARGIN_M } from './tiles.js';
 import { unionOutline, convexHull, insideConvex, segmentsCross, prepareConvex } from './polygon-union.js';
-import { armPath, arcOf, edgeAt, snapToJoint, fitMouth, stubParts, stubOutline, stripOutline, exitAlong, pathCrossing } from './arm-path.js';
+import { armPath, arcOf, edgeAt, snapToJoint, fitMouth, stubParts, stubOutline, stripOutline, exitAlong, pathCrossing, kerbReturn, BEND_IGNORE_COS } from './arm-path.js';
+import { growRoadTouches, roadTouchesDone, roadTouches } from './junctions.js';
 
 /** Shortest mouth (m): even arms that meet at a straight angle leave this much to the junction. */
 export const MOUTH_MIN_M = 1;
@@ -78,16 +88,14 @@ function corner(a, b, onClusterAsphalt) {
   if (!x) return gap < Math.PI / 2 ? overlap() : plain;
   if (x.s > 0 && x.t > 0 && (x.s > a.segs[0].s1 || x.t > b.segs[0].s1)) {
     const y = pathCrossing(a, b, MOUTH_MAX_M); // the roads bend before the lines meet: follow them
-    if (y) return kerbAt(y, turn(headingOf(y.fa), headingOf(y.fb)), plain);
+    if (y) return kerbAt(a, b, y, turn(headingOf(y.fa), headingOf(y.fb)), plain);
     return x.s > MOUTH_MAX_M && x.t > MOUTH_MAX_M ? overlap() : plain;
   }
   if (x.s > MOUTH_MAX_M || x.t > MOUTH_MAX_M) return x.s > MOUTH_MAX_M && x.t > MOUTH_MAX_M ? overlap() : plain;
   const c = edgeAt(a, x.s, 1);
   const backOk = (v) => v >= -SAME_M || (v >= -MOUTH_MAX_M && onClusterAsphalt(c));
   if (!backOk(x.s) || !backOk(x.t)) return plain;
-  const roomA = a.segs.length > 1 ? a.segs[0].s1 - Math.max(x.s, 0) : Infinity;
-  const roomB = b.segs.length > 1 ? b.segs[0].s1 - Math.max(x.t, 0) : Infinity;
-  return kerbAt({ ...x, c, fa: a.forward, fb: b.forward, roomA, roomB }, gap, plain);
+  return kerbAt(a, b, { ...x, c, fa: a.forward, fb: b.forward, ka: 0, kb: 0 }, gap, plain);
 }
 
 /**
@@ -102,11 +110,15 @@ function stillOverlap(a, b) {
   return on(edgeAt(a, stubCap(a), 1), b) || on(edgeAt(b, stubCap(b), -1), a);
 }
 
-/** A kerb corner at crossing {s, t, c, fa, fb} with outward edge directions fa, fb, gap between them. */
-function kerbAt({ s, t, c, fa, fb, roomA, roomB }, gap, plain) {
-  if (gap <= 1e-9 || gap >= Math.PI - 1e-9) return plain;
-  const tangent = Math.max(0, Math.min(KERB_RADIUS_M / Math.tan(gap / 2), MOUTH_MAX_M - s, MOUTH_MAX_M - t, roomA, roomB));
-  return { kind: 'kerb', c, gap, tangent, fa, fb, reachA: s + tangent, reachB: t + tangent };
+/**
+ * A kerb corner where the edges cross at x = {s, t, c, fa, fb, ka, kb} (see kerbReturn), gap between
+ * them: `at` is that crossing (a point of the outline), c the corner of the edge lines its kerb return
+ * is tangent to (the same point unless the return lies past a gentle bend), fa0/fb0 the edge
+ * directions at the crossing.
+ */
+function kerbAt(a, b, x, gap, plain) {
+  const k = kerbReturn(a, b, x, gap, KERB_RADIUS_M, MOUTH_MAX_M);
+  return k ? { kind: 'kerb', at: x.c, fa0: x.fa, fb0: x.fb, ...k } : plain;
 }
 
 /**
@@ -149,9 +161,8 @@ function internalParts(node, roads) {
     }
     polys.push(...own);
     strips.push(...stretchOutline(Array.from({ length: to - from + 1 }, (_, k) => at(from + k)), half, own));
-    const key = (p) => `${Math.round(p[0] * 10)}:${Math.round(p[1] * 10)}`;
-    ends.push({ key: key(at(from)), pts: [corners[0][0], corners[0][3]] });
-    ends.push({ key: key(at(to)), pts: [corners[corners.length - 1][1], corners[corners.length - 1][2]] });
+    ends.push({ key: keyOf(at(from)), pts: [corners[0][0], corners[0][3]] });
+    ends.push({ key: keyOf(at(to)), pts: [corners[corners.length - 1][1], corners[corners.length - 1][2]] });
   }
   return { polys, strips, ends };
 }
@@ -321,16 +332,50 @@ function kerbArc({ c, fa, fb, tangent, gap }) {
   return [...arc, tb];
 }
 
-/** Replace corner point c by its kerb return when both neighbours run along the arm edges far enough. */
-function filleted(points, closed, k) {
-  const i = points.findIndex((p) => same(p, k.c));
-  if (i < 0 || (!closed && (i === 0 || i === points.length - 1))) return null;
+/** Distance from p to segment uv. */
+function toSegment(p, u, v) {
+  const d = sub(v, u);
+  const l2 = dot(d, d);
+  const w = l2 > 0 ? Math.max(0, Math.min(1, dot(sub(p, u), d) / l2)) : 0;
+  return len(sub(p, add(u, d, w)));
+}
+
+/**
+ * Walking the outline from vertex i one way (step ±1), along edge direction f0 give or take a bend
+ * under 5°: the index of the first vertex past the point `target`, or −1 when the outline turns off
+ * (or ends) first.
+ */
+function vertexPast(points, closed, i, step, target, f0) {
   const n = points.length;
-  const prev = points[(i + n - 1) % n];
-  const next = points[(i + 1) % n];
-  const along = (p, f) => { const d = sub(p, k.c); return len(d) >= k.tangent - SAME_M && dot(d, f) >= len(d) * (1 - 1e-9); };
-  if (!along(prev, k.fa) || !along(next, k.fb)) return null;
-  const out = simplify([...points.slice(0, i), ...kerbArc(k), ...points.slice(i + 1)], closed);
+  for (let m = i, k = 0; k < n - 1; k++) {
+    const next = closed ? (m + step + n) % n : m + step;
+    if (next < 0 || next >= n) return -1;
+    const d = sub(points[next], points[m]);
+    if (dot(d, f0) < len(d) * (BEND_IGNORE_COS - 1e-9)) return -1;
+    if (toSegment(target, points[m], points[next]) <= SAME_M) return next;
+    m = next;
+  }
+  return -1;
+}
+
+/**
+ * Replace corner point k.at by its kerb return when the outline runs along the arm edges from it out
+ * to where the return meets them, passing bends under 5° on the way (O1).
+ */
+function filleted(points, closed, k) {
+  const i = points.findIndex((p) => same(p, k.at));
+  const n = points.length;
+  if (i < 0 || (!closed && (i === 0 || i === n - 1))) return null;
+  const before = vertexPast(points, closed, i, -1, add(k.c, k.fa, k.tangent), k.fa0);
+  const after = vertexPast(points, closed, i, 1, add(k.c, k.fb, k.tangent), k.fb0);
+  if (before < 0 || after < 0 || before === after) return null;
+  const gone = new Set();
+  for (let m = (before + 1) % n; m !== after; m = (m + 1) % n) {
+    if (m === before) return null; // the two walks met round the back
+    gone.add(m);
+  }
+  const first = (before + 1) % n;
+  const out = simplify(points.flatMap((p, m) => (m === first ? kerbArc(k) : gone.has(m) ? [] : [p])), closed);
   return closed && crossesItself(out) ? null : out;
 }
 
@@ -361,45 +406,100 @@ function outlineOf(polys) {
 
 /** A kerb point less than this deep inside another carriageway still sits on the asphalt edge (m). */
 const KERB_INSET_M = 0.1;
-const segmentCache = new WeakMap();
+/** How far (m) the rectangles of two segments meeting at a point overlap, so a kerb on their joint line is inside one. */
+const JOINT_OVERLAP_M = 1e-3;
+const keyOf = (p) => `${Math.round(p[0] * 10)}:${Math.round(p[1] * 10)}`; // junctions.js node ids
 
-/** Every road segment of the tile as a rectangle {o, f, l, len, half, layer, box}, cached per roads array. */
-function roadSegments(roads) {
-  let segs = segmentCache.get(roads);
-  if (segs) return segs;
-  segs = [];
-  roads.forEach((road) => {
-    for (let k = 0; k + 1 < road.pts.length / 2; k++) {
-      const o = [road.pts[2 * k], road.pts[2 * k + 1]];
-      const d = sub([road.pts[2 * k + 2], road.pts[2 * k + 3]], o);
-      const l = len(d);
-      if (l <= 2 * KERB_INSET_M || road.width / 2 <= KERB_INSET_M) continue;
-      const f = [d[0] / l, d[1] / l];
-      const r = road.width / 2;
-      const box = [Math.min(o[0], o[0] + d[0]) - r, Math.min(o[1], o[1] + d[1]) - r, Math.max(o[0], o[0] + d[0]) + r, Math.max(o[1], o[1] + d[1]) + r];
-      segs.push({ o, f, l: [f[1], -f[0]], len: l, half: r, layer: road.layer ?? 0, box });
-    }
-  });
-  segmentCache.set(roads, segs);
-  return segs;
+/** Unit direction and length of segment k → k + 1 of a road. */
+function segmentDir(road, k) {
+  const d = [road.pts[2 * k + 2] - road.pts[2 * k], road.pts[2 * k + 3] - road.pts[2 * k + 1]];
+  const l = len(d);
+  return { f: l > 0 ? [d[0] / l, d[1] / l] : d, l };
 }
 
-/** Parameter range [u0, u1] of segment p → q lying more than KERB_INSET_M inside rectangle c, or null. */
-function insideRange(p, q, c) {
-  const s0 = dot(sub(p, c.o), c.f);
-  const t0 = dot(sub(p, c.o), c.l);
-  const ds = dot(sub(q, p), c.f);
-  const dt = dot(sub(q, p), c.l);
-  const w = c.half - KERB_INSET_M;
+/** Does a real segment of the road come before segment k (step −1) or after it (step +1)? */
+function goesOn(road, k, step) {
+  for (let j = k + step; j >= 0 && j + 1 < road.pts.length / 2; j += step) if (segmentDir(road, j).l >= SAME_M) return true;
+  return false;
+}
+
+/**
+ * Segment k → k + 1 of road r as a rectangle {o, f, left, lo, hi, half, layer, box}; lo and hi span it
+ * along f from o. At an end where the road goes on, or another way starts, it reaches just past that
+ * point, so the rectangles close up across the joint (QA D7); the outer wedge of a bend is a piece of
+ * its own (segmentWedge). Where the asphalt ends flat it stops KERB_INSET_M short, so a kerb along
+ * that end stays on the edge. null for a segment with no inside.
+ */
+function segmentRect(roads, r, k, touches) {
+  const road = roads[r];
+  const half = road.width / 2;
+  const { f, l } = segmentDir(road, k);
+  if (l < SAME_M || half <= KERB_INSET_M) return null;
+  const o = [road.pts[2 * k], road.pts[2 * k + 1]];
+  const touched = (j) => (touches.get(keyOf([road.pts[2 * j], road.pts[2 * j + 1]]))?.length ?? 0) >= 2;
+  const reach = (j, step) => (goesOn(road, k, step) || touched(j) ? JOINT_OVERLAP_M : -KERB_INSET_M);
+  const lo = -reach(k, -1);
+  const hi = l + reach(k + 1, 1);
+  if (hi - lo <= SAME_M) return null;
+  const [a, b] = [add(o, f, lo), add(o, f, hi)];
+  const box = [Math.min(a[0], b[0]) - half, Math.min(a[1], b[1]) - half, Math.max(a[0], b[0]) + half, Math.max(a[1], b[1]) + half];
+  return { o, f, left: [f[1], -f[0]], lo, hi, half, layer: road.layer ?? 0, box };
+}
+
+/** Turns sharper than this (cos of half the turn) get no wedge: pushRibbon caps its miter there (MITER_LIMIT 2). */
+const MITER_MIN_COS_HALF = 0.5;
+
+/**
+ * The outer wedge of road r's bend at its point k, between the rectangles of the two segments meeting
+ * there, as a convex polygon {at, planes, layer, box}: SK's pushRibbon draws the road with a miter at
+ * its points, so outside a junction ring the wedge is asphalt. Its outer edges lie KERB_INSET_M in
+ * from the ribbon's edge, like the rectangles' sides. planes: [outward normal, point on the edge] per
+ * edge. null where the road does not bend at k, a segment there has no length, or the turn is sharper
+ * than the miter cap.
+ */
+function segmentWedge(roads, r, k) {
+  const road = roads[r];
+  if (k < 1 || k + 1 >= road.pts.length / 2) return null;
+  const [g, h] = [segmentDir(road, k - 1), segmentDir(road, k)];
+  const w = road.width / 2 - KERB_INSET_M;
+  const c = dot(g.f, h.f);
+  const turn = h.f[0] * g.f[1] - h.f[1] * g.f[0]; // dot(h.f, g's left): > 0 turns left
+  if (g.l < SAME_M || h.l < SAME_M || w <= 0 || Math.abs(turn) < 1e-9 || (1 + c) / 2 < MITER_MIN_COS_HALF ** 2) return null;
+  const s = turn > 0 ? -w : w; // the outer side, scaled to the inset half width
+  const v = [road.pts[2 * k], road.pts[2 * k + 1]];
+  const [gl, hl] = [[g.f[1], -g.f[0]], [h.f[1], -h.f[0]]];
+  const pts = [v, add(v, gl, s), add(v, add(gl, hl), s / (1 + c)), add(v, hl, s)];
+  const centre = pts.reduce((m, p) => add(m, p, 1 / 4), [0, 0]);
+  const planes = pts.map((u, i) => {
+    const e = sub(pts[(i + 1) % 4], u);
+    const n = [e[1], -e[0]];
+    return [dot(n, sub(centre, u)) > 0 ? [-n[0], -n[1]] : n, u];
+  });
+  return { at: v, planes, layer: road.layer ?? 0, box: boxOfPoints(pts) };
+}
+
+/** Parameter range [u0, u1] of p → q on the inside of every [v, k] half-plane (v + k·u < 0), or null. */
+function clipRange(halfPlanes) {
   let lo = 0;
   let hi = 1;
-  for (const [v, k] of [[KERB_INSET_M - s0, -ds], [s0 - c.len + KERB_INSET_M, ds], [t0 - w, dt], [-t0 - w, -dt]]) {
+  for (const [v, k] of halfPlanes) {
     if (Math.abs(k) < 1e-12) {
       if (v >= 0) return null;
     } else if (k > 0) hi = Math.min(hi, -v / k);
     else lo = Math.max(lo, -v / k);
   }
   return hi - lo > SAME_M ? [lo, hi] : null;
+}
+
+/** Parameter range [u0, u1] of segment p → q lying more than KERB_INSET_M inside rectangle or wedge c, or null. */
+function insideRange(p, q, c) {
+  if (c.planes) return clipRange(c.planes.map(([n, u]) => [dot(n, sub(p, u)), dot(n, sub(q, p))]));
+  const s0 = dot(sub(p, c.o), c.f);
+  const t0 = dot(sub(p, c.o), c.left);
+  const ds = dot(sub(q, p), c.f);
+  const dt = dot(sub(q, p), c.left);
+  const w = c.half - KERB_INSET_M;
+  return clipRange([[c.lo - s0, -ds], [s0 - c.hi, ds], [t0 - w, dt], [-t0 - w, -dt]]);
 }
 
 /** The runs of a kerb polyline that lie inside none of the rectangles. */
@@ -436,26 +536,75 @@ function boxOfPoints(pts) {
 }
 
 const CELL_M = 16; // grid cell of the segment index
-const gridCache = new WeakMap();
 const cellOf = (v) => Math.floor(v / CELL_M);
+const segmentIndex = new WeakMap(); // roads array → {grid, road, at}: its segment grid as far as built
 
-/** roadSegments by grid cell: each segment listed in every cell its box touches, cached per roads array. */
-function segmentGrid(roads) {
-  let grid = gridCache.get(roads);
-  if (grid) return grid;
-  grid = new Map();
-  for (const c of roadSegments(roads)) {
-    for (let i = cellOf(c.box[0]); i <= cellOf(c.box[2]); i++) {
-      for (let j = cellOf(c.box[1]); j <= cellOf(c.box[3]); j++) {
-        const key = `${i}:${j}`;
-        const list = grid.get(key);
-        if (list) list.push(c);
-        else grid.set(key, [c]);
-      }
+function segmentState(roads) {
+  let state = segmentIndex.get(roads);
+  if (!state) {
+    state = { grid: new Map(), road: 0, at: 0 };
+    segmentIndex.set(roads, state);
+  }
+  return state;
+}
+
+/** List rectangle c in every grid cell its box touches. */
+function addToGrid(grid, c) {
+  for (let i = cellOf(c.box[0]); i <= cellOf(c.box[2]); i++) {
+    for (let j = cellOf(c.box[1]); j <= cellOf(c.box[3]); j++) {
+      const key = `${i}:${j}`;
+      const list = grid.get(key);
+      if (list) list.push(c);
+      else grid.set(key, [c]);
     }
   }
-  gridCache.set(roads, grid);
-  return grid;
+}
+
+/**
+ * Adds up to `budget` road segments, as rectangles (segmentRect) with the outer wedge at their first
+ * point (segmentWedge), to the tile's segment grid, kept per roads array. Reads the touch index, so
+ * build that first. Returns the budget left unused.
+ */
+function growSegments(roads, budget = Infinity) {
+  const state = segmentState(roads);
+  const touches = roadTouches(roads);
+  while (state.road < roads.length) {
+    if (state.at + 1 >= roads[state.road].pts.length / 2) {
+      state.road += 1;
+      state.at = 0;
+      continue;
+    }
+    if (budget <= 0) break;
+    const rect = segmentRect(roads, state.road, state.at, touches);
+    if (rect) addToGrid(state.grid, rect);
+    const wedge = segmentWedge(roads, state.road, state.at);
+    if (wedge) addToGrid(state.grid, wedge);
+    state.at += 1;
+    budget -= 1;
+  }
+  return budget;
+}
+
+/** Every road segment of the tile as a rectangle, by grid cell, completed first where a queue left it part built. */
+function segmentGrid(roads) {
+  growSegments(roads);
+  return segmentState(roads).grid;
+}
+
+/** Road points a prepareJunctionShapes step indexes unless told otherwise: a segment step of 500 takes about 0.27 ms on Dago. */
+export const PREPARE_STEP_POINTS = 500;
+
+/**
+ * Builds the tile-wide indexes junctionShape reads, at most `pointsPerStep` road points per call: where
+ * roads touch (shared with junctionGraph) and the grid of road segments it cuts kerbs against. Returns
+ * true once both are complete. Optional: junctionShape builds whatever is missing on its first call
+ * for the tile. See the note at the top of this file for use in a time-boxed queue.
+ */
+export function prepareJunctionShapes(roads, pointsPerStep = PREPARE_STEP_POINTS) {
+  const left = growRoadTouches(roads, pointsPerStep);
+  if (!roadTouchesDone(roads)) return false;
+  growSegments(roads, left);
+  return segmentState(roads).road >= roads.length;
 }
 
 /** The road segments on one of `layers` whose box meets the points' box: the carriageways a kerb can lie in. */
@@ -472,6 +621,16 @@ function carriagewaysNear(roads, layers, pts) {
 }
 
 const pathLength = (pts) => pts.reduce((sum, p, k) => (k ? sum + len(sub(p, pts[k - 1])) : 0), 0);
+
+/** Is p inside the simple polygon ring (even-odd rule)? */
+function insideRing(p, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [a, b] = [ring[i], ring[j]];
+    if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < a[0] + ((p[1] - a[1]) * (b[0] - a[0])) / (b[1] - a[1])) inside = !inside;
+  }
+  return inside;
+}
 
 /**
  * The kerb with every stretch more than KERB_INSET_M inside a carriageway of the same level removed
@@ -498,13 +657,14 @@ function trimKerb(path, carriageways) {
  *   It covers each arm's road up to its mouth, the cluster's internal stretches, and the kerb returns.
  * - mouths[i]: arc length along node.arms[i]'s road polyline, from its own member point, where its
  *   ribbon starts, within [MOUTH_MIN_M, MOUTH_MAX_M]. Where the arm's way ends at a join (two ways
- *   meeting end to end), the polyline goes on along the joined way and the arc length runs on across
- *   the join, so a mouth can lie on the joined way. The mouth is no farther than where the run ends
+ *   meeting end to end) with a way of the same width, the polyline goes on along the joined way and
+ *   the arc length runs on across the join, so a mouth can lie on the joined way. The mouth is no farther than where the run ends
  *   at a road end or another junction, unless that is under MOUTH_MIN_M. Ribbons, and runs joined
  *   to the arm's way, are trimmed at arc length mouths[i] − MOUTH_OVERLAP_M along that run.
  * - kerbs[i]: flat polyline along the ring, starting at node.arms[i]'s mouth line and running towards
  *   the next mouth line round the ring (the asphalt edge there, kerb return included). Stretches
- *   lying more than KERB_INSET_M inside any road's carriageway on the arms' layer are cut out, and
+ *   lying more than KERB_INSET_M inside any road's carriageway on the arms' layer (its ribbon, mitred at
+ *   bends outside the ring) are cut out, and
  *   the longest run left is kept. [] where the two ribbons overlap (narrow Y), where arm i's mouth
  *   line does not reach the ring, or where nothing is left after the cut. Draw kerbs as they come;
  *   do not pair them with arms by index.
@@ -544,6 +704,8 @@ export function junctionShape(node, roads) {
   }
   const clamped = (pts, closed) => simplify(pts.map((p) => clampToMargin(p, centre)), closed);
   const finalRing = clamped(ring, true);
-  const carriageways = carriagewaysNear(roads, new Set(node.arms.map((arm) => arm.layer ?? 0)), finalRing);
+  // A bend inside the ring is drawn by the ring's bevelled stubs and strips, not by a mitred ribbon.
+  const carriageways = carriagewaysNear(roads, new Set(node.arms.map((arm) => arm.layer ?? 0)), finalRing)
+    .filter((c) => !c.planes || !insideRing(c.at, finalRing));
   return { ring: finalRing.flat(), mouths, kerbs: kerbs.map((k) => (k.length ? trimKerb(clamped(k, false), carriageways).flat() : [])) };
 }

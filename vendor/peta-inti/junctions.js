@@ -1,4 +1,4 @@
-// salinan dari kemudipeta f5f37e9
+// salinan dari kemudipeta ce8bc1b
 // Junction graph for one tile: where roads meet, which way each arm leaves the
 // meeting point, and which nearby junctions merge into one cluster.
 // Pure: tile.roads (flat local metres, already on the 0.1 m grid) in, plain data out.
@@ -17,18 +17,51 @@ const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const byArm = (a, b) => a.road - b.road || a.at - b.at || a.dir - b.dir;
 const armKey = (road, at, dir) => `${road}:${at}:${dir}`;
 
-/** Grid key → every place a road touches that point, as {road, at}, in road then point order. */
-function touchesById(roads) {
-  const byId = new Map();
-  roads.forEach((road, r) => {
-    for (let k = 0; k < pointCount(road); k++) {
-      const id = nodeId(...pointOf(road, k));
-      const list = byId.get(id) ?? [];
-      list.push({ road: r, at: k });
-      byId.set(id, list);
+const touchIndex = new WeakMap(); // roads array → {byId, road, at}: its touch index as far as built
+
+function touchState(roads) {
+  let state = touchIndex.get(roads);
+  if (!state) {
+    state = { byId: new Map(), road: 0, at: 0 };
+    touchIndex.set(roads, state);
+  }
+  return state;
+}
+
+/**
+ * Adds up to `budget` road points to the tile's touch index: grid key → every place a road touches
+ * that point, as {road, at}, in road then point order. The index is kept per roads array, so a
+ * time-boxed queue can build it over several steps (junction-shape.js, prepareJunctionShapes).
+ * Returns the budget left unused.
+ */
+export function growRoadTouches(roads, budget = Infinity) {
+  const state = touchState(roads);
+  while (state.road < roads.length) {
+    const road = roads[state.road];
+    if (state.at >= pointCount(road)) {
+      state.road += 1;
+      state.at = 0;
+      continue;
     }
-  });
-  return byId;
+    if (budget <= 0) break;
+    const id = nodeId(...pointOf(road, state.at));
+    const touch = { road: state.road, at: state.at };
+    const list = state.byId.get(id);
+    if (list) list.push(touch);
+    else state.byId.set(id, [touch]);
+    state.at += 1;
+    budget -= 1;
+  }
+  return budget;
+}
+
+/** Is the tile's touch index complete? */
+export const roadTouchesDone = (roads) => touchState(roads).road >= roads.length;
+
+/** The tile's touch index (see growRoadTouches), completed first where a queue left it part built. Do not change it. */
+export function roadTouches(roads) {
+  growRoadTouches(roads);
+  return touchState(roads).byId;
 }
 
 /** The arm leaving point `at` of road `r` toward point `at + dir`, seen from the node. */
@@ -59,7 +92,7 @@ function armsAt(roads, { road, at }, node) {
 /** Points touched twice or more (by two roads, or one road meeting itself), before clustering. */
 function pointNodes(roads) {
   const nodes = [];
-  for (const [id, touches] of touchesById(roads)) {
+  for (const [id, touches] of roadTouches(roads)) {
     if (touches.length < 2) continue;
     const arms = touches.flatMap((t) => armsAt(roads, t, id));
     const [x, z] = pointOf(roads[touches[0].road], touches[0].at);
@@ -139,6 +172,7 @@ function clusterNode(members, internal) {
  * end to end, or a closed loop's ends); three or more make a 'junction'. Junctions linked by
  * a short stretch merge into one cluster no wider than CLUSTER_MAX_M; its arms are only the
  * ones leaving the cluster, and the stretches inside are listed in `internal`.
+ * The touch index it reads is kept per roads array and shared with junctionShape (roadTouches).
  * @param {Array<{width: number, lanes: number, oneway: boolean, bridge?: boolean, layer?: number, pts: number[]}>} roads
  * @returns {{nodes: Array<{id: string, x: number, z: number, kind: 'join'|'junction', members: string[], arms: object[], internal: Array<{road: number, from: number, to: number}>}>}}
  */

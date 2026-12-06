@@ -1,12 +1,16 @@
-// salinan dari kemudipeta f5f37e9
+// salinan dari kemudipeta ce8bc1b
 // One junction arm as geometry along its road polyline (ruling R12): the road from the arm's member
 // point outward, its edges at an arc length, the stub strip out to a mouth, where an edge stays on
 // other asphalt, and where two arms' facing edges cross.
 // Pure: plain data in and out. Relative imports only.
 import { convexHull, clipPrepared, segmentsCross } from './polygon-union.js';
+import { roadTouches } from './junctions.js';
 
 const SAME_M = 1e-6;
 const FIT_SLACK_M = 1e-3; // past the inner cut, so the last piece keeps some length
+const TWO_PI = 2 * Math.PI;
+/** cos 5°: a road bending less than this far does not stop a kerb return (re-review 3, O1). */
+export const BEND_IGNORE_COS = Math.cos((5 * Math.PI) / 180);
 
 const add = (p, q, k = 1) => [p[0] + q[0] * k, p[1] + q[1] * k];
 const sub = (p, q) => [p[0] - q[0], p[1] - q[1]];
@@ -14,36 +18,20 @@ const cross = (p, q) => p[0] * q[1] - p[1] * q[0];
 const dot = (p, q) => p[0] * q[0] + p[1] * q[1];
 const keyOf = ([x, z]) => `${Math.round(x * 10)}:${Math.round(z * 10)}`; // junctions.js node ids
 const pointAt = (road, k) => [road.pts[2 * k], road.pts[2 * k + 1]];
-
-const touchCache = new WeakMap();
-
-/** Grid key → every {road, at} that touches that point (junctions.js's own index), cached per roads array. */
-function touchesOf(roads) {
-  let byKey = touchCache.get(roads);
-  if (byKey) return byKey;
-  byKey = new Map();
-  roads.forEach((road, r) => {
-    for (let k = 0; k < road.pts.length / 2; k++) {
-      const key = keyOf(pointAt(road, k));
-      const list = byKey.get(key) ?? [];
-      list.push({ road: r, at: k });
-      byKey.set(key, list);
-    }
-  });
-  touchCache.set(roads, byKey);
-  return byKey;
-}
+const headingOf = (f) => Math.atan2(f[0], f[1]);
+const turnOf = (fa, fb) => (((headingOf(fb) - headingOf(fa)) % TWO_PI) + TWO_PI) % TWO_PI;
 
 /**
  * Where a road that ends at point `at` goes on: at a join (the point has two arms in all, as
- * junctions.js counts them), the other way's end and the direction leaving it; else null.
+ * junctions.js counts them) with a way of the same width, the other way's end and the direction
+ * leaving it; else null. A change of width ends the run, as Task 3's joined runs do (re-review 3, N2).
  */
 function joinedWay(roads, road, at) {
-  const touches = touchesOf(roads).get(keyOf(pointAt(roads[road], at))) ?? [];
+  const touches = roadTouches(roads).get(keyOf(pointAt(roads[road], at))) ?? [];
   const armCount = (t) => (t.at > 0 ? 1 : 0) + (t.at < roads[t.road].pts.length / 2 - 1 ? 1 : 0);
   if (touches.reduce((n, t) => n + armCount(t), 0) !== 2) return null;
   const other = touches.find((t) => t.road !== road || t.at !== at);
-  if (!other) return null;
+  if (!other || roads[other.road].width !== roads[road].width) return null;
   return { road: other.road, at: other.at, dir: other.at === 0 ? 1 : -1 };
 }
 
@@ -67,9 +55,9 @@ const MAX_JOINS = 8; // a run of very short joined ways still ends; reach ends a
 /**
  * The arm's road from its member point out to `reach` m of arc length, as segments
  * {p, f, left, s0, s1} (start point, unit forward, unit left, arc length at start and end).
- * Where the arm's way ends at a join (a plain split of one street into two ways), the path goes on
- * along the joined way, its arc length continuing (re-review 2, I1); never onto a way it has
- * already walked, so a closed loop ends where it began.
+ * Where the arm's way ends at a join (a plain split of one street into two ways of the same width),
+ * the path goes on along the joined way, its arc length continuing (re-review 2, I1); never onto a
+ * way it has already walked, so a closed loop ends where it began.
  * `length` is the arc length where the run ends at a road end or another junction before `reach`,
  * else Infinity. The first segment's frame also sits on the arm as origin/forward/left, as
  * junctions.js gives it.
@@ -291,8 +279,8 @@ function edgePieces(a, side, max) {
 
 /**
  * Where arm a's left edge first crosses arm b's right edge along both roads, within `max` m of arc
- * length on each: {s, t, c, fa, fb, roomA, roomB}: the crossing point, the edge directions there, how far each edge
- * runs on straight from the crossing (Infinity on a road's last segment), or null.
+ * length on each: {s, t, c, fa, fb, ka, kb}: the arc lengths, the crossing point, the edge directions
+ * there and the indices of the road segments those edge pieces belong to; or null.
  */
 export function pathCrossing(a, b, max) {
   let best = null;
@@ -307,9 +295,51 @@ export function pathCrossing(a, b, max) {
       const s = pa.s0 + u * (pa.s1 - pa.s0);
       const t = pb.s0 + v * (pb.s1 - pb.s0);
       if (s > max || t > max || (best && s + t >= best.s + best.t)) continue;
-      const room = (arm, pc, x) => (pc.seg === arm.segs[arm.segs.length - 1] ? Infinity : pc.seg.s1 - x);
-      best = { s, t, c: add(pa.p, pa.d, u), fa: pa.f, fb: pb.f, roomA: room(a, pa, s), roomB: room(b, pb, t) };
+      best = { s, t, c: add(pa.p, pa.d, u), fa: pa.f, fb: pb.f, ka: a.segs.indexOf(pa.seg), kb: b.segs.indexOf(pb.seg) };
     }
   }
   return best;
+}
+
+/** Where the lines p + u·f and q + v·g meet, or null when they are parallel. */
+function linesMeet(p, f, q, g) {
+  const den = cross(f, g);
+  if (Math.abs(den) < 1e-12) return null;
+  return add(p, f, cross(sub(q, p), g) / den);
+}
+
+/**
+ * A kerb return of `radius` between arm a's left edge and arm b's right edge, which cross at
+ * x = {s, t, c, fa, fb, ka, kb} (arc lengths, point, edge directions, segment indices) with a turn of
+ * `gap` between them. Its tangent along an edge stops where that edge's segment ends and the road
+ * turns on by 5° or more from the crossing, or at `max` m of arc length. Past a gentler bend (O1) the
+ * return is laid on the edge line after the bend instead, so it keeps its radius and touches that edge.
+ * {c, fa, fb, gap, tangent, reachA, reachB}: the corner of the two edge lines it is tangent to, their
+ * directions and turn, the tangent length, and the arc lengths along each road where it meets its
+ * edge; or null when there is no corner (the lines are parallel or meet at a straight angle).
+ */
+export function kerbReturn(a, b, x, gap, radius, max) {
+  const lineOf = (arm, side, k, k0, p0, f0, s0) => (k === k0 ? { k, p: p0, f: f0, s: s0 }
+    : { k, p: onSeg(arm, arm.segs[k], arm.segs[k].s0, side), f: arm.segs[k].f, s: arm.segs[k].s0 });
+  const lineA = (k) => lineOf(a, 1, k, x.ka, x.c, x.fa, x.s);
+  const lineB = (k) => lineOf(b, -1, k, x.kb, x.c, x.fb, x.t);
+  const passes = (arm, k, k0) => k + 1 < arm.segs.length && dot(arm.segs[k + 1].f, arm.segs[k0].f) >= BEND_IGNORE_COS;
+  const endOf = (arm, k) => (k === arm.segs.length - 1 ? Infinity : arm.segs[k].s1);
+  let [A, B] = [lineA(x.ka), lineB(x.kb)];
+  const pinned = { a: false, b: false }; // gone back to the line before a bend: stop at that bend
+  for (let round = 0; round < 4 * (a.segs.length + b.segs.length); round++) {
+    const c = linesMeet(A.p, A.f, B.p, B.f);
+    const turn = A.k === x.ka && B.k === x.kb ? gap : turnOf(A.f, B.f);
+    if (!c || turn <= 1e-9 || turn >= Math.PI - 1e-9) return null;
+    const s = A.s + dot(sub(c, A.p), A.f);
+    const t = B.s + dot(sub(c, B.p), B.f);
+    const want = Math.min(radius / Math.tan(turn / 2), max - s, max - t);
+    if (A.k > x.ka && s + want < a.segs[A.k].s0 - SAME_M) { [A, pinned.a] = [lineA(A.k - 1), true]; continue; }
+    if (B.k > x.kb && t + want < b.segs[B.k].s0 - SAME_M) { [B, pinned.b] = [lineB(B.k - 1), true]; continue; }
+    if (!pinned.a && s + want > endOf(a, A.k) + SAME_M && passes(a, A.k, x.ka)) { A = lineA(A.k + 1); continue; }
+    if (!pinned.b && t + want > endOf(b, B.k) + SAME_M && passes(b, B.k, x.kb)) { B = lineB(B.k + 1); continue; }
+    const tangent = Math.max(0, Math.min(want, endOf(a, A.k) - Math.max(s, 0), endOf(b, B.k) - Math.max(t, 0)));
+    return { c, fa: A.f, fb: B.f, gap: turn, tangent, reachA: s + tangent, reachB: t + tangent };
+  }
+  return null;
 }
