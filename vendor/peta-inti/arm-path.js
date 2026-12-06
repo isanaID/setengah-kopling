@@ -1,4 +1,4 @@
-// salinan dari kemudipeta ce8bc1b
+// salinan dari kemudipeta e3b0e55
 // One junction arm as geometry along its road polyline (ruling R12): the road from the arm's member
 // point outward, its edges at an arc length, the stub strip out to a mouth, where an edge stays on
 // other asphalt, and where two arms' facing edges cross.
@@ -23,20 +23,25 @@ const turnOf = (fa, fb) => (((headingOf(fb) - headingOf(fa)) % TWO_PI) + TWO_PI)
 
 /**
  * Where a road that ends at point `at` goes on: at a join (the point has two arms in all, as
- * junctions.js counts them) with a way of the same width, the other way's end and the direction
- * leaving it; else null. A change of width ends the run, as Task 3's joined runs do (re-review 3, N2).
+ * junctions.js counts them) with a way of the same width class, the other way's end and the direction
+ * leaving it; else null. Width class is Math.round(width), the rule Task 3's joined runs use
+ * (widthClass in SK's tile-geometry.js), so 4.5 m and 4.6 m go on and 4.5 m and 7 m stop (R18).
  */
-function joinedWay(roads, road, at) {
+export function joinedWay(roads, road, at) {
   const touches = roadTouches(roads).get(keyOf(pointAt(roads[road], at))) ?? [];
   const armCount = (t) => (t.at > 0 ? 1 : 0) + (t.at < roads[t.road].pts.length / 2 - 1 ? 1 : 0);
   if (touches.reduce((n, t) => n + armCount(t), 0) !== 2) return null;
   const other = touches.find((t) => t.road !== road || t.at !== at);
-  if (!other || roads[other.road].width !== roads[road].width) return null;
+  if (!other || Math.round(roads[other.road].width) !== Math.round(roads[road].width)) return null;
   return { road: other.road, at: other.at, dir: other.at === 0 ? 1 : -1 };
 }
 
-/** Segments of one road from point `at` in direction `dir`, appended to segs until arc length `reach`. */
-function walkRoad(road, at, dir, segs, s0, reach) {
+/**
+ * Segments of road r from point `at` in direction `dir`, appended to segs until arc length `reach`.
+ * Each records its road, the index k of its start point and dir, so its end point is k + dir.
+ */
+function walkRoad(roads, r, at, dir, segs, s0, reach) {
+  const road = roads[r];
   let k = at;
   for (; s0 < reach && k + dir >= 0 && k + dir < road.pts.length / 2; k += dir) {
     const p = pointAt(road, k);
@@ -44,7 +49,7 @@ function walkRoad(road, at, dir, segs, s0, reach) {
     const l = Math.hypot(d[0], d[1]);
     if (l < SAME_M) continue;
     const f = [d[0] / l, d[1] / l];
-    segs.push({ p, f, left: [f[1], -f[0]], s0, s1: s0 + l });
+    segs.push({ p, f, left: [f[1], -f[0]], s0, s1: s0 + l, road: r, k, dir });
     s0 += l;
   }
   return { s0, end: k };
@@ -54,7 +59,8 @@ const MAX_JOINS = 8; // a run of very short joined ways still ends; reach ends a
 
 /**
  * The arm's road from its member point out to `reach` m of arc length, as segments
- * {p, f, left, s0, s1} (start point, unit forward, unit left, arc length at start and end).
+ * {p, f, left, s0, s1, road, k, dir} (start point, unit forward, unit left, arc length at start and
+ * end, and where on the roads the segment lies: road index, start point index, step to its end point).
  * Where the arm's way ends at a join (a plain split of one street into two ways of the same width),
  * the path goes on along the joined way, its arc length continuing (re-review 2, I1); never onto a
  * way it has already walked, so a closed loop ends where it began.
@@ -70,7 +76,7 @@ export function armPath(arm, roads, reach) {
   let s0 = 0;
   for (let joins = 0; way && joins <= MAX_JOINS; joins++) {
     walkedRoads.add(way.road);
-    const walked = walkRoad(roads[way.road], way.at, way.dir, segs, s0, reach);
+    const walked = walkRoad(roads, way.road, way.at, way.dir, segs, s0, reach);
     s0 = walked.s0;
     way = s0 < reach ? joinedWay(roads, way.road, walked.end) : null;
     if (way && walkedRoads.has(way.road)) way = null; // a closed loop leads back to where it began
@@ -82,6 +88,25 @@ export function armPath(arm, roads, reach) {
     origin, key: keyOf(origin), half: arm.width / 2, heading: h, segs,
     forward: segs[0].f, left: segs[0].left, length: ended ? s0 : Infinity,
   };
+}
+
+/**
+ * Road points, as 'road:k', whose bends the junction ring draws (R17): every point an arm's path
+ * passes nearer the node than where its ribbon starts, arc length mouths[i] − overlap. A point at or
+ * past that arc length (SAME_M of slack) is drawn by the ribbon, mitred, so its bend keeps its outer
+ * wedge when kerbs are cut. Decided by arc length alone, never by a test against the ring's edge.
+ */
+export function bendsInside(frames, mouths, overlap) {
+  const keys = new Set();
+  frames.forEach((a, i) => {
+    const start = mouths[i] - overlap - SAME_M;
+    for (const g of a.segs) {
+      if (g.road === undefined) continue; // the stand-in segment of an arm whose road has no length
+      if (g.s0 < start) keys.add(`${g.road}:${g.k}`);
+      if (g.s1 < start) keys.add(`${g.road}:${g.k + g.dir}`);
+    }
+  });
+  return keys;
 }
 
 /** The segment holding arc length s: the first whose end is at or past s; the ends extend straight. */

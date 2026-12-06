@@ -1,4 +1,4 @@
-// salinan dari kemudipeta ce8bc1b
+// salinan dari kemudipeta e3b0e55
 // Outline of one junction: the asphalt polygon where its arms meet, how far along each arm's road
 // its own ribbon should start (its mouth), and the kerb line between neighbours.
 // The polygon is the outer boundary of a union: one stub per arm (its strip along the road from the
@@ -7,16 +7,19 @@
 // Pure: one node from junctionGraph plus the tile's roads in, plain data out. Relative imports only.
 //
 // Tile-wide indexes (re-review 3, N1): junctionShape reads where roads touch and every road segment
-// (a rectangle, plus the wedge of each bend) on a grid. They are kept per roads array (WeakMap) and
+// (a rectangle, plus the wedge of each bend and join) on a grid. They are kept per roads array (WeakMap) and
 // built on first use, which on Dago's heaviest tile takes about 3 ms in one go. A time-boxed queue
 // (Task 4b) builds them in its own steps instead, each under 0.3 ms there:
 //   while (!prepareJunctionShapes(tile.roads)) yield;      // PREPARE_STEP_POINTS road points a step
 //   const { nodes } = junctionGraph(tile.roads);           // reuses the touch index
 //   for (const node of nodes) { junctionShape(node, tile.roads); yield; }
 // Pass the same tile.roads array to all three and do not change it: a copy starts the indexes over.
+// Rule (R20): do not edit a roads array in place after the first call with it (no pushed, removed or
+// moved points, no changed widths or layers): the indexes keyed on it would go stale without notice.
+// Build a new array for changed roads instead.
 import { MARGIN_M } from './tiles.js';
 import { unionOutline, convexHull, insideConvex, segmentsCross, prepareConvex } from './polygon-union.js';
-import { armPath, arcOf, edgeAt, snapToJoint, fitMouth, stubParts, stubOutline, stripOutline, exitAlong, pathCrossing, kerbReturn, BEND_IGNORE_COS } from './arm-path.js';
+import { armPath, bendsInside, joinedWay, arcOf, edgeAt, snapToJoint, fitMouth, stubParts, stubOutline, stripOutline, exitAlong, pathCrossing, kerbReturn, BEND_IGNORE_COS } from './arm-path.js';
 import { growRoadTouches, roadTouchesDone, roadTouches } from './junctions.js';
 
 /** Shortest mouth (m): even arms that meet at a straight angle leave this much to the junction. */
@@ -371,7 +374,6 @@ function filleted(points, closed, k) {
   if (before < 0 || after < 0 || before === after) return null;
   const gone = new Set();
   for (let m = (before + 1) % n; m !== after; m = (m + 1) % n) {
-    if (m === before) return null; // the two walks met round the back
     gone.add(m);
   }
   const first = (before + 1) % n;
@@ -450,32 +452,69 @@ function segmentRect(roads, r, k, touches) {
 const MITER_MIN_COS_HALF = 0.5;
 
 /**
- * The outer wedge of road r's bend at its point k, between the rectangles of the two segments meeting
- * there, as a convex polygon {at, planes, layer, box}: SK's pushRibbon draws the road with a miter at
- * its points, so outside a junction ring the wedge is asphalt. Its outer edges lie KERB_INSET_M in
- * from the ribbon's edge, like the rectangles' sides. planes: [outward normal, point on the edge] per
- * edge. null where the road does not bend at k, a segment there has no length, or the turn is sharper
- * than the miter cap.
+ * The outer wedge of a bend at point v, arriving along unit g and leaving along unit h, for asphalt
+ * w m either side, as a convex polygon {road, k, road2, k2, planes, layer, box}: SK's pushRibbon draws
+ * a road with a miter at its points, so outside a junction ring the wedge is asphalt. road, k: the
+ * road point it belongs to; road2, k2: the other way's end at a join, else −1. planes: [outward
+ * normal, point on the edge] per edge. null where the road goes straight on or turns sharper than the
+ * miter cap. The road point ids are plain numbers, not strings: the grid holds thousands of these.
+ */
+function wedgeOf(v, g, h, w, layer, road, k, road2 = -1, k2 = -1) {
+  const c = dot(g, h);
+  const turn = h[0] * g[1] - h[1] * g[0]; // dot(h, g's left): > 0 turns left
+  if (w <= 0 || Math.abs(turn) < 1e-9 || (1 + c) / 2 < MITER_MIN_COS_HALF ** 2) return null;
+  const s = turn > 0 ? -w : w; // the outer side, scaled to the inset half width
+  const m = s / (1 + c);
+  // v, then v moved along g's left, the miter point, v moved along h's left; scalar maths, as the
+  // grid builds thousands of these inside a time-boxed step and garbage there costs a minor GC.
+  const pts = [v, [v[0] + g[1] * s, v[1] - g[0] * s], [v[0] + (g[1] + h[1]) * m, v[1] - (g[0] + h[0]) * m], [v[0] + h[1] * s, v[1] - h[0] * s]];
+  const cx = (pts[0][0] + pts[1][0] + pts[2][0] + pts[3][0]) / 4;
+  const cz = (pts[0][1] + pts[1][1] + pts[2][1] + pts[3][1]) / 4;
+  const planes = pts.map((u, i) => {
+    const q = pts[(i + 1) % 4];
+    const [nx, nz] = [q[1] - u[1], u[0] - q[0]];
+    return [nx * (cx - u[0]) + nz * (cz - u[1]) > 0 ? [-nx, -nz] : [nx, nz], u];
+  });
+  return { road, k, road2, k2, planes, layer, box: boxOfPoints(pts) };
+}
+
+/**
+ * The outer wedge of road r's bend at its point k (wedgeOf), between the rectangles of the two
+ * segments meeting there. Its outer edges lie KERB_INSET_M in from the ribbon's edge,
+ * like the rectangles' sides. null at an end point or where a segment there has no length.
  */
 function segmentWedge(roads, r, k) {
   const road = roads[r];
   if (k < 1 || k + 1 >= road.pts.length / 2) return null;
   const [g, h] = [segmentDir(road, k - 1), segmentDir(road, k)];
-  const w = road.width / 2 - KERB_INSET_M;
-  const c = dot(g.f, h.f);
-  const turn = h.f[0] * g.f[1] - h.f[1] * g.f[0]; // dot(h.f, g's left): > 0 turns left
-  if (g.l < SAME_M || h.l < SAME_M || w <= 0 || Math.abs(turn) < 1e-9 || (1 + c) / 2 < MITER_MIN_COS_HALF ** 2) return null;
-  const s = turn > 0 ? -w : w; // the outer side, scaled to the inset half width
-  const v = [road.pts[2 * k], road.pts[2 * k + 1]];
-  const [gl, hl] = [[g.f[1], -g.f[0]], [h.f[1], -h.f[0]]];
-  const pts = [v, add(v, gl, s), add(v, add(gl, hl), s / (1 + c)), add(v, hl, s)];
-  const centre = pts.reduce((m, p) => add(m, p, 1 / 4), [0, 0]);
-  const planes = pts.map((u, i) => {
-    const e = sub(pts[(i + 1) % 4], u);
-    const n = [e[1], -e[0]];
-    return [dot(n, sub(centre, u)) > 0 ? [-n[0], -n[1]] : n, u];
-  });
-  return { at: v, planes, layer: road.layer ?? 0, box: boxOfPoints(pts) };
+  if (g.l < SAME_M || h.l < SAME_M) return null;
+  return wedgeOf([road.pts[2 * k], road.pts[2 * k + 1]], g.f, h.f, road.width / 2 - KERB_INSET_M, road.layer ?? 0, r, k);
+}
+
+/** Does wedge c belong to a road point in `drawn` ('road:k' keys)? */
+const drawnAt = (drawn, c) => drawn.has(`${c.road}:${c.k}`) || (c.road2 >= 0 && drawn.has(`${c.road2}:${c.k2}`));
+
+/** Unit direction along road r's end segment at point `at` (0 or the last), pointing into the road (dir 1) or out of it (dir −1). */
+function endDir(road, at, dir) {
+  const { f, l } = segmentDir(road, at === 0 ? 0 : at - 1);
+  return l < SAME_M ? null : [f[0] * dir, f[1] * dir];
+}
+
+/**
+ * The outer wedge at a join (R19): where road r ends at point `at` and joinedWay goes on along the
+ * other way, the bend from one to the other, with the narrower of the two half widths, belonging to
+ * both end points. Built once per join, from the end that sorts first; null for a join across levels.
+ */
+function joinWedge(roads, r, at) {
+  const next = joinedWay(roads, r, at);
+  if (!next || next.road < r || (next.road === r && next.at <= at)) return null;
+  const [a, b] = [roads[r], roads[next.road]];
+  if ((a.layer ?? 0) !== (b.layer ?? 0)) return null;
+  const g = endDir(a, at, at === 0 ? -1 : 1);
+  const h = endDir(b, next.at, next.dir);
+  if (!g || !h) return null;
+  const w = Math.min(a.width, b.width) / 2 - KERB_INSET_M;
+  return wedgeOf([a.pts[2 * at], a.pts[2 * at + 1]], g, h, w, a.layer ?? 0, r, at, next.road, next.at);
 }
 
 /** Parameter range [u0, u1] of p → q on the inside of every [v, k] half-plane (v + k·u < 0), or null. */
@@ -537,6 +576,8 @@ function boxOfPoints(pts) {
 
 const CELL_M = 16; // grid cell of the segment index
 const cellOf = (v) => Math.floor(v / CELL_M);
+/** Grid cell (i, j) as one number: no string per lookup while the grid is built in a time-boxed step. */
+const cellKey = (i, j) => (i + 32768) * 65536 + (j + 32768);
 const segmentIndex = new WeakMap(); // roads array → {grid, road, at}: its segment grid as far as built
 
 function segmentState(roads) {
@@ -552,7 +593,7 @@ function segmentState(roads) {
 function addToGrid(grid, c) {
   for (let i = cellOf(c.box[0]); i <= cellOf(c.box[2]); i++) {
     for (let j = cellOf(c.box[1]); j <= cellOf(c.box[3]); j++) {
-      const key = `${i}:${j}`;
+      const key = cellKey(i, j);
       const list = grid.get(key);
       if (list) list.push(c);
       else grid.set(key, [c]);
@@ -562,7 +603,8 @@ function addToGrid(grid, c) {
 
 /**
  * Adds up to `budget` road segments, as rectangles (segmentRect) with the outer wedge at their first
- * point (segmentWedge), to the tile's segment grid, kept per roads array. Reads the touch index, so
+ * point (segmentWedge) and at a join the road's end segments lead to (joinWedge), to the tile's
+ * segment grid, kept per roads array. Reads the touch index, so
  * build that first. Returns the budget left unused.
  */
 function growSegments(roads, budget = Infinity) {
@@ -579,6 +621,11 @@ function growSegments(roads, budget = Infinity) {
     if (rect) addToGrid(state.grid, rect);
     const wedge = segmentWedge(roads, state.road, state.at);
     if (wedge) addToGrid(state.grid, wedge);
+    const last = roads[state.road].pts.length / 2 - 1;
+    const startJoin = state.at === 0 ? joinWedge(roads, state.road, 0) : null;
+    if (startJoin) addToGrid(state.grid, startJoin);
+    const endJoin = state.at + 1 === last ? joinWedge(roads, state.road, last) : null;
+    if (endJoin) addToGrid(state.grid, endJoin);
     state.at += 1;
     budget -= 1;
   }
@@ -614,23 +661,13 @@ function carriagewaysNear(roads, layers, pts) {
   const found = new Set();
   for (let i = cellOf(box[0]); i <= cellOf(box[2]); i++) {
     for (let j = cellOf(box[1]); j <= cellOf(box[3]); j++) {
-      for (const c of grid.get(`${i}:${j}`) ?? []) if (layers.has(c.layer) && boxesMeet(c.box, box)) found.add(c);
+      for (const c of grid.get(cellKey(i, j)) ?? []) if (layers.has(c.layer) && boxesMeet(c.box, box)) found.add(c);
     }
   }
   return [...found];
 }
 
 const pathLength = (pts) => pts.reduce((sum, p, k) => (k ? sum + len(sub(p, pts[k - 1])) : 0), 0);
-
-/** Is p inside the simple polygon ring (even-odd rule)? */
-function insideRing(p, ring) {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [a, b] = [ring[i], ring[j]];
-    if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < a[0] + ((p[1] - a[1]) * (b[0] - a[0])) / (b[1] - a[1])) inside = !inside;
-  }
-  return inside;
-}
 
 /**
  * The kerb with every stretch more than KERB_INSET_M inside a carriageway of the same level removed
@@ -704,8 +741,11 @@ export function junctionShape(node, roads) {
   }
   const clamped = (pts, closed) => simplify(pts.map((p) => clampToMargin(p, centre)), closed);
   const finalRing = clamped(ring, true);
-  // A bend inside the ring is drawn by the ring's bevelled stubs and strips, not by a mitred ribbon.
+  // A bend nearer the node than its arm's ribbon start, or on an internal stretch, is drawn by the
+  // ring's bevelled stubs and strips, not by a mitred ribbon, so its wedge is no asphalt (R17).
+  const drawn = bendsInside(frames, mouths, MOUTH_OVERLAP_M);
+  for (const { road, from, to } of node.internal ?? []) for (let k = from; k <= to; k++) drawn.add(`${road}:${k}`);
   const carriageways = carriagewaysNear(roads, new Set(node.arms.map((arm) => arm.layer ?? 0)), finalRing)
-    .filter((c) => !c.planes || !insideRing(c.at, finalRing));
+    .filter((c) => !c.planes || !drawnAt(drawn, c));
   return { ring: finalRing.flat(), mouths, kerbs: kerbs.map((k) => (k.length ? trimKerb(clamped(k, false), carriageways).flat() : [])) };
 }

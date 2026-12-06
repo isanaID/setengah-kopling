@@ -1,8 +1,11 @@
-// salinan dari kemudipeta ce8bc1b
+// salinan dari kemudipeta e3b0e55
 // Junction graph for one tile: where roads meet, which way each arm leaves the
 // meeting point, and which nearby junctions merge into one cluster.
 // Pure: tile.roads (flat local metres, already on the 0.1 m grid) in, plain data out.
 // Relative imports only.
+// Rule (R20): do not edit a roads array in place after the first call with it (no pushed, removed or
+// moved points): the touch index is kept per array (WeakMap) and would go stale without notice. Build
+// a new array for changed roads instead.
 
 /** Largest cluster diameter (m): member points never sit farther apart than this. */
 export const CLUSTER_MAX_M = 10;

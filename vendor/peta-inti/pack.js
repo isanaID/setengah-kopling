@@ -1,4 +1,4 @@
-// salinan dari kemudipeta ce8bc1b
+// salinan dari kemudipeta e3b0e55
 // Map packs: an index.json plus one JSON file per tile, as a flat
 // { path: bytes } record (the shape fflate's zipSync takes and unzipSync gives).
 // Pure: no DOM, no three.js, relative imports only.
