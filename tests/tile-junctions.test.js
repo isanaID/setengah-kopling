@@ -1,0 +1,235 @@
+// Graf dan bentuk simpang per petak (sprint 2, Task 3): tileJunctions menghitung graf inti dan
+// bentuk tiap simpul sekali per objek petak, dan joinedRuns menyambung potongan jalan di simpul
+// 'join' menjadi satu polyline, supaya pita aspal digambar dengan miter, bukan baji, di sambungan.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { tileJunctions, joinedRuns } from '../src/tile-junctions.js'
+import { junctionGraph, junctionShape } from '../vendor/peta-inti/index.js'
+import { openPack } from '../src/map-pack.js'
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url))
+
+const road = (width, pts, over = {}) => ({ width, lanes: 2, oneway: false, pts, ...over })
+const tileOf = (...roads) => ({ key: '16/52359/34021', roads })
+const round1 = (v) => Math.round(v * 10) / 10
+
+/** Titik datar dari (ax, az) ke (bx, bz), berjarak ≤ step m, dibulatkan 0.1 m seperti paket. */
+function line(ax, az, bx, bz, step = 4) {
+  const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / step))
+  const out = []
+  for (let i = 0; i <= n; i++) out.push(round1(ax + ((bx - ax) * i) / n), round1(az + ((bz - az) * i) / n))
+  return out
+}
+
+const reversed = (pts) => {
+  const out = []
+  for (let k = pts.length - 2; k >= 0; k -= 2) out.push(pts[k], pts[k + 1])
+  return out
+}
+
+const pathLength = (pts) => {
+  let sum = 0
+  for (let k = 2; k < pts.length; k += 2) sum += Math.hypot(pts[k] - pts[k - 2], pts[k + 1] - pts[k - 1])
+  return sum
+}
+
+const runsOf = (tile) => {
+  const { graph, shapes } = tileJunctions(tile)
+  return joinedRuns(tile, graph, shapes)
+}
+
+// Simpang T: jalan tembus 7 m timur-barat lewat (200, 200), cabang 7 m ke selatan.
+const THROUGH = () => road(7, line(160, 200, 240, 200))
+const SIDE = () => road(7, line(200, 200, 200, 240))
+
+// --- tileJunctions -----------------------------------------------------------------------
+
+test('tileJunctions is memoised per tile object, and a tile without roads has no nodes', () => {
+  const empty = tileOf()
+  const none = tileJunctions(empty)
+  assert.equal(tileJunctions(empty), none, 'panggilan kedua: objek yang sama')
+  assert.deepEqual(none.graph.nodes, [])
+  assert.equal(none.shapes.size, 0)
+  const tee = tileOf(THROUGH(), SIDE())
+  assert.equal(tileJunctions(tee), tileJunctions(tee))
+  assert.notEqual(tileJunctions({ ...tee }), tileJunctions(tee), 'salinan petak adalah petak lain')
+})
+
+test('tileJunctions gives the core graph and junctionShape of every node, on the tile\'s own roads array', () => {
+  const tee = tileOf(THROUGH(), SIDE())
+  const { graph, shapes } = tileJunctions(tee)
+  assert.deepEqual(graph, junctionGraph(tee.roads))
+  assert.equal(shapes.size, graph.nodes.length)
+  for (const node of graph.nodes) assert.deepEqual(shapes.get(node.id), junctionShape(node, tee.roads))
+  const junction = graph.nodes.find((n) => n.kind === 'junction')
+  assert.equal(junction.id, '2000:2000')
+  assert.ok(shapes.get(junction.id).ring.length >= 8, 'simpang T punya cincin aspal')
+})
+
+test('tileJunctions refuses a tile without a roads array', () => {
+  assert.throws(() => tileJunctions({ key: '16/1/1' }), { name: 'TypeError', message: /roads/ })
+  assert.throws(() => tileJunctions(null), { name: 'TypeError' })
+})
+
+// --- joinedRuns: aturan lebar dan arah --------------------------------------------------
+
+test('joinedRuns merges two ways at a join when their widths round to the same metre (4.5 + 4.6), not 4.5 + 7', () => {
+  const a = line(100, 100, 100, 140)
+  const b = line(100, 140, 130, 160)
+  const merged = runsOf(tileOf(road(4.5, a), road(4.6, b)))
+  assert.equal(merged.length, 1, '4.5 m dan 4.6 m: satu kelas, satu run')
+  const [run] = merged
+  assert.deepEqual(run.pts, [...a, ...b.slice(2)], 'titik sambungan sekali saja')
+  assert.equal(run.closed, false)
+  assert.deepEqual(run.pieces.map((p) => [p.road, p.k, p.reversed]), [[0, 0, false], [1, a.length / 2 - 1, false]])
+  assert.equal(run.pieces[0].s, 0)
+  assert.ok(Math.abs(run.pieces[1].s - pathLength(a)) < 1e-9, 'potongan kedua mulai di panjang busur potongan pertama')
+  assert.deepEqual(run.segRoads, [...Array(a.length / 2 - 1).fill(0), ...Array(b.length / 2 - 1).fill(1)])
+  assert.equal(run.road.width, 4.5)
+
+  const apart = runsOf(tileOf(road(4.5, a), road(7, b)))
+  assert.equal(apart.length, 2, '4.5 m dan 7 m: beda kelas, dua run')
+  assert.deepEqual(apart.map((r) => r.pieces.map((p) => p.road)), [[0], [1]])
+})
+
+test('joinedRuns turns a way round where both ways start (or both end) at the join, and keeps arc offsets', () => {
+  const a = line(100, 140, 100, 100)          // mulai di sambungan, ke utara
+  const b = line(100, 140, 130, 160)          // juga mulai di sambungan
+  // Run mengikuti arah jalan bernomor terkecil (a): b dibalik dan masuk lebih dulu.
+  const [run, ...rest] = runsOf(tileOf(road(5, a), road(5, b)))
+  assert.equal(rest.length, 0)
+  assert.deepEqual(run.pts, [...reversed(b), ...a.slice(2)])
+  assert.deepEqual(run.pieces.map((p) => [p.road, p.reversed]), [[1, true], [0, false]])
+  assert.ok(Math.abs(run.pieces[1].s - pathLength(b)) < 1e-9)
+
+  const [both] = runsOf(tileOf(road(5, reversed(a)), road(5, reversed(b))))   // keduanya berakhir di sambungan
+  assert.deepEqual(both.pts, [...reversed(a), ...b.slice(2)])
+  assert.deepEqual(both.pieces.map((p) => [p.road, p.reversed]), [[0, false], [1, true]])
+})
+
+test('joinedRuns follows a chain of joins into one run, with each piece\'s start vertex and arc offset', () => {
+  const a = line(100, 100, 140, 100)
+  const b = line(140, 100, 160, 130)
+  const c = line(190, 150, 160, 130)          // berakhir di sambungan b–c
+  const [run, ...rest] = runsOf(tileOf(road(6.5, b), road(6.5, c), road(6.5, a)))
+  assert.equal(rest.length, 0)
+  assert.deepEqual(run.pts, [...a, ...b.slice(2), ...reversed(c).slice(2)])
+  assert.deepEqual(run.pieces.map((p) => p.road), [2, 0, 1])
+  let k = 0
+  let s = 0
+  for (const [piece, pts] of [[run.pieces[0], a], [run.pieces[1], b], [run.pieces[2], c]]) {
+    assert.equal(piece.k, k)
+    assert.ok(Math.abs(piece.s - s) < 1e-9)
+    k += pts.length / 2 - 1
+    s += pathLength(pts)
+  }
+})
+
+test('joinedRuns does not merge at a junction (three or more arms), only at a join', () => {
+  const runs = runsOf(tileOf(road(5, line(100, 100, 140, 100)), road(5, line(140, 100, 180, 100)), road(5, line(140, 100, 140, 140))))
+  assert.equal(runs.length, 3)
+})
+
+// --- joinedRuns: jalan tertutup (R22) ------------------------------------------------------
+
+/** Segi delapan berjari-jari r di sekitar (cx, cz), titik tiap ≤ 4 m, mulai dan berakhir di pojok. */
+function octagon(cx, cz, r) {
+  const corners = Array.from({ length: 9 }, (_, i) => [cx + r * Math.sin((i * Math.PI) / 4), cz + r * Math.cos((i * Math.PI) / 4)])
+  const pts = []
+  for (let i = 0; i < 8; i++) pts.push(...line(...corners[i], ...corners[i + 1]).slice(i === 0 ? 0 : 2))
+  pts[pts.length - 2] = pts[0]
+  pts[pts.length - 1] = pts[1]
+  return pts
+}
+
+test('joinedRuns closes a closed way across its closing point: one run, first point = last point', () => {
+  const loop = octagon(300, 300, 20)
+  const [run, ...rest] = runsOf(tileOf(road(7, loop)))
+  assert.equal(rest.length, 0)
+  assert.equal(run.closed, true)
+  assert.deepEqual(run.pts, loop)
+  assert.deepEqual(run.pieces.map((p) => p.road), [0])
+})
+
+test('joinedRuns closes a loop made of two ways joined at both ends', () => {
+  const loop = octagon(300, 300, 20)
+  const m = Math.floor(loop.length / 4)          // titik tengah lingkaran
+  const first = loop.slice(0, 2 * m + 2)
+  const second = loop.slice(2 * m)
+  const [run, ...rest] = runsOf(tileOf(road(7, first), road(7, reversed(second))))
+  assert.equal(rest.length, 0)
+  assert.equal(run.closed, true)
+  assert.deepEqual([run.pts[0], run.pts[1]], [run.pts.at(-2), run.pts.at(-1)])
+  assert.equal(run.pts.length, loop.length)
+  assert.deepEqual(run.pieces.map((p) => p.road).sort(), [0, 1])
+})
+
+test('joinedRuns never edits the tile\'s roads or their points (R20) and gives new arrays', () => {
+  const tile = tileOf(road(4.5, line(100, 100, 100, 140)), road(4.6, line(100, 140, 130, 160)), road(7, octagon(300, 300, 20)), road(3, line(130, 160, 160, 160)))
+  const before = JSON.parse(JSON.stringify(tile.roads))
+  const roadsArray = tile.roads
+  const runs = runsOf(tile)
+  assert.equal(tile.roads, roadsArray)
+  assert.deepEqual(tile.roads, before)
+  for (const run of runs) for (const r of tile.roads) assert.notEqual(run.pts, r.pts)
+})
+
+// --- joinedRuns: sambungan beda kelas (Step 3) dan ujung di dalam cincin (rerev-4 M1) -----
+
+test('joinedRuns extends the narrower way of a join of two width classes width/2 under the wider one', () => {
+  const J = [100, 100]
+  const wide = line(100, 60, ...J)                         // 7 m, berakhir di J menuju selatan
+  const narrow = line(...J, round1(100 + 40 * Math.sin(Math.PI / 6)), round1(100 + 40 * Math.cos(Math.PI / 6)))
+  const runs = runsOf(tileOf(road(7, wide), road(5, narrow)))
+  assert.equal(runs.length, 2)
+  const w = runs.find((r) => r.pieces[0].road === 0)
+  const n = runs.find((r) => r.pieces[0].road === 1)
+  assert.deepEqual(w.pts, wide, 'yang lebar tidak berubah')
+  assert.deepEqual(w.extend, [0, 0])
+  // Jalan lebar meninggalkan J ke utara (0, −1): ujung yang sempit dimulai 2.5 m di bawahnya.
+  assert.deepEqual(n.extend, [2.5, 0])
+  assert.deepEqual(n.pts, [100, 97.5, ...narrow])
+  assert.equal(n.pieces[0].k, 1, 'titik pertama jalan sendiri sesudah perpanjangan')
+  assert.ok(Math.abs(n.pieces[0].s - 2.5) < 1e-9)
+  assert.deepEqual(n.segRoads, Array(narrow.length / 2).fill(1))
+
+  const [, back] = runsOf(tileOf(road(7, wide), road(5, reversed(narrow))))   // yang sempit berakhir di J
+  assert.deepEqual(back.extend, [0, 2.5])
+  assert.deepEqual(back.pts, [...reversed(narrow), 100, 97.5])
+})
+
+test('joinedRuns marks a run whose end lies inside a junction ring, e.g. a 4.5 m way joined 2 m from the node', () => {
+  // Simpang T di (200, 200): jalan tembus 7 m, cabang 7 m sepanjang 2 m, lalu jalan 4.5 m (beda kelas).
+  const tile = tileOf(THROUGH(), road(7, [200, 200, 200, 202]), road(4.5, line(200, 202, 200, 240)))
+  const { graph, shapes } = tileJunctions(tile)
+  assert.equal(graph.nodes.find((n) => n.id === '2000:2020').kind, 'join', 'fixture: 7 m bertemu 4.5 m di sambungan')
+  const runs = joinedRuns(tile, graph, shapes)
+  const of = (r) => runs.find((run) => run.pieces[0].road === r)
+  assert.equal(of(2).startIn, '2000:2000', 'jalan 4.5 m mulai di dalam cincin simpang')
+  assert.equal(of(2).endIn, null)
+  assert.equal(of(1).startIn, '2000:2000')
+  assert.equal(of(1).endIn, '2000:2000')
+  assert.equal(of(0).startIn, null, 'jalan tembus berujung jauh di luar cincin')
+  assert.equal(of(0).endIn, null)
+  const unmarked = joinedRuns(tile, graph)
+  assert.equal(unmarked.find((run) => run.pieces[0].road === 2).startIn, null, 'tanpa bentuk: tidak ditandai')
+})
+
+// --- Dago ---------------------------------------------------------------------------------
+
+test('Dago 16/52359/34021: road 76 (closed, at node 2859:1000) is one closed run, and every road is in exactly one run', () => {
+  const pack = openPack(new Uint8Array(readFileSync(ROOT + 'assets/maps/dago.peta.zip')), 'dago.peta.zip')
+  const tile = pack.tiles.get('16/52359/34021')
+  const { graph, shapes } = tileJunctions(tile)
+  assert.ok(graph.nodes.find((n) => n.id === '2859:1000').arms.some((a) => a.road === 76), 'fixture: jalan 76 di simpul 2859:1000')
+  const runs = joinedRuns(tile, graph, shapes)
+  const loop = runs.find((r) => r.pieces.some((p) => p.road === 76))
+  assert.equal(loop.closed, true)
+  assert.deepEqual(loop.pieces.map((p) => p.road), [76])
+  assert.deepEqual(loop.pts, tile.roads[76].pts)
+  const seen = runs.flatMap((r) => r.pieces.map((p) => p.road)).sort((a, b) => a - b)
+  assert.deepEqual(seen, tile.roads.map((_, i) => i))
+  assert.ok(runs.length < tile.roads.length, 'ada sambungan yang digabung')
+})

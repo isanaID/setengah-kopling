@@ -535,3 +535,153 @@ test('tileGeometry refuses a tile without a valid height grid', () => {
   assert.throws(() => tileGeometry(tile, null, 700), /toSession/)
   assert.throws(() => tileGeometry(tile, toSessionFor(world), Number.NaN), /baseHeight/)
 })
+
+// --- Sambungan way dan tikungan tajam (sprint 2, Task 3) ------------------------------------
+// Jalan sintetis langsung dalam meter lokal petak, di tanah petak uji yang sama.
+
+const localTile = (...roads) => ({ ...tileWith(), roads })
+const localRoad = (width, pts, over = {}) => ({ width, lanes: 2, oneway: false, pts, ...over })
+const deg = (d) => (d * Math.PI) / 180
+const round1 = (v) => Math.round(v * 10) / 10
+
+/** Titik datar dari `from` sepanjang arah heading (rad, maju = (sin h, cos h)) sejauh length m, tiap step m. */
+function leg([x, z], heading, length, step = 4) {
+  const pts = []
+  for (let s = 0; s <= length + 1e-9; s += step) pts.push(round1(x + Math.sin(heading) * s), round1(z + Math.cos(heading) * s))
+  return pts
+}
+const reversePts = (pts) => {
+  const out = []
+  for (let k = pts.length - 2; k >= 0; k -= 2) out.push(pts[k], pts[k + 1])
+  return out
+}
+/** Jalan yang berakhir di `at` sambil menuju arah heading: dimulai length m di belakangnya. */
+const legInto = (at, heading, length) => reversePts(leg(at, heading + Math.PI, length))
+
+/** Titik lokal (lx, lz) di dalam salah satu segitiga penyangga, di bidang xz sesi. Tepi ikut, dengan
+ *  toleransi 1 mm: proyeksi lon/lat membuat titik di tepi lokal meleset ~1e-6 m dari tepi di sesi. */
+function onTriangles(buf, toSession, lx, lz) {
+  const [x, z] = toSession(lx, lz)
+  const side = (ax, az, bx, bz) => ((bx - ax) * (z - az) - (bz - az) * (x - ax)) / (Math.hypot(bx - ax, bz - az) || 1)
+  const tol = 1e-3
+  for (let t = 0; t < buf.idx.length; t += 3) {
+    const [ax, , az] = vertex(buf, buf.idx[t])
+    const [bx, , bz] = vertex(buf, buf.idx[t + 1])
+    const [cx, , cz] = vertex(buf, buf.idx[t + 2])
+    const d = [side(ax, az, bx, bz), side(bx, bz, cx, cz), side(cx, cz, ax, az)]
+    if (d.every((v) => v >= -tol) || d.every((v) => v <= tol)) return true
+  }
+  return false
+}
+
+/** Titik pada lingkaran berjari-jari r di sekitar (cx, cz) yang tidak tertutup aspal. */
+function uncoveredOnCircle(tile, [cx, cz], r, n = 72) {
+  const toSession = toSessionFor(worldWith(tile))
+  const asphalt = merged(tileGeometry(tile, toSession, INDEX.baseHeight).layers, 'asphalt')
+  const missing = []
+  for (let i = 0; i < n; i++) {
+    const p = [cx + r * Math.sin((2 * Math.PI * i) / n), cz + r * Math.cos((2 * Math.PI * i) / n)]
+    if (!onTriangles(asphalt, toSession, ...p)) missing.push(p.map((v) => +v.toFixed(2)))
+  }
+  return missing
+}
+
+test('two 7 m ways joined at a 30° bend leave no wedge: a 3 m circle round the join is all asphalt', () => {
+  const J = [100, 100]
+  for (const turn of [30, -30]) {
+    const a = localRoad(7, legInto(J, 0, 40))
+    const b = localRoad(7, leg(J, deg(turn), 40))
+    for (const r of [1, 2, 3]) assert.deepEqual(uncoveredOnCircle(localTile(a, b), J, r), [], `belok ${turn}°, lingkaran ${r} m`)
+    assert.deepEqual(uncoveredOnCircle(localTile(b, a), J, 3), [], `belok ${turn}°, urutan jalan dibalik`)
+  }
+})
+
+test('a 7 m way joined to a 5 m way at a 30° bend leaves no gap: a 2.5 m circle round the join is all asphalt', () => {
+  const J = [100, 100]
+  for (const [w1, w2] of [[7, 5], [5, 7]]) {
+    for (const turn of [30, -30]) {
+      const a = localRoad(w1, legInto(J, 0, 40))
+      const b = localRoad(w2, leg(J, deg(turn), 40))
+      assert.deepEqual(uncoveredOnCircle(localTile(a, b), J, 2.5), [], `${w1} m lalu ${w2} m, belok ${turn}°`)
+    }
+  }
+})
+
+test('a closed way is mitred at its closing point: a 3 m circle round it is all asphalt', () => {
+  const corners = Array.from({ length: 9 }, (_, i) => [300 + 20 * Math.sin(deg(45 * i)), 300 + 20 * Math.cos(deg(45 * i))])
+  const pts = []
+  for (let i = 0; i < 8; i++) {
+    const [ax, az] = corners[i]
+    const [bx, bz] = corners[i + 1]
+    for (let s = i === 0 ? 0 : 1; s <= 4; s++) pts.push(round1(ax + ((bx - ax) * s) / 4), round1(az + ((bz - az) * s) / 4))
+  }
+  pts.splice(-2, 2, pts[0], pts[1])
+  assert.deepEqual(uncoveredOnCircle(localTile(localRoad(7, pts)), [pts[0], pts[1]], 3), [])
+})
+
+test('Dago road 76 (a closed turning loop at node 2859:1000) is mitred at its closing point', async () => {
+  const { openPack } = await import('../src/map-pack.js')
+  const { readFileSync } = await import('node:fs')
+  const pack = openPack(new Uint8Array(readFileSync(new URL('../assets/maps/dago.peta.zip', import.meta.url))), 'dago.peta.zip')
+  const key = '16/52359/34021'
+  const tile = pack.tiles.get(key)
+  const loop = tile.roads[76]
+  assert.deepEqual([loop.pts[0], loop.pts[1]], [loop.pts.at(-2), loop.pts.at(-1)], 'fixture: jalan tertutup')
+  const world = new RealWorld(pack.index)
+  world.addTile(tile)
+  const toSession = tileToSession(tileFrame(key), (p) => world.toSession(p))
+  const asphalt = merged(tileGeometry({ ...tile, roads: [loop] }, toSession, pack.index.baseHeight).layers, 'asphalt')
+  const missing = []
+  for (let i = 0; i < 72; i++) {
+    const p = [loop.pts[0] + 3 * Math.sin((2 * Math.PI * i) / 72), loop.pts[1] + 3 * Math.cos((2 * Math.PI * i) / 72)]
+    if (!onTriangles(asphalt, toSession, ...p)) missing.push(p.map((v) => +v.toFixed(2)))
+  }
+  assert.deepEqual(missing, [])
+})
+
+/** Segitiga penyangga yang menghadap ke atas dan ke bawah (y dari (b − a) × (c − a) di xz sesi). */
+function facing(buf) {
+  let up = 0
+  let down = 0
+  for (let t = 0; t < buf.idx.length; t += 3) {
+    const [ax, , az] = vertex(buf, buf.idx[t])
+    const [bx, , bz] = vertex(buf, buf.idx[t + 1])
+    const [cx, , cz] = vertex(buf, buf.idx[t + 2])
+    const ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az)
+    if (ny > 0) up++
+    else if (ny < 0) down++
+  }
+  return { up, down }
+}
+
+test('a 150° hairpin on a 7 m road with points every 4 m folds no triangle', () => {
+  const A = [200, 200]
+  const oneApex = [...legInto(A, 0, 40), ...leg(A, deg(150), 40).slice(2)]
+  const B = [round1(200 + 4 * Math.sin(deg(75))), round1(200 + 4 * Math.cos(deg(75)))]
+  const twoApex = [...legInto(A, 0, 40), ...B, ...leg(B, deg(150), 40).slice(2)]
+  const straight = facing(merged(tileGeometry(localTile(localRoad(7, leg([100, 400], deg(90), 84))), toSessionFor(worldWith(localTile())),
+    INDEX.baseHeight).layers, 'asphalt'))
+  for (const [label, pts] of [['satu puncak', oneApex], ['dua puncak', twoApex]]) {
+    const tile = localTile(localRoad(7, pts))
+    const toSession = toSessionFor(worldWith(tile))
+    const asphalt = merged(tileGeometry(tile, toSession, INDEX.baseHeight).layers, 'asphalt')
+    const { up, down } = facing(asphalt)
+    assert.equal(down, 0, `${label}: ${down} segitiga menghadap ke bawah`)
+    assert.equal(Math.min(up, down), 0, `${label}: segitiga berbalik terhadap mayoritas`)
+    assert.ok(up + down <= 2 * (straight.up + straight.down), `${label}: ${up + down} segitiga, jalan lurus ${straight.up + straight.down}`)
+    // Garis tengah dan 1 m di kedua sisinya tetap aspal: penjepit lipatan tidak membuka lubang.
+    const holes = []
+    for (let k = 0; k + 3 < pts.length; k += 2) {
+      const [ax, az, bx, bz] = pts.slice(k, k + 4)
+      const len = Math.hypot(bx - ax, bz - az)
+      const [nx, nz] = [-(bz - az) / len, (bx - ax) / len]
+      for (const t of [0.25, 0.5, 0.75]) {
+        for (const side of [-1, 0, 1]) {
+          const p = [ax + (bx - ax) * t + nx * side, az + (bz - az) * t + nz * side]
+          if (!onTriangles(asphalt, toSession, ...p)) holes.push(p.map((v) => +v.toFixed(2)))
+        }
+      }
+    }
+    assert.deepEqual(holes, [], `${label}: lubang di dekat garis tengah`)
+  }
+})
