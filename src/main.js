@@ -16,7 +16,7 @@ import { createFpsOverlay } from './fps-overlay.js';
 import { initMapMenu } from './map-menu.js';
 import { mapStore } from './map-store.js';
 import { withSamplePacks } from './sample-maps.js';
-import { createMapLauncher } from './map-session.js';
+import { createMapLauncher, createStartHold } from './map-session.js';
 import { haltMessage, createPoseKeeper, simulateOrHalt } from './sim-halt.js';
 import { drawMinimap } from './minimap.js';
 import { createRouteHud } from './route-hud.js';
@@ -179,6 +179,9 @@ const maps = createMapLauncher({
   loadPack: packStore.loadPack, getTile: mapStore.getTile, putTile: mapStore.putTile, liveTile,
   setWorld, roundabout: ROUNDABOUT_WORLD, view, onDrive: driveMap,
 });
+
+// A map reset far from A waits, car still at A, until A's tile is loaded again (map-session.js).
+const startHold = createStartHold();
 
 /** Map edge guard for a step of dt s (map-edge.js): brake to rest before a tile that is not ready. */
 function mapEdge(dt) {
@@ -456,7 +459,11 @@ function simulate(inp, dt) {
   const a = inp.actions;
   if (a.indLeft) { indicator = indicator === 'L' ? null : 'L'; indMaxSteer = 0; }
   if (a.indRight) { indicator = indicator === 'R' ? null : 'R'; indMaxSteer = 0; }
-  if (a.reset) { resetCar(maps.session ? maps.session.start : startPose(scn)); clearWarn(); if (maps.session) routeHud.start(maps.session); }
+  if (a.reset) {
+    if (maps.session) startHold.reset(car, maps.session, resetCar); else resetCar(startPose(scn));
+    clearWarn();
+    if (maps.session) routeHud.start(maps.session);
+  }
   applyDriverActions(a, inp.clutch, inp, dt);
   // Self-cancelling indicator: turn in the signalled direction past ~110°, then unwind
   if (indicator) {
@@ -468,7 +475,7 @@ function simulate(inp, dt) {
   const q = roadQuery(car.x, car.z);
   const edge = mapEdge(dt);   // null off the map
   const drag = Math.max(SURFACE_DRAG[q.zone] ?? 0, edge?.drag ?? 0);
-  car.update(dt, { ...inp, wheelRangeDeg: settings.range }, drag, edge);
+  if (!startHold.holds(car, maps.session)) car.update(dt, { ...inp, wheelRangeDeg: settings.range }, drag, edge);
   maps.session?.streamer.update(car.x, car.z);   // async loads; meshes are built one per frame in render.js
   showDrivetrainEvents();
   if (edge?.message) warn(edge.message);   // re-armed every frame at the map edge

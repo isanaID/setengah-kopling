@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { runTx, result } from '../src/map-store.js'
+import { runTx, result, loadPack, STORE_READ_FAILED } from '../src/map-store.js'
 
 // A fake IndexedDB connection: enough of IDBDatabase / IDBTransaction / IDBRequest for runTx.
 // Events are fired by hand, in the order a real browser fires them.
@@ -93,4 +93,103 @@ test('result rejects with the request error, or an Error when the request has no
   req.onerror({ target: req })
   const rejected = await p.then(() => 'resolved', (e) => e)
   assert.ok(rejected instanceof Error)
+})
+
+// loadPack at the store boundary (M3): an IndexedDB failure becomes one Indonesian sentence for the
+// toast and the original error goes to the console; readPack and "tidak ditemukan" pass through.
+// A fake global indexedDB: open() answers per `openMode`, and the opened database answers get(id).
+let openMode = 'ok'
+const ROWS = { 'tidak-ada': undefined, 'paket-rusak': { id: 'paket-rusak', files: {} } }
+
+function fakeTx() {
+  const tx = {
+    error: null,
+    objectStore: () => ({
+      get(id) {
+        const req = { error: null, result: undefined }
+        setImmediate(() => {
+          if (id === 'gagal') {
+            const err = new Error('UnknownError: baca gagal')
+            req.error = err
+            req.onerror?.({ target: req })
+            tx.onerror?.({ target: req })
+            tx.error = err
+            tx.onabort?.({ target: tx })
+            return
+          }
+          req.result = ROWS[id]
+          req.onsuccess?.({ target: req })
+          tx.oncomplete?.()
+        })
+        return req
+      },
+    }),
+    abort() {},
+  }
+  return tx
+}
+
+globalThis.indexedDB = {
+  open() {
+    const req = { error: null, result: null }
+    setImmediate(() => {
+      if (openMode === 'blocked') return req.onblocked?.()
+      if (openMode === 'error') {
+        req.error = new Error('UnknownError: Internal error opening backing store')
+        return req.onerror?.()
+      }
+      req.result = { transaction: () => fakeTx() }
+      req.onsuccess?.()
+    })
+    return req
+  },
+}
+
+async function loadPackQuietly(id) {
+  const logged = []
+  const original = console.error
+  console.error = (...args) => logged.push(args)
+  try {
+    const err = await loadPack(id).then(() => null, (e) => e)
+    return { err, logged }
+  } finally {
+    console.error = original
+  }
+}
+
+test('loadPack: a blocked database gives the Indonesian store message and logs the original', async () => {
+  openMode = 'blocked'
+  const { err, logged } = await loadPackQuietly('apa-saja')
+  assert.equal(err?.message, STORE_READ_FAILED)
+  assert.equal(STORE_READ_FAILED, 'Peta tersimpan tidak bisa dibaca dari browser ini.')
+  assert.equal(logged.length, 1)
+  assert.ok(logged[0].some((a) => a instanceof Error && a.message === 'IndexedDB blocked by another tab'), 'galat aslinya dicatat')
+})
+
+test('loadPack: a database that fails to open gives the Indonesian store message', async () => {
+  openMode = 'error'
+  const { err, logged } = await loadPackQuietly('apa-saja')
+  assert.equal(err?.message, STORE_READ_FAILED)
+  assert.ok(logged[0].some((a) => a instanceof Error && /backing store/.test(a.message)))
+})
+
+test('loadPack: a read request that fails gives the Indonesian store message', async () => {
+  openMode = 'ok'
+  const { err, logged } = await loadPackQuietly('gagal')
+  assert.equal(err?.message, STORE_READ_FAILED)
+  assert.ok(logged[0].some((a) => a instanceof Error && /baca gagal/.test(a.message)))
+})
+
+test('loadPack: a missing pack keeps its own Indonesian message', async () => {
+  openMode = 'ok'
+  const { err, logged } = await loadPackQuietly('tidak-ada')
+  assert.equal(err?.message, 'Peta tersimpan ini tidak ditemukan.')
+  assert.equal(logged.length, 0)
+})
+
+test('loadPack: a broken pack keeps the readPack message', async () => {
+  openMode = 'ok'
+  const { err, logged } = await loadPackQuietly('paket-rusak')
+  assert.equal(err?.message, 'Paket peta ini tidak punya index.json.')
+  assert.equal(logged.length, 0)
 })

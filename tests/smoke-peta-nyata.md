@@ -48,7 +48,10 @@ Overlay `F` menampilkan: `FPS 59 · terlama 40 ms · >33 ms: 1 · sejak mulai: 3
 - `FPS` dan `terlama` dihitung atas 5 detik terakhir.
 - `>33 ms` menghitung frame lambat dalam 5 detik terakhir.
 - `sejak mulai` menghitung semua frame lambat sejak skenario atau peta terakhir dimulai. Angka ini
-  dinolkan tiap kali tombol Mulai atau skenario ditekan, jadi di akhir putaran cukup dibaca sekali.
+  dinolkan tiap kali tombol Mulai atau skenario ditekan, tetapi ikut menghitung frame lambat saat
+  petak pertama dimuat. Karena itu dibaca dua kali: sekali tepat sesudah Mulai (langkah 2, sesudah
+  diam 10 detik) dan sekali di akhir putaran A → B → A (langkah 2, butir 6). Gerbang hanya menilai
+  selisih kedua angka itu, dan selisihnya harus 0.
 
 ### Langkah 1: FPS dasar bundaran (kalau belum ada)
 
@@ -63,10 +66,10 @@ Overlay `F` menampilkan: `FPS 59 · terlama 40 ms · >33 ms: 1 · sejak mulai: 3
 
 1. Di menu, bagian **Peta nyata**, tekan **Mulai** di baris "Dago · 18 petak · contoh". Tidak perlu
    membuka berkas apa pun; paketnya ikut repo di `assets/maps/dago.peta.zip`.
-2. Tekan `F` supaya overlay tampil, lalu tunggu sampai petak pertama selesai dimuat: jalan tampil di
-   bawah dan di depan mobil, dan `sejak mulai` berhenti naik. Baca `sejak mulai` sekali di sini dan
-   catat sebagai angka awal. Frame lambat sebelum titik ini adalah pemuatan awal, bukan perlintasan
-   batas petak, jadi tidak dihitung.
+2. Tekan `F` supaya overlay tampil, lalu jangan menyetir selama 10 detik sesudah Mulai, supaya petak
+   pertama selesai dimuat. Sesudah 10 detik itu, baca `sejak mulai` sekali dan catat sebagai angka
+   awal. Frame lambat sebelum titik ini adalah pemuatan awal, bukan perlintasan batas petak, jadi
+   tidak dihitung.
 3. Setir ke B mengikuti garis kuning dan HUD "Sisa … ke B", dengan kecepatan sekitar 80 km/j di ruas
    yang lurus. Rute naik dari Simpang Dago ke Terminal Dago sekitar 3,7 km.
 4. Sesudah HUD menulis "Sampai di B", putar balik dan kembali ke A di jalan yang sama (sekitar 7,4 km

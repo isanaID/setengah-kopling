@@ -65,23 +65,47 @@ function liveLoader({ liveTile, putTile, onSaveError }) {
 }
 
 const logSaveError = (key, err) => console.error(`Petak ${key} tidak bisa disimpan ke cache`, err)
+const logCacheError = (key, err) => console.error(`Cache petak tidak bisa dibaca (pertama: ${key}); petak diambil live`, err)
+
+/**
+ * Pembaca cache yang tidak pernah menolak: cache yang gagal dibaca (IndexedDB rusak atau tertutup)
+ * dihitung tidak ada, supaya petaknya lanjut ke tahap live. Galatnya dicatat sekali per sesi,
+ * karena kalau IndexedDB rusak, tiap petak gagal dengan sebab yang sama.
+ * @returns {(key: string) => Promise<object|null>}
+ */
+function cacheReader(getTile, onCacheError) {
+  let logged = false
+  return async (key) => {
+    try {
+      return (await getTile(key)) ?? null
+    } catch (err) {
+      if (!logged) onCacheError(key, err)
+      logged = true
+      return null
+    }
+  }
+}
 
 /**
  * @param {{index: object, tiles: Map<string, object>, getTile: (key: string) => Promise<object|null>,
  *   putTile?: (tile: object) => Promise<void>, liveTile?: (key: string) => Promise<object|null>,
- *   onSaveError?: (key: string, err: Error) => void}} deps
+ *   onSaveError?: (key: string, err: Error) => void, onCacheError?: (key: string, err: Error) => void}} deps
  *   index dan tiles dari mapStore.loadPack; getTile/putTile = cache petak live (mapStore);
  *   liveTile = pembangun petak dari internet (live-tiles.js). Rantai: paket, cache, lalu live.
+ *   getTile yang menolak dihitung cache kosong; onCacheError dipanggil sekali untuk galat pertamanya.
  * @returns {{name: string, world: RealWorld, streamer: TileStreamer, start: {x: number, z: number, h: number},
  *   route: Float64Array, routeLonLat: number[][], roads: Map<string, object[]>, dispose: () => void}}
  *   route: garis rute dalam meter sesi (minimap, panduan rute); routeLonLat: index.route.lonlat
  *   (garis rute di mesh petak); roads: kunci petak → polyline jalan minimap (meter sesi), diisi
  *   saat petak siap, dihapus saat dibuang.
  */
-export function createMapSession({ index, tiles, getTile, putTile, liveTile, onSaveError = logSaveError }) {
+export function createMapSession({
+  index, tiles, getTile, putTile, liveTile, onSaveError = logSaveError, onCacheError = logCacheError,
+}) {
   const world = new RealWorld(index)
   const start = routeStart(world, index.route)
-  const loadTile = async (key) => tiles.get(key) ?? (await getTile(key)) ?? null
+  const readCache = cacheReader(getTile, onCacheError)
+  const loadTile = async (key) => tiles.get(key) ?? (await readCache(key))
   const loadLive = liveLoader({ liveTile, putTile, onSaveError })
   const streamer = new TileStreamer({ world, loadTile, loadLive })
   const roads = new Map()
@@ -182,4 +206,46 @@ export function createMapLauncher({ loadPack, getTile, putTile, liveTile, setWor
   }
 
   return { start, end, get session() { return session } }
+}
+
+/** Petak di bawah titik A sesi sudah siap di streamer. */
+const startTileReady = ({ world, streamer, start }) => streamer.status(world.tileKeyAt(start.x, start.z)) === 'ready'
+
+/**
+ * Reset ke titik A di tengah menyetir. Sesudah mobil jauh dari A, petak A sudah dibuang: tanpa
+ * penahan, tinggi mobil dihitung dari petak kosong (0) dan mobil langsung menyetir di petak yang
+ * belum ada. Penahan memindah mobil ke A, meminta petak di sekitar A, dan selama petak A belum
+ * siap langkah fisikanya dilewati: pose dan v = 0 ditahan, car.y tidak dihitung ulang. Begitu
+ * petaknya siap, tinggi mobil dihitung dari petak itu dan menyetir lanjut.
+ * @returns {{ reset: (car: object, session: object, place: (pose: object) => void) => void,
+ *   holds: (car: object, session: object|null) => boolean, clear: () => void }}
+ *   reset: place = resetCar dari main.js (car.reset dan teman-temannya). holds: dipanggil tiap
+ *   langkah; true berarti langkah fisika mobil dilewati.
+ */
+export function createStartHold() {
+  let holding = false
+  return {
+    reset(car, session, place) {
+      const { x, z } = session.start
+      session.streamer.update(x, z)
+      const { y, pitch } = car
+      place(session.start)
+      holding = !startTileReady(session)
+      if (holding) {
+        car.y = y
+        car.pitch = pitch
+      }
+    },
+    holds(car, session) {
+      if (!holding) return false
+      if (session && !startTileReady(session)) {
+        car.v = 0
+        return true
+      }
+      holding = false
+      if (session) car.sync()
+      return false
+    },
+    clear() { holding = false },
+  }
 }

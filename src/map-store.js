@@ -90,9 +90,29 @@ export async function listPacks() {
   return rows.sort((a, b) => b.created.localeCompare(a.created));
 }
 
-/** @returns {Promise<{index: object, tiles: Map<string, object>}>} */
+/** The toast text when IndexedDB itself fails while a saved pack is read. */
+export const STORE_READ_FAILED = 'Peta tersimpan tidak bisa dibaca dari browser ini.';
+
+/**
+ * Runs an IndexedDB read; any failure (open, blocked, request) becomes STORE_READ_FAILED, and the
+ * browser's own (English) error goes to the console.
+ */
+async function storeRead(read) {
+  try {
+    return await read();
+  } catch (err) {
+    console.error('IndexedDB read failed', err);
+    throw new Error(STORE_READ_FAILED, { cause: err });
+  }
+}
+
+/**
+ * A saved pack. Only the IndexedDB read is mapped to STORE_READ_FAILED; "tidak ditemukan" and
+ * readPack's pack-format messages are already Indonesian and pass through as they are.
+ * @returns {Promise<{index: object, tiles: Map<string, object>}>}
+ */
 export async function loadPack(id) {
-  const row = await inTx(['packFiles'], 'readonly', s => result(s.packFiles.get(id)));
+  const row = await storeRead(() => inTx(['packFiles'], 'readonly', s => result(s.packFiles.get(id))));
   if (!row) throw new Error('Peta tersimpan ini tidak ditemukan.');
   return readPack(row.files);
 }

@@ -5,8 +5,10 @@ const SLOW_FRAME_MS = 33;   // a frame longer than this is one the gate counts a
 
 /**
  * Rolling frame statistics over the last `windowS` seconds of frame time, plus `over33Total`: every
- * slow frame since the meter was made or last marked (main.js marks it when a drive starts), so the
- * owner reads one number at the end of a lap instead of watching the 5 s window at each tile edge.
+ * slow frame since the meter was made or last marked (main.js marks it when a drive starts). The
+ * count includes the first tile loads after Mulai, so the owner reads it twice: once 10 s after
+ * Mulai, before driving, and again at the end of the A → B → A lap. The gate needs the difference
+ * to be 0 (tests/smoke-peta-nyata.md, Bagian B).
  * @param {number} [windowS=5]
  * @returns {{ frame(dtMs: number): void, mark(): void,
  *   stats(): { avgFps: number, maxFrameMs: number, over33: number, over33Total: number } }}

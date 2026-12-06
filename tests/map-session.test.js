@@ -2,7 +2,8 @@
 // mobil di titik A menghadap rute. Rantai loadTile: petak paket, lalu getTile (store), lalu null.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createMapSession, createMapLauncher, routeStart, routeLine, createFailureLog } from '../src/map-session.js'
+import { createMapSession, createMapLauncher, routeStart, routeLine, createFailureLog, createStartHold } from '../src/map-session.js'
+import { PlayerCar } from '../src/car.js'
 import { RealWorld } from '../src/real-world.js'
 import { getWorld, setWorld, ROUNDABOUT_WORLD } from '../src/active-world.js'
 import { buildTile, makeIndex, lonLatToTile, tileKey, tileToLonLat, tileFrame } from '../vendor/peta-inti/index.js'
@@ -87,13 +88,34 @@ test('createMapSession loads from the pack first, then the store, then gives up 
 test('a store that throws leaves the tile missing instead of stopping the streamer', async () => {
   const getTile = async () => { throw new Error('IndexedDB rusak') }
   const errors = []
-  const session = createMapSession({ index: INDEX, tiles: new Map([[KEY_C, tileFor(KEY_C)]]), getTile })
-  session.streamer.onError((key) => errors.push(key))
+  const session = createMapSession({
+    index: INDEX, tiles: new Map([[KEY_C, tileFor(KEY_C)]]), getTile,
+    onCacheError: (key, err) => errors.push([key, err.message]),
+  })
   session.streamer.update(session.start.x, session.start.z)
   await settle(session.streamer)
   assert.equal(session.streamer.status(KEY_C), 'ready')
   assert.equal(session.streamer.status(KEY_EAST), 'missing')
-  assert.ok(errors.includes(KEY_EAST))
+  assert.equal(errors.length, 1, 'galat cache dicatat sekali per sesi')
+  assert.equal(errors[0][1], 'IndexedDB rusak', 'galat aslinya yang dicatat')
+})
+
+test('a cache read that rejects counts as a miss: the tile outside the pack still comes live', async () => {
+  const logged = []
+  const live = []
+  const session = createMapSession({
+    index: INDEX, tiles: new Map([[KEY_C, tileFor(KEY_C)]]),
+    getTile: async () => { throw new Error('IndexedDB tertutup') },
+    liveTile: async (key) => { live.push(key); return tileFor(key) },
+    onCacheError: (key, err) => logged.push(err),
+  })
+  session.streamer.update(session.start.x, session.start.z)
+  await settle(session.streamer)
+  assert.ok(live.includes(KEY_EAST), 'petak di luar paket diminta live')
+  assert.equal(session.streamer.status(KEY_EAST), 'ready')
+  assert.equal(logged.length, 1, 'dicatat sekali, bukan sekali per petak')
+  assert.equal(logged[0].message, 'IndexedDB tertutup')
+  session.dispose()
 })
 
 test('minimap roads follow the streamer: added on ready, removed on drop', async () => {
@@ -315,4 +337,73 @@ test('the session error log writes only the first failure of each tile', () => {
   log('16/1/2', err, true)
   assert.deepEqual(lines.map(([msg]) => msg), ['Petak 16/1/1 tidak bisa dimuat', 'Petak 16/1/2 tidak bisa dimuat'])
   assert.equal(lines[0][1], err)
+})
+
+// Reset jauh dari A (M1): petak A sudah dibuang, jadi mobil ditahan diam di A sampai petaknya siap,
+// dan car.y tidak pernah dihitung dari petak kosong (tinggi 0).
+const KEY_FAR = tileKey(16, TX + 4, TY)
+
+test('a reset far from A holds the car still at A until the start tile is ready, never at height 0', async () => {
+  const tiles = new Map([[KEY_C, tileFor(KEY_C)], [KEY_FAR, tileFor(KEY_FAR)]])
+  const session = createMapSession({ index: INDEX, tiles, getTile: async () => null })
+  const farFrame = tileFrame(KEY_FAR)
+  const [fx, fz] = session.world.toSession(farFrame.toLonLat([farFrame.w / 2, farFrame.h / 2]))
+  session.streamer.update(fx, fz)
+  await settle(session.streamer)
+  assert.equal(session.streamer.status(KEY_FAR), 'ready', 'premis: mobil jauh di petak lain')
+  assert.notEqual(session.streamer.status(KEY_C), 'ready', 'premis: petak A tidak termuat')
+  setWorld(session.world)
+  try {
+    const car = new PlayerCar()
+    car.reset(fx, fz, 1)
+    const yFar = car.y
+    assert.ok(yFar > 1, `premis: mobil di atas tanah sebelum reset (${yFar})`)
+    car.v = 12
+    const hold = createStartHold()
+    hold.reset(car, session, (p) => car.reset(p.x, p.z, p.h))
+    assert.equal(car.x, session.start.x)
+    assert.equal(car.z, session.start.z)
+    assert.equal(car.h, session.start.h)
+    assert.equal(car.v, 0)
+    assert.equal(car.y, yFar, 'car.y tidak dihitung ulang dari petak yang belum ada')
+    const ys = []
+    let frames = 0
+    while (hold.holds(car, session)) {
+      ys.push(car.y)
+      assert.equal(car.v, 0, 'mobil tetap diam selama ditahan')
+      assert.equal(car.x, session.start.x)
+      frames++
+      assert.ok(frames < 100, 'petak A akhirnya siap')
+      await flush()
+    }
+    assert.ok(frames > 0, 'mobil benar-benar ditahan minimal satu frame')
+    assert.equal(session.streamer.status(KEY_C), 'ready')
+    assert.ok(ys.every((y) => y !== 0), 'car.y tidak pernah 0 selama ditahan')
+    const fresh = new PlayerCar()
+    fresh.reset(session.start.x, session.start.z, session.start.h)
+    const yA = fresh.y
+    assert.ok(yA > 1, `premis: tanah di A tidak 0 (${yA})`)
+    near(car.y, yA, 1e-9, 'sesudah siap, tinggi mobil dari petak A')
+    assert.equal(hold.holds(car, session), false, 'tidak menahan lagi')
+  } finally {
+    setWorld(ROUNDABOUT_WORLD)
+    session.dispose()
+  }
+})
+
+test('a reset near A, with the start tile still loaded, does not hold the car', async () => {
+  const session = createMapSession({ index: INDEX, tiles: new Map([[KEY_C, tileFor(KEY_C)]]), getTile: async () => null })
+  session.streamer.update(session.start.x, session.start.z)
+  await settle(session.streamer)
+  setWorld(session.world)
+  try {
+    const car = new PlayerCar()
+    const hold = createStartHold()
+    hold.reset(car, session, (p) => car.reset(p.x, p.z, p.h))
+    assert.equal(hold.holds(car, session), false)
+    assert.ok(car.y > 1, 'tinggi mobil langsung dari petak A')
+  } finally {
+    setWorld(ROUNDABOUT_WORLD)
+    session.dispose()
+  }
 })
