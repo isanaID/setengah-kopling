@@ -41,13 +41,13 @@ test('a single frame longer than the window is still reported', () => {
 })
 
 test('no frames yet gives zeros', () => {
-  assert.deepEqual(createFpsMeter().stats(), { avgFps: 0, maxFrameMs: 0, over33: 0 })
+  assert.deepEqual(createFpsMeter().stats(), { avgFps: 0, maxFrameMs: 0, over33: 0, over33Total: 0 })
 })
 
 test('zero, negative and non-finite frame times are ignored', () => {
   const meter = createFpsMeter()
   for (const dt of [0, -5, NaN, Infinity, undefined]) meter.frame(dt)
-  assert.deepEqual(meter.stats(), { avgFps: 0, maxFrameMs: 0, over33: 0 })
+  assert.deepEqual(meter.stats(), { avgFps: 0, maxFrameMs: 0, over33: 0, over33Total: 0 })
 })
 
 test('stats returns a fresh object each call', () => {
@@ -65,4 +65,30 @@ test('a window that is not a positive number throws', () => {
 test('formatFps writes the overlay line in Indonesian with rounded figures', () => {
   assert.equal(formatFps({ avgFps: 59.4, maxFrameMs: 40.2, over33: 1 }), 'FPS 59 · terlama 40 ms · >33 ms: 1')
   assert.equal(formatFps({ avgFps: 0, maxFrameMs: 0, over33: 0 }), 'FPS 0 · terlama 0 ms · >33 ms: 0')
+})
+
+// Gerbang FPS (Task 12): hitungan >33 ms kumulatif sejak mulai menyetir, tidak ikut jendela 5 s.
+test('over33Total counts every slow frame since the meter was made, past the window', () => {
+  const meter = createFpsMeter(1)
+  meter.frame(50)
+  feed(meter, 10, 200)          // 2 s of smooth frames: the slow one leaves the window
+  meter.frame(40)
+  const s = meter.stats()
+  assert.equal(s.over33, 1, 'window count')
+  assert.equal(s.over33Total, 2, 'cumulative count')
+})
+
+test('mark() restarts the cumulative count and leaves the window figures alone', () => {
+  const meter = createFpsMeter()
+  meter.frame(50)
+  meter.mark()
+  assert.equal(meter.stats().over33Total, 0)
+  assert.equal(meter.stats().over33, 1)
+  meter.frame(34)
+  assert.equal(meter.stats().over33Total, 1)
+})
+
+test('formatFps shows the cumulative count since the drive started', () => {
+  assert.equal(formatFps({ avgFps: 59.4, maxFrameMs: 40.2, over33: 1, over33Total: 3 }),
+    'FPS 59 · terlama 40 ms · >33 ms: 1 · sejak mulai: 3')
 })
