@@ -1,4 +1,4 @@
-// salinan dari kemudipeta 8a2ccdc
+// salinan dari kemudipeta 62157c5
 // One map tile in format v1: heights on the shared grid plus OSM roads cut to
 // the tile and its margin, in the tile's local metres.
 // Pure: no DOM, no three.js, relative imports only.

@@ -1,4 +1,4 @@
-// salinan dari kemudipeta 8a2ccdc
+// salinan dari kemudipeta 62157c5
 // Polite map sources for building tiles: OSM roads (Overpass), terrain
 // heights (Terrarium PNG tiles) and a driving route (OSRM).
 // fetch, decodeImage and sleep are injected so the core stays testable;

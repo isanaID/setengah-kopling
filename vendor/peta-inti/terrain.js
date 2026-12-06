@@ -1,4 +1,4 @@
-// salinan dari kemudipeta 8a2ccdc
+// salinan dari kemudipeta 62157c5
 // Terrain heights for one map tile: decode Terrarium pixels and sample a
 // 33×33 grid whose edge samples are shared exactly with the neighbouring tiles.
 // Pure: no DOM, no three.js, relative imports only.
