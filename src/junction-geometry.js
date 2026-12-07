@@ -9,14 +9,15 @@
 //    antaranya ditandai bare (aspal tanpa marka), jadi aspal dan garis tepinya tetap memakai satu
 //    keputusan lipatan (ribbonFolds, miter 2) seperti run lain (R17, C2).
 // 3. junctionSteps: satu simpang per langkah generator: aspal cincin di ASPHALT_LIFT, dan tiap kerb
-//    sebagai garis tepi (EDGE_LINE_W, EDGE_LINE_INSET di dalam aspal) di LINE_LIFT.
+//    sebagai garis tepi (EDGE_LINE_W, EDGE_LINE_INSET di dalam aspal) di LINE_LIFT. Ujung garis kerb
+//    disambung lurus ke ujung garis tepi jalan di sudut mulut yang sama (joinEdgeEnds, T4 round 3).
 // Murni: tanpa DOM dan three.js. tile.roads, pts jalan, dan pts run tidak pernah diubah (R20).
 import { MOUTH_OVERLAP_M } from '../vendor/peta-inti/index.js'
 import { drapeBuffer } from './tile-drape.js'
-import { ribbonFolds } from './ribbon-folds.js'
+import { ribbonFolds, sidePoint } from './ribbon-folds.js'
 import { insideRing, ringCells, ringsNear } from './tile-junctions.js'
 import { ASPHALT_LIFT, LINE_LIFT, EDGE_LINE_W, EDGE_LINE_INSET, MITER_LIMIT, appendPoint, pointNormals, pushRibbon,
-  arcLengths, pointAt, unitDir } from './road-ribbon.js'
+  pushLine, arcLengths, pointAt, unitDir } from './road-ribbon.js'
 
 /** Sisa run yang lebih pendek dari ini (m) sesudah dipotong tidak digambar. */
 export const MIN_RUN_M = 0.5
@@ -29,6 +30,11 @@ const KERB_PROBE_M = 0.05
 /** Titik kerb sedekat ini (m) ke ujungnya dibuang sebelum offset: kait pendek di ujung kerb inti, lebih
  *  pendek dari jangkauan garis kerb, membuat garisnya terlipat atau jatuh di sisi luar cincin. */
 const KERB_END_M = EDGE_LINE_INSET + EDGE_LINE_W / 2
+/** Ujung garis tepi jalan sejauh ini (m) dari ujung garis kerb, atau dari ujung garis tepi lain di sudut
+ *  tanpa kerb, adalah ujung yang bersambung dengannya (T4 round 3: di Dago sampai 0.5 m). */
+const EDGE_JOIN_M = 0.6
+/** Ujung sedekat ini (m) sudah satu titik. */
+const SAME_END_M = 1e-6
 
 // ---------------------------------------------------------------- cincin → segitiga
 /** Dua kali luas bertanda segitiga a, b, c; tandanya sama dengan shoelace (a, b, c). */
@@ -576,11 +582,12 @@ function asphaltSide(kerb, ring) {
   return insideRing(ring, mx - dz * KERB_PROBE_M, mz + dx * KERB_PROBE_M) ? 1 : -1
 }
 
-/** Garis tepi sepanjang satu kerb, EDGE_LINE_INSET ke arah aspal simpang, ujungnya di garis mulut. */
+/** Garis tepi sepanjang satu kerb, EDGE_LINE_INSET ke arah aspal simpang, ujungnya di garis mulut.
+ *  Memberi garis tengahnya [[x, z], …] (ujung pertama dan terakhir = ujung garis), atau [] untuk kerb kosong. */
 function kerbLine(target, kerbIn, ring) {
   const full = []
   for (let k = 0; k + 1 < kerbIn.length; k += 2) appendPoint(full, [kerbIn[k], kerbIn[k + 1]])
-  if (full.length < 4) return
+  if (full.length < 4) return []
   const side = asphaltSide(full, ring)
   const kerb = withoutHooks(full, side)
   const normals = pointNormals(kerb)
@@ -589,6 +596,59 @@ function kerbLine(target, kerbIn, ring) {
   endAlongMouth(normals, kerb, n - 1, [full[2 * m - 4], full[2 * m - 3]], ring, side)
   const folds = ribbonFolds(kerb, normals, EDGE_LINE_INSET + EDGE_LINE_W / 2)
   pushRibbon(target, kerb, folds, side * EDGE_LINE_INSET, EDGE_LINE_W / 2)
+  return Array.from({ length: n }, (_, k) => sidePoint(folds, k, side * EDGE_LINE_INSET))
+}
+
+const dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1])
+
+/** Ujung di `ends` yang terdekat ke p dan tidak lebih dari EDGE_JOIN_M darinya, atau null. */
+function nearestEnd(ends, p, skip = null) {
+  let best = null
+  for (const e of ends) if (e !== skip && dist(e, p) <= EDGE_JOIN_M && (!best || dist(e, p) < dist(best, p))) best = e
+  return best
+}
+
+/**
+ * T4 round 3: garis kerb berakhir tepat di ujung garis tepi jalan yang bersambung dengannya. Inti bisa memotong
+ * kerb sebelum sudut mulut (atau membuang kait di ujungnya), sehingga ujung garis kerb dan ujung garis tepi
+ * terpisah sampai 0.5 m; satu potong garis lurus dari ujung garis kerb ke ujung garis tepi terdekat menutupnya.
+ * Ujung garis tepi yang sudah di bawah garis kerb sudah bersambung. Sudut mulut tanpa kerb: dua ujung garis
+ * tepi yang belum bersambung dan berdekatan disambung langsung.
+ * kerbs: garis tengah tiap garis kerb simpang (kerbLine); ends: ujung bebas garis tepi di sekitar cincin;
+ * joined: ujung yang sudah bersambung (diisi, untuk seluruh petak).
+ */
+function joinEdgeEnds(target, kerbs, ends, joined) {
+  for (const e of ends) if (kerbs.some((line) => onLine(line, e))) joined.add(e)       // ujung di bawah garis kerb
+  for (const k of kerbs.flatMap((line) => [line[0], line.at(-1)])) {
+    const e = nearestEnd(ends.filter((f) => !joined.has(f)), k)
+    if (!e) continue
+    joined.add(e)
+    if (dist(e, k) > SAME_END_M) pushLine(target, [...k, ...e], EDGE_LINE_W / 2)
+  }
+  for (const e of ends) {
+    if (joined.has(e)) continue
+    const o = nearestEnd(ends.filter((f) => !joined.has(f)), e, e)
+    if (!o) continue
+    joined.add(e).add(o)
+    pushLine(target, [...e, ...o], EDGE_LINE_W / 2)
+  }
+}
+
+/** Titik p di bawah garis selebar EDGE_LINE_W bergaris tengah line ([[x, z], …])? */
+function onLine(line, p) {
+  for (let k = 0; k + 1 < line.length; k++) {
+    const [[ax, az], [bx, bz]] = [line[k], line[k + 1]]
+    const [dx, dz] = [bx - ax, bz - az]
+    const t = Math.min(1, Math.max(0, ((p[0] - ax) * dx + (p[1] - az) * dz) / (dx * dx + dz * dz || 1)))
+    if (Math.hypot(p[0] - ax - dx * t, p[1] - az - dz * t) <= EDGE_LINE_W / 2) return true
+  }
+  return false
+}
+
+/** Ujung di `ends` di dalam kotak cincin yang diperlebar EDGE_JOIN_M. */
+function endsNear(ends, ring) {
+  const { minX, maxX, minZ, maxZ } = boxOf(ring)
+  return ends.filter(([x, z]) => x >= minX - EDGE_JOIN_M && x <= maxX + EDGE_JOIN_M && z >= minZ - EDGE_JOIN_M && z <= maxZ + EDGE_JOIN_M)
 }
 
 /**
@@ -597,17 +657,20 @@ function kerbLine(target, kerbIn, ring) {
  * @param {(buf: object, poly: number[], lift: number) => void} drape dari createDraper
  * @param {{graph: {nodes: object[]}, shapes: Map<string, {ring: number[], kerbs: number[][]}>}} junctions tileJunctions(tile)
  * @param {{w: number, h: number}} frame frame lokal petak
+ * @param {number[][]} [edgeEnds] ujung bebas garis tepi jalan petak [x, z] (meter lokal), tempat garis kerb berakhir
  * @returns {Generator<void, {asphalt: object, lines: object}, void>} masing-masing {pos, nrm, idx}
  */
-export function* junctionSteps(drape, { graph, shapes }, frame) {
+export function* junctionSteps(drape, { graph, shapes }, frame, edgeEnds = []) {
   const asphalt = { drape, buf: drapeBuffer(), lift: ASPHALT_LIFT }
   const lines = { drape, buf: drapeBuffer(), lift: LINE_LIFT }
+  const joined = new Set()
   for (const node of graph.nodes) {
     const shape = shapes.get(node.id)
     if (node.kind !== 'junction' || !(shape?.ring.length >= 6) || !touchesTile(shape.ring, frame)) continue
     const ring = shoelace(shape.ring) < 0 ? shape.ring : reversedPts(shape.ring)
     for (const tri of triangulateRing(ring)) drape(asphalt.buf, tri, ASPHALT_LIFT)
-    for (const kerb of shape.kerbs) kerbLine(lines, kerb, ring)
+    const kerbs = shape.kerbs.map((kerb) => kerbLine(lines, kerb, ring)).filter((line) => line.length > 0)
+    joinEdgeEnds(lines, kerbs, endsNear(edgeEnds, ring), joined)
     yield
   }
   return { asphalt: asphalt.buf.finish(), lines: lines.buf.finish() }

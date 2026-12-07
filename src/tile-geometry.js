@@ -278,23 +278,53 @@ function addAsphalt(layerFor, drape, roads, { pts: run, segs, folds, normals }) 
  * di titik tikungan tepi aspal itu tidak punya garis kerb maupun garis marka, dan tanpa ini tersisa celah
  * (T4 round 2). Garis di dalam cincin tetap milik garis kerb.
  */
-function addBareEdgeLines(target, roads, { segs, folds, rings }, stageOf) {
+function addBareEdgeLines(target, roads, { segs, folds, rings }, stageOf, ends) {
   segs.forEach((seg, k) => {
     const edge = roads[seg.road].width / 2 - EDGE_LINE_INSET
     if (!seg.bare || edge <= EDGE_LINE_W / 2) return
     for (const [side, line] of [[1, 1], [-1, 2]]) {
       const [a, b] = [sidePoint(folds, k, side * edge), sidePoint(folds, k + 1, side * edge)]
       const at = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
-      for (const [t0, t1] of outsideSpans([...a, ...b], rings)) pushLine(target(stageOf(seg, line)), [...at(t0), ...at(t1)], EDGE_LINE_W / 2)
+      for (const [t0, t1] of outsideSpans([...a, ...b], rings)) {
+        pushLine(target(stageOf(seg, line)), [...at(t0), ...at(t1)], EDGE_LINE_W / 2)
+        ends.push(at(t0), at(t1))
+      }
     }
   })
+}
+
+/** Ujung garis tepi yang terlihat, dari titik k ke arah step sampai titik stop: titik k sendiri kalau di luar
+ *  semua cincin, kalau tidak titik tempat garis itu keluar dari cincin (di dalamnya aspal simpang menutupnya). */
+function visibleEnd(folds, k, step, stop, lateral, rings) {
+  for (let j = k; j !== stop; j += step) {
+    const [a, b] = [sidePoint(folds, j, lateral), sidePoint(folds, j + step, lateral)]
+    const [first] = outsideSpans([...a, ...b], rings)
+    if (first) return [a[0] + (b[0] - a[0]) * first[0], a[1] + (b[1] - a[1]) * first[0]]
+  }
+  return null
+}
+
+/** Ujung garis tepi yang terlihat di batas segmen bare (mulut simpang) bagian from..to, ke `ends`. */
+function markedEdgeEnds(ends, { segs, folds, rings }, from, to, lateral) {
+  const found = [from > 0 && segs[from - 1].bare && visibleEnd(folds, from, 1, to, lateral, rings),
+    to < segs.length && segs[to].bare && visibleEnd(folds, to, -1, from, lateral, rings)]
+  for (const p of found) if (p) ends.push(p)
+}
+
+/** Ujung bebas garis tepi petak (T4 round 3): titik dari `ends` yang tidak dipakai bersama oleh dua potong
+ *  garis (titik sambung garis bermarka dengan garis tepi segmen bare, atau dua segmen bare), meter lokal. */
+function freeEnds(ends) {
+  const count = new Map()
+  const key = ([x, z]) => `${Math.round(x * 1e4)}:${Math.round(z * 1e4)}`
+  for (const p of ends) count.set(key(p), (count.get(key(p)) ?? 0) + 1)
+  return ends.filter((p) => count.get(key(p)) === 1)
 }
 
 /** Garis tepi, lalu garis tengah putus-putus di bagian yang jalannya dua arah dengan 2 lajur atau
  *  lebih, tiap bentangan ke lapisan tahapnya (markingStage). Perpanjangan ujung sempit (seg.ext) tidak
  *  diberi garis tengah: ia di bawah jalan lebar, dan garis tengah di atas rute digambar ulang di atas
  *  semuanya (review M1). Segmen bare (aspal yang menyusup ke cincin simpang) tidak diberi marka apa pun. */
-function addMarkings(layerFor, drape, roads, part) {
+function addMarkings(layerFor, drape, roads, part, ends) {
   const { pts: run, segs, over } = part
   const target = (stage) => ({ drape, buf: layerFor(stage).lines, lift: LINE_LIFT })
   // seg.own[line]: garis itu (0 tengah, 1 tepi kiri, 2 tepi kanan) di dalam cincin simpangnya sendiri (R30)
@@ -306,9 +336,10 @@ function addMarkings(layerFor, drape, roads, part) {
       for (const [a, b, stage] of segmentSpans(segs.slice(from, to).map((seg) => stageOf(seg, line)))) {
         pushRibbon(target(stage), run, part.folds, side * edge, EDGE_LINE_W / 2, from + a, from + b)
       }
+      markedEdgeEnds(ends, part, from, to, side * edge)
     }
   }
-  addBareEdgeLines(target, roads, part, stageOf)
+  addBareEdgeLines(target, roads, part, stageOf, ends)
   const dashStage = (seg) => (!seg.ext && !seg.bare && dashed(roads[seg.road]) ? stageOf(seg, 0) : null)
   for (const [from, to, stage] of segmentSpans(segs.map(dashStage))) {
     if (!stage) continue
@@ -321,12 +352,12 @@ function addMarkings(layerFor, drape, roads, part) {
 
 /** Aspal dan marka satu potongan run, dengan satu keputusan lipatan untuk semua pita (QA T1).
  *  part.over: potongan melintas di atas cincin simpang yang tidak memotongnya (trimmedRuns, R29). */
-function addRoadRun(layerFor, drape, roads, part, closed) {
+function addRoadRun(layerFor, drape, roads, part, closed, ends) {
   const reach = Math.max(...part.segs.map((seg) => roads[seg.road].width / 2))
   const normals = pointNormals(part.pts, closed)
   const shaped = { ...part, normals, folds: ribbonFolds(part.pts, normals, reach, closed) }
   addAsphalt(layerFor, drape, roads, shaped)
-  addMarkings(layerFor, drape, roads, shaped)
+  addMarkings(layerFor, drape, roads, shaped, ends)
 }
 
 /** Keterangan tiap segmen run: jalan sumbernya, dan apakah ia perpanjangan ujung sempit. */
@@ -341,13 +372,15 @@ const STAGES = ['ground', 'over', 'raised']
 /** Lapisan aspal dan garis per tahap dan kelas lebar, diisi satu run (joinedRuns) per add(); finish()
  *  memberi lapisan per tahap (STAGES), tiap tahap urut dari yang sempit: [{width, stage?, asphalt,
  *  lines}] meter sesi, stage hanya untuk 'over' dan 'raised'. dashes() memberi semua garis tengah
- *  putus-putus petak dalam meter lokal, untuk digambar ulang di atas garis rute. Tiap run dipotong di
+ *  putus-putus petak dalam meter lokal, untuk digambar ulang di atas garis rute. edgeEnds() memberi
+ *  ujung bebas garis tepi di mulut simpang (meter lokal), tempat garis kerb berakhir. Tiap run dipotong di
  *  mulut simpang dulu (trimmedRuns, cuts dari junctionCuts), baru ke kotak petak. add() adalah
  *  generator yang jeda di antara potongan run, supaya run panjang yang terpotong di banyak simpang
  *  tidak menjadi satu langkah panjang. */
 function roadLayerBuilder(ctx, drape, roads, cuts) {
   const byKey = new Map()
   const dashesOf = new Map()       // kelas lebar → garis tengah semua tahapnya, urut seperti digambar
+  const ends = []                  // calon ujung garis tepi di mulut simpang (meter lokal), lihat freeEnds
   const layerOf = (width, stage) => {
     const key = `${stage}:${width}`
     if (!byKey.has(key)) byKey.set(key, { width, stage, asphalt: drapeBuffer(), lines: drapeBuffer(), dashes: dashesOf.get(width) })
@@ -365,11 +398,12 @@ function roadLayerBuilder(ctx, drape, roads, cuts) {
         for (const part of runs) {
           if (!first) yield
           first = false
-          addRoadRun(layerFor, drape, roads, { ...part, over: trimmed.over, rings: cuts.rings }, trimmed.closed && whole)
+          addRoadRun(layerFor, drape, roads, { ...part, over: trimmed.over, rings: cuts.rings }, trimmed.closed && whole, ends)
         }
       }
     },
     dashes: () => [...dashesOf.values()].flat(),
+    edgeEnds: () => freeEnds(ends),
     finish: () => STAGES.flatMap((stage) => [...byKey.values()]
       .filter((l) => l.stage === stage && (l.asphalt.idx.length > 0 || l.lines.idx.length > 0))
       .sort((a, b) => a.width - b.width)
@@ -482,7 +516,7 @@ export function* tileGeometrySteps(tile, toSession, baseHeight, routeLonLat = nu
     yield
   }
   const layers = roads.finish()
-  const junctionBufs = yield* junctionSteps(drape, junctions, ctx.frame)
+  const junctionBufs = yield* junctionSteps(drape, junctions, ctx.frame, roads.edgeEnds())
   if (!routeLonLat) return { ground, layers, junctions: junctionBufs, route: null, routeDashes: null }
   const runs = routeRuns(ctx, routeLonLat)
   yield
