@@ -8,7 +8,7 @@
 // Di persilangan, jalan yang lebih lebar menang lewat urutan gambar (roadDrawBuffer), bukan tinggi.
 import { tileFrame, gridHeight, clipSegment } from '../vendor/peta-inti/index.js'
 import { createDraper, drapeBuffer } from './tile-drape.js'
-import { tileJunctions, joinedRuns } from './tile-junctions.js'
+import { tileJunctionsSteps, joinedRuns } from './tile-junctions.js'
 import { ribbonFolds, sidePoint } from './ribbon-folds.js'
 import { ASPHALT_LIFT, LINE_LIFT, EDGE_LINE_W, EDGE_LINE_INSET, appendPoint, unitDir, pointNormals, pushRibbon,
   pushLine, arcLengths, pointAt } from './road-ribbon.js'
@@ -458,10 +458,10 @@ function* routeDashSteps(drape, runs, dashes) {
 
 /**
  * Geometri petak yang dibangun bertahap untuk antrean berbatas waktu (time-boxed-queue.js): tiap
- * next() mengerjakan satu potong kecil (simpul tanah, penyangga tanah, graf simpang petak, run
- * joinedRuns, satu potongan run jalan, satu simpang, lalu sepotong garis rute), dan potong terakhir mengembalikan
- * hasil yang sama dengan tileGeometry. Graf simpang masih satu potong sinkron; Task 4b memecahnya
- * ke antrean (R25).
+ * next() mengerjakan satu potong kecil (simpul tanah, penyangga tanah, potong-potong simpang petak dari
+ * tileJunctionsSteps, run joinedRuns, satu potongan run jalan, satu simpang, lalu sepotong garis rute), dan
+ * potong terakhir mengembalikan hasil yang sama dengan tileGeometry. Simpang petak (indeks inti, graf,
+ * bentuk tiap simpul) mengisi memo tileJunctions di antrean ini, satu potong ≤ ~1 ms (R10, R25).
  * @returns {Generator<void, ReturnType<typeof tileGeometry>, void>}
  */
 export function* tileGeometrySteps(tile, toSession, baseHeight, routeLonLat = null) {
@@ -470,7 +470,8 @@ export function* tileGeometrySteps(tile, toSession, baseHeight, routeLonLat = nu
   const ground = groundBuf(ctx)
   yield
   const drape = createDraper(ctx.frame, ctx.n, ctx.nodes)
-  const junctions = tileJunctions(tile)
+  yield
+  const junctions = yield* tileJunctionsSteps(tile)
   const cuts = junctionCuts(tile.roads, junctions)
   yield
   const joined = joinedRuns(tile, junctions.graph, junctions.shapes)

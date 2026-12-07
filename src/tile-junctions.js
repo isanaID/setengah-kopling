@@ -1,5 +1,6 @@
-// Simpang per petak (sprint 2, Task 3). tileJunctions menghitung graf inti dan junctionShape tiap
-// simpul sekali per objek petak. joinedRuns menyambung jalan sekelas lebar yang bertemu ujung ke ujung
+// Simpang per petak (sprint 2, Task 3, Task 4b). tileJunctionsSteps menghitung graf inti dan junctionShape
+// tiap simpul sekali per objek petak, dalam potong kecil untuk antrean berbatas waktu; tileJunctions
+// menjalankannya sekaligus. joinedRuns menyambung jalan sekelas lebar yang bertemu ujung ke ujung
 // di simpul 'join' menjadi satu polyline, supaya pita aspalnya mendapat miter di sambungan, bukan baji
 // kosong; jalan tertutup disambung di titik tutupnya (R22). Murni: tanpa DOM dan three.js.
 // R20: tile.roads dan pts jalan tidak pernah diubah; inti menyimpan cache per objek larik itu.
@@ -9,27 +10,67 @@ import { junctionGraph, junctionShape, prepareJunctionShapes } from '../vendor/p
  *  (MARGIN_M − 1), jadi simpul pemilik cincin yang memuat sebuah titik selalu di 3 × 3 sel sekitarnya. */
 const RING_CELL_M = 40
 
+/** Anggaran waktu satu batch junctionShape (ms) di tileJunctionsSteps. Batch ditutup begitu anggaran
+ *  habis, jadi satu langkah memakan paling lama anggaran ini + satu panggilan junctionShape inti. Di Dago
+ *  panggilan terlama 0,38 ms (min antar-ulangan, 2026-12-07), jadi 0,5 menjaga langkah ≤ ~0,9 ms; 0,8
+ *  memberi langkah sampai ~1,2 ms. Langkah tambahan hampir gratis: antrean menjalankan banyak per frame. */
+export const SHAPE_BATCH_MS = 0.5
+
 const memo = new WeakMap()
+const defaultNow = () => globalThis.performance.now()
 
 /**
- * Graf simpang inti dan bentuk tiap simpulnya, dihitung sekali per objek petak (WeakMap).
- * Indeks inti disiapkan dulu sampai lengkap, lalu graf dan bentuk dihitung dari larik roads yang sama.
- * Sinkron di Task 3; Task 4b memindahkannya ke antrean berbatas waktu.
+ * Graf simpang inti dan bentuk tiap simpulnya, dibagi menjadi potong kecil untuk antrean berbatas waktu
+ * (time-boxed-queue.js): jeda sesudah tiap potong prepareJunctionShapes, sesudah junctionGraph, dan
+ * di antara batch junctionShape. Batch ditutup begitu memakai budgetMs, dan tiap batch memuat paling
+ * sedikit satu simpul (satu panggilan junctionShape inti tidak bisa dipecah SK). Hasilnya disimpan di
+ * memo yang sama dengan tileJunctions; petak yang sudah ada di memo selesai tanpa jeda.
  * @param {{key?: string, roads: object[]}} tile petak format v1
- * @returns {{graph: {nodes: object[]}, shapes: Map<string, {ring: number[], mouths: number[], kerbs: number[][]}>}}
+ * @param {{budgetMs?: number, now?: () => number}} [options] anggaran batch (ms) dan jam (ms), untuk test
+ * @returns {Generator<void, {graph: {nodes: object[]}, shapes: Map<string, {ring: number[], mouths: number[], kerbs: number[][]}>}, void>}
  */
-export function tileJunctions(tile) {
+export function* tileJunctionsSteps(tile, { budgetMs = SHAPE_BATCH_MS, now = defaultNow } = {}) {
   if (!Array.isArray(tile?.roads)) throw new TypeError(`tileJunctions(${tile?.key}): roads harus larik`)
+  if (typeof budgetMs !== 'number' || !(budgetMs > 0)) {
+    throw new TypeError(`tileJunctionsSteps: budgetMs harus angka positif, dapat ${budgetMs}`)
+  }
+  if (typeof now !== 'function') throw new TypeError('tileJunctionsSteps: now harus fungsi')
   const known = memo.get(tile)
   if (known) return known
   const { roads } = tile
   // prepareJunctionShapes membangun indeks inti sepotong demi sepotong; true begitu keduanya lengkap.
-  while (!prepareJunctionShapes(roads)) { /* potong berikutnya */ }
+  for (;;) {
+    const done = prepareJunctionShapes(roads)
+    yield
+    if (done) break
+  }
   const graph = junctionGraph(roads)
-  const shapes = new Map(graph.nodes.map((node) => [node.id, junctionShape(node, roads)]))
+  yield
+  const shapes = new Map()
+  let start = now()
+  for (const node of graph.nodes) {
+    if (shapes.size > 0 && now() - start >= budgetMs) {
+      yield
+      start = now()
+    }
+    shapes.set(node.id, junctionShape(node, roads))
+  }
   const out = { graph, shapes }
   memo.set(tile, out)
   return out
+}
+
+/**
+ * Graf simpang inti dan bentuk tiap simpulnya, dihitung sekali per objek petak (WeakMap), sekaligus:
+ * menjalankan tileJunctionsSteps sampai habis, jadi hasil dan memonya sama.
+ * @param {{key?: string, roads: object[]}} tile petak format v1
+ * @returns {{graph: {nodes: object[]}, shapes: Map<string, {ring: number[], mouths: number[], kerbs: number[][]}>}}
+ */
+export function tileJunctions(tile) {
+  const steps = tileJunctionsSteps(tile)
+  let step = steps.next()
+  while (!step.done) step = steps.next()
+  return step.value
 }
 
 const endKey = (road, end) => `${road}:${end}`

@@ -5,8 +5,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { tileJunctions, joinedRuns } from '../src/tile-junctions.js'
-import { junctionGraph, junctionShape } from '../vendor/peta-inti/index.js'
+import { tileJunctions, tileJunctionsSteps, joinedRuns } from '../src/tile-junctions.js'
+import { junctionGraph, junctionShape, prepareJunctionShapes } from '../vendor/peta-inti/index.js'
 import { openPack } from '../src/map-pack.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -71,6 +71,91 @@ test('tileJunctions gives the core graph and junctionShape of every node, on the
 test('tileJunctions refuses a tile without a roads array', () => {
   assert.throws(() => tileJunctions({ key: '16/1/1' }), { name: 'TypeError', message: /roads/ })
   assert.throws(() => tileJunctions(null), { name: 'TypeError' })
+})
+
+// --- tileJunctionsSteps (Task 4b, R10, R25) ----------------------------------------------
+
+/** Salinan petak dengan larik roads dan pts baru: inti menyimpan indeksnya per objek larik itu. */
+const freshTile = (tile) => ({ ...tile, roads: tile.roads.map((r) => ({ ...r, pts: r.pts.slice() })) })
+let dagoPack = null
+const dagoTile = (key) => {
+  dagoPack ??= openPack(new Uint8Array(readFileSync(ROOT + 'assets/maps/dago.peta.zip')), 'dago.peta.zip')
+  return freshTile(dagoPack.tiles.get(key))
+}
+/** Petak Dago kecil: 34 jalan, 31 simpul, beberapa potong prepareJunctionShapes. */
+const SMALL_DAGO = '16/52358/34020'
+
+/** Jalankan generator sampai habis sambil menghitung jedanya. */
+function drainSteps(steps) {
+  let pauses = 0
+  let step = steps.next()
+  while (!step.done) {
+    pauses++
+    step = steps.next()
+  }
+  return { pauses, value: step.value }
+}
+
+/** Banyak panggilan prepareJunctionShapes yang dibutuhkan inti untuk jalan petak ini (pada salinan). */
+function preparePieces(tile) {
+  const { roads } = freshTile(tile)
+  let calls = 1
+  while (!prepareJunctionShapes(roads)) calls++
+  return calls
+}
+
+test('tileJunctionsSteps pauses between pieces on a multi-node tile and returns what tileJunctions gives', () => {
+  const tile = dagoTile(SMALL_DAGO)
+  const { pauses, value } = drainSteps(tileJunctionsSteps(tile))
+  assert.ok(value.graph.nodes.length > 10, `fixture: banyak simpul (${value.graph.nodes.length})`)
+  assert.ok(pauses > 1, `${pauses} jeda`)
+  assert.deepEqual(value, tileJunctions(freshTile(tile)))
+})
+
+test('tileJunctionsSteps fills the tileJunctions memo: tileJunctions returns the same object, a second run returns it without a pause', () => {
+  const tile = dagoTile(SMALL_DAGO)
+  const { value } = drainSteps(tileJunctionsSteps(tile))
+  assert.equal(tileJunctions(tile), value, 'tileJunctions membaca memo, tidak menghitung ulang')
+  const again = drainSteps(tileJunctionsSteps(tile))
+  assert.equal(again.pauses, 0, 'petak yang sudah dihitung: tanpa jeda')
+  assert.equal(again.value, value)
+  const tee = tileOf(THROUGH(), SIDE())
+  const sync = tileJunctions(tee)
+  assert.deepEqual(drainSteps(tileJunctionsSteps(tee)), { pauses: 0, value: sync }, 'memo dari tileJunctions juga dipakai')
+})
+
+test('tileJunctionsSteps on a tile without roads gives an empty graph; without a roads array it throws the TypeError of tileJunctions', () => {
+  const { value } = drainSteps(tileJunctionsSteps(tileOf()))
+  assert.deepEqual(value.graph.nodes, [])
+  assert.equal(value.shapes.size, 0)
+  for (const bad of [{ key: '16/1/1' }, null, { key: '16/1/2', roads: 'x' }]) {
+    let expected = null
+    try { tileJunctions(bad) } catch (error) { expected = error }
+    assert.ok(expected instanceof TypeError, 'tileJunctions melempar TypeError')
+    assert.throws(() => tileJunctionsSteps(bad).next(), { name: 'TypeError', message: expected.message })
+  }
+})
+
+test('tileJunctionsSteps: a pause after each prepare piece and after the graph, then shape batches closed by the time budget, each with at least one node', () => {
+  const tile = dagoTile(SMALL_DAGO)
+  const pieces = preparePieces(tile)
+  assert.ok(pieces > 1, `fixture: beberapa potong persiapan (${pieces})`)
+  // Jam diam: anggaran tidak pernah habis, jadi semua bentuk satu batch.
+  const frozen = drainSteps(tileJunctionsSteps(freshTile(tile), { now: () => 0 }))
+  assert.equal(frozen.pauses, pieces + 1, 'satu jeda per potong persiapan, satu sesudah graf')
+  // Tiap bacaan jam maju 1 ms dengan anggaran 1 ms: tiap bentuk menghabiskan anggaran, jadi satu simpul per batch.
+  let t = 0
+  const ticking = drainSteps(tileJunctionsSteps(freshTile(tile), { budgetMs: 1, now: () => (t += 1) }))
+  const nodes = frozen.value.graph.nodes.length
+  assert.equal(ticking.pauses, pieces + 1 + nodes - 1, 'satu simpul per batch, tanpa batch kosong')
+  assert.deepEqual(ticking.value, frozen.value, 'pembagian batch tidak mengubah hasil')
+})
+
+test('tileJunctionsSteps refuses a budget that is not a positive number and a clock that is not a function', () => {
+  for (const budgetMs of [0, -1, Number.NaN, '1']) {
+    assert.throws(() => tileJunctionsSteps(tileOf(), { budgetMs }).next(), { name: 'TypeError', message: /budgetMs/ })
+  }
+  assert.throws(() => tileJunctionsSteps(tileOf(), { now: 5 }).next(), { name: 'TypeError', message: /now/ })
 })
 
 // --- joinedRuns: aturan lebar dan arah --------------------------------------------------

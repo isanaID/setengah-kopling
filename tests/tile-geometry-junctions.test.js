@@ -9,7 +9,7 @@ import { tileJunctions } from '../src/tile-junctions.js'
 import { pointNormals } from '../src/road-ribbon.js'
 import { ribbonFolds, sidePoint } from '../src/ribbon-folds.js'
 import { RealWorld } from '../src/real-world.js'
-import { buildTile, makeIndex, tileFrame, tileKey, lonLatToTile, tileToLonLat, MOUTH_OVERLAP_M } from '../vendor/peta-inti/index.js'
+import { buildTile, makeIndex, tileFrame, tileKey, lonLatToTile, tileToLonLat, MOUTH_OVERLAP_M, prepareJunctionShapes } from '../vendor/peta-inti/index.js'
 
 const BANDUNG = lonLatToTile(107.6098, -6.9147, 16)
 const TX = Math.floor(BANDUNG.x)
@@ -699,4 +699,18 @@ test('a junction tile built in steps gives the same geometry as in one go', () =
   // potongan jalan (dua jalan lurus terpotong simpang = 4 lengan), satu per simpang.
   assert.ok(plusRun.pauses >= 4 + 4 + 1, `${plusRun.pauses} jeda: persiapan, satu per potongan jalan, satu per simpang`)
   assert.deepEqual([plusRun.value, teeRun.value], expected)
+})
+
+test('tileGeometrySteps spreads the junction work over queue steps: a fresh tile pauses once per prepare piece and once after the graph more than a memoised one (R25)', () => {
+  const [fresh, memoised] = [PLUS(), PLUS()]
+  const toSession = toSessionFor(worldWith(fresh))
+  tileJunctions(memoised)
+  const roadsCopy = fresh.roads.map((r) => ({ ...r, pts: r.pts.slice() }))
+  let pieces = 1
+  while (!prepareJunctionShapes(roadsCopy)) pieces++
+  const freshRun = drain(tileGeometrySteps(fresh, toSession, INDEX.baseHeight))
+  const memoRun = drain(tileGeometrySteps(memoised, toSession, INDEX.baseHeight))
+  assert.ok(freshRun.pauses - memoRun.pauses >= pieces + 1,
+    `jeda petak baru ${freshRun.pauses}, petak bermemo ${memoRun.pauses}, potong persiapan ${pieces}`)
+  assert.deepEqual(freshRun.value, memoRun.value)
 })
