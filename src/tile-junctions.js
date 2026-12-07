@@ -80,6 +80,17 @@ export function tileJunctions(tile) {
   return step.value
 }
 
+/**
+ * Hasil memo tileJunctions/tileJunctionsSteps untuk objek petak ini, atau null kalau belum ada. Tidak
+ * pernah menghitung: RealWorld membaca simpang lewat fungsi ini saja, supaya addTile dan roadQuery tidak
+ * memakan anggaran frame (Task 5, T4b); memo diisi antrean tile-mesh beberapa frame sesudah addTile.
+ * @param {unknown} tile
+ * @returns {{graph: {nodes: object[]}, shapes: Map<string, {ring: number[], mouths: number[], kerbs: number[][]}>}|null}
+ */
+export function peekTileJunctions(tile) {
+  return memo.get(tile) ?? null
+}
+
 const endKey = (road, end) => `${road}:${end}`
 /** Ujung jalan yang dipakai lengan simpul 'join': 0 = titik awal, 1 = titik akhir. */
 const endOf = (arm) => (arm.dir === 1 ? 0 : 1)

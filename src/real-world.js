@@ -4,15 +4,21 @@
 // Titik petak masuk ke frame sesi lewat lon/lat (frame petak toLonLat → frame sesi toXZ,
 // ruling R6), bukan digeser offset. Jalan disimpan per petak (kunci petak + urutan), tidak
 // pernah per id OSM saja: satu way yang terpotong di dua petak membawa id yang sama di keduanya.
+// Simpang (Task 5): RealWorld tidak pernah menghitung simpang. Ia membaca graf dan cincin aspal yang
+// sudah dihitung antrean tile-mesh lewat peekTileJunctions, dan membangun indeks simpang sebuah petak saat
+// pertama dibutuhkan sesudah memonya terisi. Selama memo kosong petak itu belum punya simpang.
 // Tanpa three.js: dimuat di Node (tests/render-split.test.js).
 import {
-  TILE_Z, tileFrame, tileKey, makeProjection, lonLatToTile, gridHeight,
+  TILE_Z, MARGIN_M, tileFrame, tileKey, parseKey, makeProjection, lonLatToTile, gridHeight,
 } from '../vendor/peta-inti/index.js'
+import { peekTileJunctions, insideRing } from './tile-junctions.js'
 
 /** Lebar pita bahu di luar tepi jalan (m), sama dengan world.js (arm verge = halfW + 1.2). */
 export const VERGE_M = 1.2
 /** Sisi sel indeks spasial (m). */
 export const CELL_M = 16
+/** Simpul simpang dari dua petak yang berjarak ≤ ini (m, frame sesi) adalah simpang yang sama. */
+export const SAME_JUNCTION_M = 0.3
 /** Pengali kunci sel: kunci unik selama |iz| < CELL_STRIDE / 2, yaitu ±524 km dari origin. */
 const CELL_STRIDE = 65536
 
@@ -29,8 +35,18 @@ const isFiniteNumber = (v) => typeof v === 'number' && Number.isFinite(v)
 /** @typedef {{origin: number[], baseHeight: number}} Index index.json paket peta */
 /** @typedef {{id: number, kind: string, name: string|null, lanes: number, oneway: boolean}} RoadInfo */
 /**
- * @typedef {{zone: 'road'|'verge'|'offroad'|'edge', road?: RoadInfo, lat?: number, h?: number}} RoadAnswer
- * lat: + = kiri arah titik jalan; h: arah jalan, maju = (sin h, cos h).
+ * @typedef {{zone: 'road'|'verge'|'offroad'|'edge', road?: RoadInfo, lat?: number, h?: number,
+ *   junction?: string}} RoadAnswer
+ * lat: + = kiri arah titik jalan; h: arah jalan, maju = (sin h, cos h). junction: id simpang, hanya
+ * untuk titik di luar pita jalan tapi di dalam cincin aspal simpang.
+ */
+/**
+ * @typedef {{id: string, key: string, x: number, z: number, ring: number[], box: number[], edge: boolean,
+ *   arms: object[], internal: object[], armSegments: object[]}} JunctionRecord
+ * Satu simpul 'junction' petak di frame sesi. id = `${kunci petak}/${id simpul}` (id simpul adalah
+ * kunci koordinat lokal petak, jadi tidak unik antarpetak). ring: cincin aspal datar; box: [x0, z0, x1, z1]
+ * cincin; edge: simpul cukup dekat ke tepi petak untuk juga ada di margin petak tetangga.
+ * arms/internal: milik graf inti (lokal petak, road = indeks tile.roads), tidak pernah diubah.
  */
 
 /** @param {unknown} index */
@@ -65,17 +81,19 @@ function makeSegment([ax, az], [bx, bz], half, road) {
   return { ax, az, dx, dz, len2, invLen: 1 / Math.sqrt(len2), half, road, h: Math.atan2(dx, dz) }
 }
 
+/** Titik lokal petak → frame sesi, lewat lon/lat (R6). */
+const sessionMapper = (frame, session) => (x, z) => session.toXZ(frame.toLonLat([x, z]))
+
 /**
- * Segmen semua jalan petak dalam frame sesi. Tiap titik lokal petak lewat lon/lat (R6).
+ * Segmen semua jalan petak dalam frame sesi, dan RoadInfo tiap jalan (indeks sama dengan tile.roads).
  * @param {Tile} tile
- * @param {{toLonLat: Function}} frame frame lokal petak
- * @param {{toXZ: Function}} session frame sesi
+ * @param {(x: number, z: number) => number[]} toSession lokal petak → frame sesi
  */
-function tileSegments(tile, frame, session) {
-  const toSession = (x, z) => session.toXZ(frame.toLonLat([x, z]))
+function tileSegments(tile, toSession) {
   const segments = []
-  for (const road of tile.roads) {
-    const info = roadInfo(road)
+  const infos = tile.roads.map(roadInfo)
+  for (const [r, road] of tile.roads.entries()) {
+    const info = infos[r]
     const half = road.width / 2
     const p = road.pts
     let prev = toSession(p[0], p[1])
@@ -86,7 +104,7 @@ function tileSegments(tile, frame, session) {
       prev = next
     }
   }
-  return segments
+  return { segments, infos }
 }
 
 /**
@@ -121,6 +139,31 @@ function depthOf(seg, x, z) {
   return Math.hypot(px - seg.dx * t, pz - seg.dz * t) - seg.half
 }
 
+/** Segmen yang garis tengahnya paling dekat ke titik (jarak, bukan kedalaman tepi). */
+function nearestSegment(list, x, z) {
+  let best = null
+  let bestDist = Infinity
+  for (const seg of list) {
+    const dist = depthOf(seg, x, z) + seg.half
+    if (dist < bestDist) {
+      best = seg
+      bestDist = dist
+    }
+  }
+  return best
+}
+
+const latOf = (seg, x, z) => ((x - seg.ax) * seg.dz - (z - seg.az) * seg.dx) * seg.invLen
+
+/** Jawaban dari segmen jalan saja (jawaban sebelum Task 5). */
+function segmentAnswer(cells, x, z) {
+  const list = cells.get(cellKey(cellOf(x), cellOf(z)))
+  if (!list) return { zone: 'offroad' }
+  const { seg, depth } = deepestSegment(list, x, z)
+  if (depth > VERGE_M) return { zone: 'offroad' }
+  return { zone: depth <= 0 ? 'road' : 'verge', road: seg.road, lat: latOf(seg, x, z), h: seg.h }
+}
+
 /** Segmen dengan tepi paling dalam di sekitar titik; jalan mengalahkan bahu, bahu mengalahkan luar jalan. */
 function deepestSegment(list, x, z) {
   let best = null
@@ -133,6 +176,127 @@ function deepestSegment(list, x, z) {
     }
   }
   return { seg: best, depth: bestDepth }
+}
+
+// --- Simpang (Task 5) ---------------------------------------------------------------------
+
+/** Masukkan `item` ke tiap sel CELL_M yang disentuh kotak [x0, z0, x1, z1]. */
+function addToCells(cells, item, [x0, z0, x1, z1]) {
+  for (let ix = cellOf(x0); ix <= cellOf(x1); ix++) {
+    for (let iz = cellOf(z0); iz <= cellOf(z1); iz++) {
+      const key = cellKey(ix, iz)
+      const list = cells.get(key)
+      if (list) list.push(item)
+      else cells.set(key, [item])
+    }
+  }
+}
+
+/** Simpang di indeks titik `points` yang berjarak ≤ SAME_JUNCTION_M dari (x, z), atau null. */
+function junctionNear(points, x, z) {
+  const r = SAME_JUNCTION_M
+  for (let ix = cellOf(x - r); ix <= cellOf(x + r); ix++) {
+    for (let iz = cellOf(z - r); iz <= cellOf(z + r); iz++) {
+      const hit = points.get(cellKey(ix, iz))?.find((j) => Math.hypot(j.x - x, j.z - z) <= r)
+      if (hit) return hit
+    }
+  }
+  return null
+}
+
+/** Segmen lengan (titik `at` ke tetangganya ke arah lengan) di frame sesi, searah titik jalan. */
+function armSegment(roads, infos, arm, toSession) {
+  const p = roads[arm.road]?.pts
+  const lo = Math.min(arm.at, arm.at + arm.dir)
+  if (!p || lo < 0 || 2 * lo + 3 >= p.length) return null
+  const a = toSession(p[2 * lo], p[2 * lo + 1])
+  const b = toSession(p[2 * lo + 2], p[2 * lo + 3])
+  const seg = makeSegment(a, b, roads[arm.road].width / 2, infos[arm.road])
+  return seg.len2 > 0 ? seg : null
+}
+
+/** Cincin lokal petak → cincin datar sesi dan kotaknya [x0, z0, x1, z1]. */
+function sessionRing(ring, toSession) {
+  const out = new Array(ring.length)
+  const box = [Infinity, Infinity, -Infinity, -Infinity]
+  for (let i = 0; i + 1 < ring.length; i += 2) {
+    const [x, z] = toSession(ring[i], ring[i + 1])
+    out[i] = x
+    out[i + 1] = z
+    box[0] = Math.min(box[0], x)
+    box[1] = Math.min(box[1], z)
+    box[2] = Math.max(box[2], x)
+    box[3] = Math.max(box[3], z)
+  }
+  return { ring: out, box }
+}
+
+/** Simpul dalam MARGIN_M (+1 m) dari tepi petaknya: petak tetangga bisa memuat salinannya. */
+const nearTileEdge = (node, frame) => {
+  const m = MARGIN_M + 1
+  return node.x < m || node.z < m || node.x > frame.w - m || node.z > frame.h - m
+}
+
+/** @returns {JunctionRecord} */
+function junctionRecord(entry, node, ring, toSession) {
+  const { key, tile, frame, infos } = entry
+  const [x, z] = toSession(node.x, node.z)
+  const armSegments = node.arms.map((arm) => armSegment(tile.roads, infos, arm, toSession)).filter(Boolean)
+  return {
+    id: `${key}/${node.id}`, key, x, z, ...sessionRing(ring, toSession), edge: nearTileEdge(node, frame),
+    arms: node.arms, internal: node.internal, armSegments,
+  }
+}
+
+/**
+ * Indeks simpang satu petak dari hasil tileJunctions-nya: daftar simpul 'junction' di frame sesi, sel
+ * CELL_M → simpang yang kotak cincinnya menyentuh sel (rings), dan sel → simpang menurut titik simpulnya
+ * (points, untuk mencari salinan simpang yang sama di petak lain).
+ */
+function buildJunctionIndex(entry, { graph, shapes }, session) {
+  const toSession = sessionMapper(entry.frame, session)
+  const list = []
+  const rings = new Map()
+  const points = new Map()
+  for (const node of graph.nodes) {
+    if (node.kind !== 'junction') continue
+    const rec = junctionRecord(entry, node, shapes.get(node.id)?.ring ?? [], toSession)
+    list.push(rec)
+    addToCells(points, rec, [rec.x, rec.z, rec.x, rec.z])
+    if (rec.ring.length >= 6) addToCells(rings, rec, rec.box)
+  }
+  return { list, rings, points }
+}
+
+/**
+ * Simpang yang cincinnya memuat (x, z) di indeks satu petak, atau null. Kalau cincin bertumpuk (di Dago
+ * ada simpang berjarak ~7 m yang cincinnya saling memuat pusat), yang pusatnya paling dekat menang.
+ */
+function ringAt(index, x, z) {
+  let best = null
+  let bestDist = Infinity
+  for (const rec of index.rings.get(cellKey(cellOf(x), cellOf(z))) ?? []) {
+    const [x0, z0, x1, z1] = rec.box
+    if (x < x0 || x > x1 || z < z0 || z > z1 || !insideRing(rec.ring, x, z)) continue
+    const dist = Math.hypot(rec.x - x, rec.z - z)
+    if (dist < bestDist) {
+      best = rec
+      bestDist = dist
+    }
+  }
+  return best
+}
+
+/** Kunci petak tetangga (8 arah) yang urut string-nya lebih awal dari `key`. */
+function earlierNeighbours(key) {
+  const { z, x, y } = parseKey(key)
+  const out = []
+  for (const [dx, dy] of [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]]) {
+    if (x + dx < 0 || y + dy < 0 || x + dx >= 2 ** z || y + dy >= 2 ** z) continue
+    const other = tileKey(z, x + dx, y + dy)
+    if (other < key) out.push(other)
+  }
+  return out.sort()
 }
 
 export class RealWorld {
@@ -150,12 +314,19 @@ export class RealWorld {
     this.heightAt = this.heightAt.bind(this)
   }
 
-  /** Memuat (atau mengganti) satu petak. @param {Tile} tile */
+  /**
+   * Memuat (atau mengganti) satu petak. Tidak menghitung simpang: indeksnya dibangun saat pertama
+   * dibutuhkan sesudah memo tileJunctions petak ini terisi (#junctionIndex).
+   * @param {Tile} tile
+   */
   addTile(tile) {
     checkTile(tile)
-    const frame = tileFrame(tile.key)
-    const cells = buildCells(tileSegments(tile, frame, this.session))
-    this.tiles.set(tile.key, { frame, heights: tile.heights, cells })
+    const { key } = tile
+    const frame = tileFrame(key)
+    const { segments, infos } = tileSegments(tile, sessionMapper(frame, this.session))
+    const cells = buildCells(segments)
+    const neighbours = earlierNeighbours(key)
+    this.tiles.set(key, { key, tile, frame, heights: tile.heights, cells, infos, neighbours, junctions: null })
   }
 
   /** @param {string} key @returns {boolean} true kalau petak itu tadinya dimuat */
@@ -213,11 +384,76 @@ export class RealWorld {
   roadQuery(x, z) {
     const tile = this.tiles.get(this.tileKeyAt(x, z))
     if (!tile) return { zone: 'edge' }
-    const list = tile.cells.get(cellKey(cellOf(x), cellOf(z)))
-    if (!list) return { zone: 'offroad' }
-    const { seg, depth } = deepestSegment(list, x, z)
-    if (depth > VERGE_M) return { zone: 'offroad' }
-    const lat = ((x - seg.ax) * seg.dz - (z - seg.az) * seg.dx) * seg.invLen
-    return { zone: depth <= 0 ? 'road' : 'verge', road: seg.road, lat, h: seg.h }
+    const answer = segmentAnswer(tile.cells, x, z)
+    if (answer.zone === 'road') return answer
+    const index = this.#junctionIndex(tile)
+    const rec = index && ringAt(index, x, z)
+    if (!rec) return answer
+    const id = this.#canonical(rec).id
+    const seg = nearestSegment(rec.armSegments, x, z)
+    if (!seg) return { zone: 'road', junction: id }
+    return { zone: 'road', road: seg.road, lat: latOf(seg, x, z), h: seg.h, junction: id }
+  }
+
+  /**
+   * Simpang di peta yang dimuat, dalam meter sesi, hanya simpul 'junction' yang memonya sudah terisi.
+   * Salinan simpang yang sama dari beberapa petak (≤ SAME_JUNCTION_M) dicatat sekali; tiles urut string,
+   * id, x, z, arms, dan internal dari petak pertama. Semua larik dan objek lengan baru.
+   * @returns {Array<{id: string, x: number, z: number, tiles: string[], arms: object[], internal: object[]}>}
+   */
+  junctions() {
+    const groups = new Map()
+    for (const key of [...this.tiles.keys()].sort()) {
+      for (const rec of this.#junctionIndex(this.tiles.get(key))?.list ?? []) {
+        const first = this.#canonical(rec)
+        const group = groups.get(first)
+        if (group) group.tiles.push(key)
+        else groups.set(first, { rec: first, tiles: [key] })
+      }
+    }
+    return [...groups.values()].map(({ rec, tiles }) => ({
+      id: rec.id, x: rec.x, z: rec.z, tiles,
+      arms: rec.arms.map((arm) => ({ ...arm })), internal: rec.internal.map((s) => ({ ...s })),
+    }))
+  }
+
+  /**
+   * Simpang yang cincin aspalnya (frame sesi) memuat titik itu, dengan id dan titik dari junctions().
+   * @returns {{id: string, x: number, z: number}|null}
+   */
+  junctionAt(x, z) {
+    const tile = this.tiles.get(this.tileKeyAt(x, z))
+    const index = tile && this.#junctionIndex(tile)
+    const rec = index && ringAt(index, x, z)
+    if (!rec) return null
+    const { id, x: jx, z: jz } = this.#canonical(rec)
+    return { id, x: jx, z: jz }
+  }
+
+  /**
+   * Indeks simpang petak yang dimuat, dibangun sekali sesudah memo tileJunctions-nya terisi; null selama
+   * memo kosong. Hanya membaca memo (peekTileJunctions), tidak pernah menghitung simpang.
+   */
+  #junctionIndex(entry) {
+    if (entry.junctions) return entry.junctions
+    const computed = peekTileJunctions(entry.tile)
+    if (!computed) return null
+    entry.junctions = buildJunctionIndex(entry, computed, this.session)
+    return entry.junctions
+  }
+
+  /**
+   * Salinan simpang yang sama di petak dimuat dengan kunci paling awal (urut string), atau rec sendiri.
+   * Hanya simpul dekat tepi petak yang dicari di tetangga yang lebih awal: salinan hanya ada di margin.
+   */
+  #canonical(rec) {
+    if (!rec.edge) return rec
+    for (const key of this.tiles.get(rec.key).neighbours) {
+      const other = this.tiles.get(key)
+      const index = other && this.#junctionIndex(other)
+      const hit = index && junctionNear(index.points, rec.x, rec.z)
+      if (hit) return hit
+    }
+    return rec
   }
 }

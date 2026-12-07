@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { tileJunctions, tileJunctionsSteps, joinedRuns } from '../src/tile-junctions.js'
 import { junctionGraph, junctionShape, prepareJunctionShapes } from '../vendor/peta-inti/index.js'
 import { openPack } from '../src/map-pack.js'
+import { peekTileJunctions } from '../src/tile-junctions.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
@@ -385,4 +386,30 @@ test('Dago 16/52359/34021: road 76 (closed, at node 2859:1000) is one closed run
   const seen = runs.flatMap((r) => r.pieces.map((p) => p.road)).sort((a, b) => a - b)
   assert.deepEqual(seen, tile.roads.map((_, i) => i))
   assert.ok(runs.length < tile.roads.length, 'ada sambungan yang digabung')
+})
+
+// --- peekTileJunctions (Task 5): baca memo tanpa menghitung -----------------------------
+
+test('peekTileJunctions is null before the tile is computed, never computes, and gives the memo object once tileJunctions has filled it', () => {
+  const tee = tileOf(THROUGH(), SIDE())
+  assert.equal(peekTileJunctions(tee), null)
+  assert.equal(peekTileJunctions(tee), null, 'mengintip dua kali tidak mengisi memo')
+  const sync = tileJunctions(tee)
+  assert.equal(peekTileJunctions(tee), sync, 'objek memo yang sama')
+  assert.equal(peekTileJunctions({ ...tee }), null, 'salinan petak adalah petak lain')
+})
+
+test('peekTileJunctions sees the memo of a finished tileJunctionsSteps run, and nothing from a run cancelled midway', () => {
+  const done = LADDER()
+  const { value } = drainSteps(tileJunctionsSteps(done))
+  assert.equal(peekTileJunctions(done), value)
+  const cancelled = LADDER()
+  const steps = stepInto(cancelled, 'shapes')
+  assert.equal(peekTileJunctions(cancelled), null, 'di tengah run: belum ada memo')
+  steps.return()
+  assert.equal(peekTileJunctions(cancelled), null, 'run yang dibatalkan tidak meninggalkan memo')
+})
+
+test('peekTileJunctions answers null for anything that is not a computed tile object, without throwing', () => {
+  for (const bad of [null, undefined, 5, 'petak', { key: '16/1/1' }]) assert.equal(peekTileJunctions(bad), null)
 })
