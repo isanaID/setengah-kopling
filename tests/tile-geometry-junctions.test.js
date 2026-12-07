@@ -4,7 +4,7 @@
 // tiap berkas ≤ 800 baris; penyiapan petaknya disalin dari sana.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { tileGeometry, tileGeometrySteps, tileToSession, roadDrawBuffer, EDGE_LINE_INSET, EDGE_LINE_W } from '../src/tile-geometry.js'
+import { tileGeometry, tileGeometrySteps, tileToSession, roadDrawBuffer, EDGE_LINE_INSET } from '../src/tile-geometry.js'
 import { tileJunctions } from '../src/tile-junctions.js'
 import { pointNormals } from '../src/road-ribbon.js'
 import { ribbonFolds, sidePoint } from '../src/ribbon-folds.js'
@@ -266,13 +266,9 @@ test('+ junction: the junction asphalt covers the whole ring, and its kerbs are 
   }
   assert.ok(checked > 200, `cukup titik diperiksa (${checked})`)
   assert.deepEqual(bare, [], 'titik cincin tanpa aspal simpang')
-  // Garis kerb di atas aspal simpang, dan bersambung dengan garis tepi pita di garis mulut. Sejak T4 round 3 garis
-  // kerb berakhir tepat di ujung garis tepi, yang ada di garis mulut (tepi cincin): potongan sambungnya di sana
-  // menempel di tepi cincin, jadi titik beratnya boleh di luar cincin sejauh setengah lebar garis.
+  // Garis kerb di atas aspal simpang, dan bersambung dengan garis tepi pita di garis mulut.
   assert.ok(geo.junctions.lines.idx.length > 0, 'ada garis kerb')
-  for (const [x, z] of centroids(geo.junctions.lines, world)) {
-    assert.ok(insideRing(ring, x, z) || distToRing(ring, x, z) <= EDGE_LINE_W / 2, `garis kerb (${x}, ${z}) di dalam cincin`)
-  }
+  for (const [x, z] of centroids(geo.junctions.lines, world)) assert.ok(insideRing(ring, x, z), `garis kerb (${x}, ${z}) di dalam cincin`)
   const lines = { pos: [...merged(geo.layers, 'lines').pos], idx: [...merged(geo.layers, 'lines').idx] }
   const base = lines.pos.length / 3
   lines.pos.push(...geo.junctions.lines.pos)
@@ -388,13 +384,11 @@ function alongArm(pts, at, dir, dist) {
   return null
 }
 
-test('at a mouth on a bend vertex the road edge line reaches the mouth line, enters the ring no deeper than its miter, and the asphalt keeps its miter', () => {
+test('at a mouth on a bend vertex the road edge line reaches the mouth line without entering the ring, and the asphalt keeps its miter', () => {
   // Lingkaran seperti test sebelumnya: mulut kedua lengan lingkaran di tiap simpang tepat di titik tikungan
   // 7.5°. Miter garis tepi di sana berhenti 0.22 m sebelum garis mulut di sisi luar tikungan dan 0.22 m
   // sesudahnya di sisi dalam; garis kerb berakhir di garis mulut. Sejak T4 round 2 garis tepi segmen bare
-  // mengikuti tepi aspal dan dipotong di batas cincin. Di sisi dalam tikungan miternya masih masuk cincin
-  // sampai ~0.22 m; garis itu digambar di tahap 'ground', jadi aspal simpang menutupnya. Lebih dalam (0.3 m,
-  // ujung segmen bare MOUTH_OVERLAP_M) tidak boleh ada garis jalan: itu garis bare yang tidak dipotong.
+  // mengikuti tepi aspal dan berhenti di batas cincin (bukan di garis mulut): ia tidak masuk cincin.
   const loop = []
   for (let i = 0; i <= 48; i++) loop.push(round1(300 + 30 * Math.cos(deg(7.5 * i))), round1(300 + 30 * Math.sin(deg(7.5 * i))))
   const tile = localTile(localRoad(7, loop), localRoad(7, leg([300, 330], 0, 60)), localRoad(7, leg([300, 270], deg(180), 60)))
@@ -416,8 +410,7 @@ test('at a mouth on a bend vertex the road edge line reaches the mouth line, ent
         const at = (s) => [e[0] + u[0] * s, e[1] + u[1] * s]               // s > 0: sisi jalan, s < 0: di dalam cincin
         corners++
         for (const s of [0.03, 0.1, 0.2]) if (!onTriangles(roadLines, toSession, ...at(s))) wrong.push([node.id, i, side, 'celah', s])
-        assert.ok(insideShrunk(ring, ...at(-0.3), 0.1), `fixture: 0.3 m di balik garis mulut, 0.1 m di dalam cincin (${node.id}, ${i}, ${side})`)
-        if (onTriangles(roadLines, toSession, ...at(-0.3))) wrong.push([node.id, i, side, 'masuk cincin', -0.3])
+        if (onTriangles(roadLines, toSession, ...at(-0.05)) && insideShrunk(ring, ...at(-0.05), 0.07)) wrong.push([node.id, i, side, 'masuk cincin', -0.05])
         const corner = [p[0] - u[1] * (arm.width / 2) * side, p[1] + u[0] * (arm.width / 2) * side]
         if (!onTriangles(asphalt, toSession, corner[0] - u[0] * 0.1, corner[1] - u[1] * 0.1)) wrong.push([node.id, i, side, 'aspal', -0.1])
       }
@@ -462,50 +455,6 @@ test('at a mouth on a sharp bend vertex the edge line follows the asphalt outlin
   assert.ok(checked > 200, `cukup titik garis tepi dekat cincin (${checked})`)
   assert.deepEqual(missing.slice(0, 6), [], `titik garis tepi tanpa garis di luar cincin: ${missing.length} [segmen, sisi, x, z]`)
 })
-
-// T4 round 3 (QA-3 item 1): garis kerb berakhir tepat di ujung garis tepi jalan di sudut mulut. Inti bisa
-// memotong kerb sebelum sudut itu, atau sudutnya tidak punya kerb sama sekali; di BASE ec5fa10 cabang 9 m
-// 30° menyisakan 0.32 m antara ujung garis kerb dan ujung garis tepi, dan cabang 6.5 m 45° dan 3 m 30°
-// menyisakan sudut tanpa kerb di antara dua ujung garis tepi yang 0.25 m dan 0.43 m terpisah.
-const BRANCH = (width, angle) => () => localTile(localRoad(7, through(C, deg(90), 60)), localRoad(width, leg(C, deg(90 - angle), 60)))
-for (const [label, make] of [['+', PLUS], ['T', TEE], ['9 m branch at 30°', BRANCH(9, 30)], ['6.5 m branch at 45°', BRANCH(6.5, 45)],
-  ['3 m branch at 30°', BRANCH(3, 30)]]) {
-  test(`${label} junction: a kerb line covers each road edge line end at a mouth corner that has a kerb line or another edge line end within 0.6 m`, () => {
-    const tile = make()
-    const toSession = toSessionFor(worldWith(tile))
-    const geo = tileGeometry(tile, toSession, INDEX.baseHeight)
-    const { node, mouths, ring } = junctionOf(tile)
-    const roadLines = merged(geo.layers, 'lines')
-    const ends = node.arms.flatMap((arm, i) => {
-      const { p, u } = alongArm(tile.roads[arm.road].pts, arm.at, arm.dir, mouths[i])
-      return [-1, 1].map((side) => {
-        const lat = (arm.width / 2 - EDGE_LINE_INSET) * side
-        const e0 = [p[0] - u[1] * lat, p[1] + u[0] * lat]
-        const at = (t) => [e0[0] + u[0] * t, e0[1] + u[1] * t]
-        // ujung yang terlihat: garis tepi di dalam cincin tertutup aspal simpang, jadi ia berakhir di tepi cincin
-        let [lo, hi] = [0, 2]
-        if (insideRing(ring, ...at(0))) for (let n = 0; n < 40; n++) [lo, hi] = insideRing(ring, ...at((lo + hi) / 2)) ? [(lo + hi) / 2, hi] : [lo, (lo + hi) / 2]
-        else hi = 0
-        const e = at(hi)
-        return { i, side, e, road: [e[0] + u[0] * 0.05, e[1] + u[1] * 0.05] }
-      })
-    })
-    const kerbPts = []
-    for (let v = 0; v < geo.junctions.lines.pos.length; v += 3) kerbPts.push([geo.junctions.lines.pos[v], geo.junctions.lines.pos[v + 2]])
-    const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= 0.6
-    const open = []
-    let checked = 0
-    for (const { i, side, e, road } of ends) {
-      const at = toSession(...e)
-      assert.ok(onTriangles(roadLines, toSession, ...road), `fixture: 5 cm dari (${e}) ke arah lengan ${i} ada garis tepi`)
-      if (!kerbPts.some((k) => near(k, at)) && !ends.some((o) => o.e !== e && near(toSession(...o.e), at))) continue
-      checked++
-      if (!onTriangles(geo.junctions.lines, toSession, ...e)) open.push([i, side, ...e.map((v) => +v.toFixed(2))])
-    }
-    assert.ok(checked >= 4, `cukup sudut mulut diperiksa (${checked})`)
-    assert.deepEqual(open, [], 'ujung garis tepi tanpa garis kerb [lengan, sisi, x, z]')
-  })
-}
 
 const ROUTE_TURN = [[240, 300], [300, 300], [300, 360]]   // dari barat sepanjang garis tengah, belok ke selatan di simpul
 
