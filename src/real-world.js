@@ -6,7 +6,9 @@
 // pernah per id OSM saja: satu way yang terpotong di dua petak membawa id yang sama di keduanya.
 // Simpang (Task 5): RealWorld tidak pernah menghitung simpang. Ia membaca graf dan cincin aspal yang
 // sudah dihitung antrean tile-mesh lewat peekTileJunctions, dan membangun indeks simpang sebuah petak saat
-// pertama dibutuhkan sesudah memonya terisi. Selama memo kosong petak itu belum punya simpang.
+// pertama dibutuhkan sesudah memonya terisi. Selama memo kosong petak itu belum punya simpang. Di game
+// indeks itu dibangun bertahap oleh junctionIndexSteps di antrean tile-mesh, tepat sesudah memonya terisi
+// (hook afterJunctions di tileGeometrySteps), jadi roadQuery di physics step menemukannya sudah jadi.
 // Tanpa three.js: dimuat di Node (tests/render-split.test.js).
 import {
   TILE_Z, MARGIN_M, tileFrame, tileKey, parseKey, makeProjection, lonLatToTile, gridHeight,
@@ -19,12 +21,16 @@ export const VERGE_M = 1.2
 export const CELL_M = 16
 /** Simpul simpang dari dua petak yang berjarak ≤ ini (m, frame sesi) adalah simpang yang sama. */
 export const SAME_JUNCTION_M = 0.3
+/** Anggaran waktu satu batch indeks simpang (ms) di RealWorld.junctionIndexSteps. Batch ditutup begitu
+ *  anggaran habis, jadi satu langkah memakan paling lama anggaran ini + satu simpul (orde µs di Node). */
+export const INDEX_BATCH_MS = 0.4
 /** Pengali kunci sel: kunci unik selama |iz| < CELL_STRIDE / 2, yaitu ±524 km dari origin. */
 const CELL_STRIDE = 65536
 
 const cellOf = (v) => Math.floor(v / CELL_M)
 const cellKey = (ix, iz) => ix * CELL_STRIDE + iz
 const isFiniteNumber = (v) => typeof v === 'number' && Number.isFinite(v)
+const defaultNow = () => globalThis.performance.now()
 
 /**
  * Petak peta format v1 (bentuk keluaran buildTile di vendor/peta-inti/tile.js).
@@ -249,23 +255,35 @@ function junctionRecord(entry, node, ring, toSession) {
 }
 
 /**
- * Indeks simpang satu petak dari hasil tileJunctions-nya: daftar simpul 'junction' di frame sesi, sel
- * CELL_M → simpang yang kotak cincinnya menyentuh sel (rings), dan sel → simpang menurut titik simpulnya
- * (points, untuk mencari salinan simpang yang sama di petak lain).
+ * Indeks simpang satu petak dari hasil tileJunctions-nya, bertahap: daftar simpul 'junction' di frame
+ * sesi, sel CELL_M → simpang yang kotak cincinnya menyentuh sel (rings), dan sel → simpang menurut titik
+ * simpulnya (points, untuk mencari salinan simpang yang sama di petak lain). Jeda di antara batch: batch
+ * ditutup begitu memakai budgetMs menurut jam now, dan memuat paling sedikit satu simpang.
  */
-function buildJunctionIndex(entry, { graph, shapes }, session) {
+function* junctionIndexBuild(entry, { graph, shapes }, session, budgetMs, now) {
   const toSession = sessionMapper(entry.frame, session)
-  const list = []
-  const rings = new Map()
-  const points = new Map()
+  const index = { list: [], rings: new Map(), points: new Map() }
+  let start = now()
   for (const node of graph.nodes) {
     if (node.kind !== 'junction') continue
+    if (index.list.length > 0 && now() - start >= budgetMs) {
+      yield
+      start = now()
+    }
     const rec = junctionRecord(entry, node, shapes.get(node.id)?.ring ?? [], toSession)
-    list.push(rec)
-    addToCells(points, rec, [rec.x, rec.z, rec.x, rec.z])
-    if (rec.ring.length >= 6) addToCells(rings, rec, rec.box)
+    index.list.push(rec)
+    addToCells(index.points, rec, [rec.x, rec.z, rec.x, rec.z])
+    if (rec.ring.length >= 6) addToCells(index.rings, rec, rec.box)
   }
-  return { list, rings, points }
+  return index
+}
+
+/** Indeks simpang satu petak sekaligus (junctionIndexBuild tanpa jeda), untuk jalur malas #junctionIndex. */
+function buildJunctionIndex(entry, computed, session) {
+  const steps = junctionIndexBuild(entry, computed, session, Infinity, () => 0)
+  let step = steps.next()
+  while (!step.done) step = steps.next()
+  return step.value
 }
 
 /**
@@ -307,7 +325,8 @@ export class RealWorld {
     this.hasIsland = false
     this.baseHeight = index.baseHeight
     this.session = makeProjection(...index.origin)
-    /** @type {Map<string, {frame: object, heights: object, cells: Map<number, object[]>}>} */
+    /** @type {Map<string, {key: string, tile: Tile, frame: object, heights: object, cells: Map<number, object[]>,
+     *   infos: RoadInfo[], neighbours: string[], junctions: object|null}>} */
     this.tiles = new Map()
     // Diikat supaya tetap benar kalau dipakai lepas dari instance (const { roadQuery } = world).
     this.roadQuery = this.roadQuery.bind(this)
@@ -428,6 +447,30 @@ export class RealWorld {
     if (!rec) return null
     const { id, x: jx, z: jz } = this.#canonical(rec)
     return { id, x: jx, z: jz }
+  }
+
+  /**
+   * Membangun indeks simpang petak `tile` dalam potong kecil untuk antrean berbatas waktu
+   * (time-boxed-queue.js), dari memo tileJunctions-nya saja (peekTileJunctions, tidak pernah menghitung).
+   * Selesai tanpa jeda kalau `tile` bukan objek petak yang dimuat untuk kuncinya, memonya kosong, atau
+   * indeksnya sudah ada. Indeks disimpan di entri petak itu kalau entri belum punya indeks (yang dibangun
+   * malas lebih dulu menang). Kalau petak dilepas atau diganti di tengah run, addTile sudah membuat entri
+   * baru, jadi indeks lama tidak pernah sampai ke petak yang dimuat.
+   * @param {Tile} tile
+   * @param {{budgetMs?: number, now?: () => number}} [options] anggaran batch (ms) dan jam (ms), untuk test
+   * @returns {Generator<void, void, void>}
+   */
+  *junctionIndexSteps(tile, { budgetMs = INDEX_BATCH_MS, now = defaultNow } = {}) {
+    if (typeof budgetMs !== 'number' || !(budgetMs > 0)) {
+      throw new TypeError(`junctionIndexSteps: budgetMs harus angka positif, dapat ${budgetMs}`)
+    }
+    if (typeof now !== 'function') throw new TypeError('junctionIndexSteps: now harus fungsi')
+    const entry = this.tiles.get(tile?.key)
+    if (!entry || entry.tile !== tile || entry.junctions) return
+    const computed = peekTileJunctions(tile)
+    if (!computed) return
+    const index = yield* junctionIndexBuild(entry, computed, this.session, budgetMs, now)
+    if (!entry.junctions) entry.junctions = index
   }
 
   /**

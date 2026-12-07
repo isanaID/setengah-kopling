@@ -462,9 +462,12 @@ function* routeDashSteps(drape, runs, dashes) {
  * tileJunctionsSteps, run joinedRuns, satu potongan run jalan, satu simpang, lalu sepotong garis rute), dan
  * potong terakhir mengembalikan hasil yang sama dengan tileGeometry. Simpang petak (indeks inti, graf,
  * bentuk tiap simpul) mengisi memo tileJunctions di antrean ini, satu potong ≤ ~1 ms (R10, R25).
+ * afterJunctions (opsional, di game RealWorld.junctionIndexSteps lewat tile-mesh.js) dijalankan dengan
+ * yield* tepat sesudah memo itu terisi, sesudah satu jeda, jadi langkahnya ikut antrean; hasilnya sama.
+ * @param {((tile: object) => Generator<unknown, void, void>)|null} [afterJunctions]
  * @returns {Generator<void, ReturnType<typeof tileGeometry>, void>}
  */
-export function* tileGeometrySteps(tile, toSession, baseHeight, routeLonLat = null) {
+export function* tileGeometrySteps(tile, toSession, baseHeight, routeLonLat = null, afterJunctions = null) {
   const ctx = context(tile, toSession, baseHeight)
   yield
   const ground = groundBuf(ctx)
@@ -472,6 +475,10 @@ export function* tileGeometrySteps(tile, toSession, baseHeight, routeLonLat = nu
   const drape = createDraper(ctx.frame, ctx.n, ctx.nodes)
   yield
   const junctions = yield* tileJunctionsSteps(tile)
+  if (afterJunctions) {
+    yield
+    yield* afterJunctions(tile)
+  }
   const cuts = junctionCuts(tile.roads, junctions)
   yield
   const joined = joinedRuns(tile, junctions.graph, junctions.shapes)

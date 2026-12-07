@@ -569,3 +569,123 @@ test('Dago: every junction whose centre lies in its first tile is found by junct
   const missed = own.filter((j) => w.junctionAt(j.x, j.z)?.id !== j.id).map((j) => j.id)
   assert.deepEqual(missed, [])
 })
+
+// --- Task 5 fix 1: tetangga tidak dihitung, indeks basi, junctionIndexSteps ---------------
+
+test('RealWorld never computes a neighbour: with B filled and A fresh, queries on B\'s side of the edge junction leave A uncomputed', () => {
+  const fa = junctionTile(KEY_A), fb = junctionTile(KEY_B)
+  const w = worldWith(fa, fb)
+  tileJunctions(fb)
+  const [ex, ez] = atJunction(w, KEY_A, JE_FX)
+  w.roadQuery(ex + 3.7, ez + 3.4)
+  w.junctionAt(ex + 4.0, ez)
+  w.junctions()
+  assert.equal(peekTileJunctions(fa), null)
+})
+
+test('a tile removed and re-added as a new object with an empty memo has no junction answers until its own memo fills', () => {
+  const a1 = junctionTile(KEY_A)
+  const w = filledWorld(a1)
+  const kerb = atJunction(w, KEY_A, J1_FX, ...KERB)
+  assert.equal(w.roadQuery(...kerb).zone, 'road', 'objek lama: indeksnya dibangun lewat roadQuery')
+  w.removeTile(KEY_A)
+  const a2 = junctionTile(KEY_A)
+  w.addTile(a2)
+  assert.equal(w.roadQuery(...kerb).zone, 'verge', 'objek baru, memo kosong: jawaban tanpa simpang')
+  assert.equal(w.junctionAt(...kerb), null)
+  assert.deepEqual(w.junctions(), [])
+  tileJunctions(a2)
+  const answer = w.roadQuery(...kerb)
+  assert.equal(answer.zone, 'road', 'memo objek baru terisi: simpang muncul')
+  assert.ok(answer.junction.startsWith(`${KEY_A}/`))
+  assert.ok(w.junctions().length > 0)
+})
+
+/** Kuras generator; jumlah jeda dan nilai akhirnya. */
+const drainSteps = (steps) => {
+  let pauses = 0
+  let step = steps.next()
+  while (!step.done) {
+    pauses++
+    step = steps.next()
+  }
+  return { pauses, value: step.value }
+}
+const throwingClock = () => { throw new Error('jam dipanggil: indeks dibangun lagi') }
+/** Titik uji simpang di petak A: sudut kerb dan pusat J1, pusat JE, dan titik jauh dari simpang. */
+const junctionProbes = (w) => [
+  atJunction(w, KEY_A, J1_FX, ...KERB), atJunction(w, KEY_A, J1_FX), atJunction(w, KEY_A, JE_FX, -3.4, 3.7),
+  atJunction(w, KEY_A, 0.7, 0, 30),
+]
+
+test('junctionIndexSteps builds a loaded tile\'s index from its memo in clock-sized batches, once, and answers like the lazy build', () => {
+  const tile = junctionTile(KEY_A)
+  tileJunctions(tile)
+  const count = peekTileJunctions(tile).graph.nodes.filter((n) => n.kind === 'junction').length
+  assert.ok(count >= 2, `${count} simpang di fixture (J1 dan JE)`)
+  const w = worldWith(tile)
+  let t = 0
+  const run = drainSteps(w.junctionIndexSteps(tile, { budgetMs: 1, now: () => (t += 1) }))
+  assert.ok(run.pauses >= count - 1, `${run.pauses} jeda untuk ${count} simpang, satu batch per simpang`)
+  assert.equal(drainSteps(w.junctionIndexSteps(tile, { now: throwingClock })).pauses, 0, 'sudah dibangun: tidak dibangun lagi')
+  const lazy = worldWith(tile)
+  for (const p of junctionProbes(w)) assert.deepEqual(w.roadQuery(...p), lazy.roadQuery(...p))
+  assert.deepEqual(w.junctions(), lazy.junctions())
+  const frozen = worldWith(tile)
+  assert.equal(drainSteps(frozen.junctionIndexSteps(tile, { now: () => 0 })).pauses, 0, 'jam beku: satu batch')
+  assert.deepEqual(frozen.junctions(), lazy.junctions())
+})
+
+test('junctionIndexSteps never computes: on a fresh tile it ends at once, leaves the memo empty and the answers without junctions', () => {
+  const fresh = junctionTile(KEY_A)
+  const w = worldWith(fresh)
+  let t = 0
+  assert.equal(drainSteps(w.junctionIndexSteps(fresh, { budgetMs: 1, now: () => (t += 1) })).pauses, 0)
+  assert.equal(peekTileJunctions(fresh), null)
+  assert.equal(w.roadQuery(...atJunction(w, KEY_A, J1_FX, ...KERB)).zone, 'verge')
+  assert.deepEqual(w.junctions(), [])
+})
+
+test('junctionIndexSteps does nothing for a tile object that is not the loaded one, and an index lazily built first is kept', () => {
+  const tile = junctionTile(KEY_A)
+  tileJunctions(tile)
+  const w = worldWith(TILE_B)
+  assert.equal(drainSteps(w.junctionIndexSteps(tile, { now: throwingClock })).pauses, 0)
+  assert.deepEqual(w.junctions(), [])
+  const built = filledWorld(tile)
+  built.junctionAt(...atJunction(built, KEY_A, J1_FX))
+  assert.equal(drainSteps(built.junctionIndexSteps(tile, { now: throwingClock })).pauses, 0)
+  const replaced = worldWith(junctionTile(KEY_A))
+  drainSteps(replaced.junctionIndexSteps(tile))
+  assert.equal(replaced.roadQuery(...atJunction(replaced, KEY_A, J1_FX, ...KERB)).zone, 'verge',
+    'kunci yang sama, objek lain dimuat: memo objek lama tidak dipakai')
+  assert.deepEqual(replaced.junctions(), [])
+})
+
+test('junctionIndexSteps caches nothing when its tile object was replaced or removed mid-run', () => {
+  const old = junctionTile(KEY_A)
+  tileJunctions(old)
+  const w = worldWith(old)
+  let t = 0
+  const steps = w.junctionIndexSteps(old, { budgetMs: 1, now: () => (t += 1) })
+  assert.equal(steps.next().done, false, 'satu batch, lalu jeda')
+  const fresh = junctionTile(KEY_A)
+  w.addTile(fresh)
+  drainSteps(steps)
+  const kerb = atJunction(w, KEY_A, J1_FX, ...KERB)
+  assert.equal(w.roadQuery(...kerb).zone, 'verge', 'petak baru, memo kosong: indeks petak lama tidak dipakai')
+  assert.deepEqual(w.junctions(), [])
+  const gone = w.junctionIndexSteps(fresh)
+  w.removeTile(KEY_A)
+  assert.equal(drainSteps(gone).pauses, 0)
+  assert.equal(w.roadQuery(...kerb).zone, 'edge')
+})
+
+test('junctionIndexSteps checks its options like tileJunctionsSteps', () => {
+  const tile = junctionTile(KEY_A)
+  const w = worldWith(tile)
+  for (const budgetMs of [0, -1, Number.NaN, '1']) {
+    assert.throws(() => w.junctionIndexSteps(tile, { budgetMs }).next(), { name: 'TypeError', message: /budgetMs/ })
+  }
+  assert.throws(() => w.junctionIndexSteps(tile, { now: 5 }).next(), { name: 'TypeError', message: /now/ })
+})
