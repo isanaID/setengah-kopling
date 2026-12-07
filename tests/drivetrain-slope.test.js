@@ -210,3 +210,27 @@ test('selecting 1st while reversing does not stop the car in one step', () => {
   assert.ok(speeds.at(-1) < -1, `mobil tidak boleh berhenti seketika, dapat v ${speeds.at(-1)}`)
   assert.equal(car.engineOn, true, 'mesin harus tetap hidup')
 })
+
+// Rem tangan terkunci di A (plan peta-nyata-2, Task 7): drivetrain menahan mobil tanpa perubahan.
+test('handbrake in N on a 12% slope: car stays put for 10 s', () => {
+  const car = neutralCar()
+  let x = 0
+  const n = Math.round(10 / FRAME)
+  for (let i = 0; i < n; i++) {
+    car.step(FRAME, { ...idleN(Math.atan(0.12), { handbrake: true })(), v: car.v })
+    x += car.v * FRAME
+    assert.equal(Math.abs(car.v), 0, `frame ${i}: |v| harus 0, dapat ${car.v}`)
+  }
+  assert.ok(Math.abs(x) < 0.01, `geser harus < 0,01 m, dapat ${x}`)
+})
+
+test('handbrake in 1st, clutch out, no throttle, flat: moves less than 0.3 m in 5 s', () => {
+  const car = firstGearCar()
+  let x = 0
+  const n = Math.round(5 / FRAME)
+  for (let i = 0; i < n; i++) {
+    car.step(FRAME, { throttle: 0, brake: 0, clutch: 0, handbrake: true, slope: 0, v: car.v })
+    x += car.v * FRAME
+  }
+  assert.ok(Math.abs(x) < 0.3, `geser harus < 0,3 m, dapat ${x}`)
+})

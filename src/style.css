@@ -56,6 +56,10 @@ label.chk { gap: 8px; }
 #engineOff b { display: block; color: #ff453a; font-size: 20px; font-weight: 800; letter-spacing: 1px; }
 #engineOff span { display: block; color: #8b98a8; font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { #engineOff, #engineOff.on { transform: none; } }
+/* Real-map "handbrake latched" tag (in #topCenter, above #engineOff): the engine-off banner's surface.
+   Out of the layout while off, so it leaves no gap; no motion, it comes and goes with the driver's input. */
+#handbrakeTag { display: none; background: rgba(10,14,20,.85); padding: 8px 18px; border-radius: 10px; text-align: center; border: 1px solid rgba(255,255,255,.08); color: #f5c518; font-size: 14px; font-weight: 600; }
+#handbrakeTag.on { display: block; }
 #toasts { position: fixed; top: 72px; right: 16px; z-index: 20; pointer-events: none; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
 .toast { background: rgba(10,14,20,.85); border-left: 4px solid #f5c518; padding: 8px 12px; border-radius: 6px; font-weight: 600; animation: fade 5s forwards; }
 .toast.serious, .toast.alert { border-left-color: #ff453a; }
