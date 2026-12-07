@@ -233,7 +233,8 @@ function segmentReach(pts, k, half) {
 /**
  * Potongan simpang satu petak, dihitung sekali per petak: per indeks jalan, lengan simpang (simpul,
  * titik anggota, arah, jarak mulut) dan bentangan internal klaster; indeks cincin per sel kisi kasar
- * (ringCells); dan daftar cincin dengan kotaknya, untuk run yang melintas di atas cincin (R29).
+ * (ringCells); dan daftar cincin dengan kotaknya, untuk rentang marka di dalam cincin sendiri (R30) dan
+ * garis tepi di luar cincin.
  * Simpang tanpa cincin tidak memotong apa pun: tidak ada aspal simpang yang menutupnya.
  * @param {object[]} roads tile.roads
  * @param {{graph: {nodes: object[]}, shapes: Map<string, {ring: number[], mouths: number[]}>}} junctions tileJunctions(tile)
@@ -383,37 +384,6 @@ function spanPart(line, [a, b], marks, segs, closed) {
 /** Offset garis marka dari garis tengah (sisi normal (−dz, dx)): garis tengah, garis tepi kiri dan kanan. */
 const markOffsets = (half) => [0, half - EDGE_LINE_INSET, EDGE_LINE_INSET - half]
 
-/** Segmen k potongan (bukan bare) membawa marka ke atas cincin: garis tengahnya, atau garis tepinya
- *  (half − EDGE_LINE_INSET di kiri dan kanan), bertitik tengah di dalam cincin atau memotong tepinya di
- *  antara kedua ujung. Ujung yang tepat di tepi cincin saja tidak dihitung. */
-function segmentEnters({ pts, segs }, k, ring, half) {
-  if (segs[k].bare) return false
-  const [ax, az, bx, bz] = pts.slice(2 * k, 2 * k + 4)
-  const len = Math.hypot(bx - ax, bz - az)
-  const [nx, nz] = len > 0 ? [-(bz - az) / len, (bx - ax) / len] : [0, 0]
-  return markOffsets(half).some((d) => {
-    const seg = [ax + nx * d, az + nz * d, bx + nx * d, bz + nz * d]
-    if (insideRing(ring, (seg[0] + seg[2]) / 2, (seg[1] + seg[3]) / 2)) return true
-    return segmentCrossings(seg, [0, 1], 0, [ring]).some((t) => t > SAME_ARC_M && t < 1 - SAME_ARC_M)
-  })
-}
-
-/** Potongan yang markanya melintas di atas cincin simpang yang tidak memotong run-nya (R29): jalan layang
- *  tanpa tanda bridge/layer di paket lama, atau jalan sejajar. Marka potongan itu digambar di atas aspal simpang. */
-function overForeignRing(part, { rings, roads }, own) {
-  const grow = Math.max(...part.segs.map(({ road }) => roads[road].width / 2))
-  const { minX, minZ, maxX, maxZ } = boxOf(part.pts)
-  const box = { minX: minX - grow, minZ: minZ - grow, maxX: maxX + grow, maxZ: maxZ + grow }
-  for (const { id, ring, box: ringBox } of rings) {
-    if (own.has(id) || !boxesMeet(box, ringBox)) continue
-    for (let k = 0; k < part.segs.length; k++) {
-      const half = roads[part.segs[k].road].width / 2
-      if (boxesMeet(segmentReach(part.pts, k, half), ringBox) && segmentEnters(part, k, ring, half)) return true
-    }
-  }
-  return false
-}
-
 /** Rentang [t0, t1] ⊂ [0, 1] segmen datar seg = [ax, az, bx, bz] yang di dalam cincin. */
 function insideSpans(seg, ring) {
   const ts = [0, ...segmentCrossings(seg, [0, 1], 0, [ring]), 1]
@@ -462,10 +432,10 @@ function ownRingSpans(part, { rings, roads }, own) {
 export const raisedRoad = (road) => road.bridge === true || (road.layer ?? 0) > 0
 
 /**
- * R30: marka potongan 'over' yang di dalam cincin simpangnya sendiri tidak boleh digambar di atas aspal
- * simpang itu. Potongan diberi titik sisipan di batas rentang itu, dan tiap segmen membawa own: per garis
- * marka (markOffsets), apakah garis itu di dalam cincinnya sendiri. Garis itu digambar di tahap tanah
- * seperti potongan lain (tertutup aspal simpang), bukan di tahap 'over'; garis lain segmen itu tetap 'over'.
+ * R30: marka potongan jalan layang yang di dalam cincin simpangnya sendiri tidak boleh digambar di atas
+ * aspal simpang itu. Potongan diberi titik sisipan di batas rentang itu, dan tiap segmen membawa own: per
+ * garis marka (markOffsets), apakah garis itu di dalam cincinnya sendiri. Garis itu digambar di tahap tanah
+ * seperti potongan lain (tertutup aspal simpang), bukan di tahap 'raised'; garis lain segmen itu tetap 'raised'.
  */
 function withOwnRingSegments(part, cuts, own) {
   const spans = ownRingSpans(part, cuts, own)
@@ -482,21 +452,18 @@ function withOwnRingSegments(part, cuts, own) {
  * @param {{pts: number[], closed: boolean, pieces: object[], startIn: string|null, endIn: string|null}} run dari joinedRuns
  * @param {object[]} segs keterangan tiap segmen run ({road, ext}), satu per segmen pts
  * @param {ReturnType<typeof junctionCuts>} cuts potongan simpang petak
- * @returns {Array<{pts: number[], segs: object[], closed: boolean, over: boolean}>} pts baru; segs per
- *   segmen, dengan bare = di dalam simpang (aspal yang menyusup MOUTH_OVERLAP_M ke cincin, tanpa marka);
- *   over = potongan masuk ke cincin simpang yang tidak memotong run ini (R29); di potongan over yang
- *   markanya masuk ke cincin simpangnya sendiri (juga potongan jalan layang), tiap segmen membawa own = [garis tengah, garis tepi kiri,
- *   garis tepi kanan]: garis itu di dalam cincin sendiri (R30, sisi kiri = normal (−dz, dx))
+ * @returns {Array<{pts: number[], segs: object[], closed: boolean}>} pts baru; segs per segmen, dengan
+ *   bare = di dalam simpang (aspal yang menyusup MOUTH_OVERLAP_M ke cincin, tanpa marka); di potongan jalan
+ *   layang (raisedRoad) yang markanya masuk ke cincin simpangnya sendiri, tiap segmen membawa own = [garis
+ *   tengah, garis tepi kiri, garis tepi kanan]: garis itu di dalam cincin sendiri (R30, sisi kiri = normal
+ *   (−dz, dx)). Marka jalan datar di dalam cincin simpang mana pun digambar di tahap tanah (R36), jadi
+ *   potongan datar tidak butuh own.
  */
 export function trimmedRuns(run, segs, cuts) {
   const cum = arcLengths(run.pts)
   const { ranges, own } = runRanges(run, cum, cuts)
   const parts = ranges.length === 0 ? [{ pts: run.pts, segs, closed: run.closed }] : cutParts(run, segs, cum, ranges)
-  return parts.map((part) => {
-    const over = overForeignRing(part, cuts, own)
-    const marked = over || part.segs.some(({ road }) => raisedRoad(cuts.roads[road]))   // jalan layang: tahap 'raised' butuh own juga
-    return { ...(marked ? withOwnRingSegments(part, cuts, own) : part), over }
-  })
+  return parts.map((part) => (part.segs.some(({ road }) => raisedRoad(cuts.roads[road])) ? withOwnRingSegments(part, cuts, own) : part))
 }
 
 /** Potongan aspal run di luar rentang potong: titik sisipan di batas marka, segmen bare di dalamnya. */

@@ -505,31 +505,36 @@ test('roadDrawBuffer draws the junction asphalt, then its kerb lines, after ever
     draw.parts.map((p) => p.kind).filter((k) => !k.startsWith('junction')), 'tanpa simpang seperti sebelumnya')
 })
 
-/** Bagian penyangga gambar yang paling atas di titik sesi (x, z): segitiga terakhir yang menghadap ke
- *  atas dan memuatnya (jalan digambar tanpa menulis depth, yang belakangan menimpa yang lebih dulu). */
-function topPartAt(draw, [x, z]) {
-  let top = null
-  for (const part of draw.parts) {
+/** Bagian penyangga gambar yang memuat titik sesi (x, z) dengan segitiga yang menghadap ke atas, urut
+ *  seperti digambar (jalan digambar tanpa menulis depth, yang belakangan menimpa yang lebih dulu). */
+function partsAt(draw, [x, z]) {
+  return draw.parts.filter((part) => {
     for (let t = part.start; t < part.start + part.count; t += 3) {
       const [a, b, c] = [0, 1, 2].map((k) => vertex(draw, draw.idx[t + k]))
-      if (facesUp(a, b, c) && upTriangleHas(a, b, c, x, z)) top = part
+      if (facesUp(a, b, c) && upTriangleHas(a, b, c, x, z)) return true
     }
-  }
-  return top
+    return false
+  })
 }
+/** Bagian penyangga gambar yang paling atas di titik sesi (x, z). */
+const topPartAt = (draw, p) => partsAt(draw, p).at(-1) ?? null
 
-// Jalan 9 m lurus dari barat laut ke tenggara di atas simpang +, tanpa titik bersama dengan jalan simpang:
-// datar (paket Dago tanpa tanda bridge/layer, R29) atau jembatan (bridge, layer 1, paket sprint 2). Yang ketiga
-// digeser 7 m ke timur laut: garis tengahnya lewat di luar cincin (jangkauan cincin 6,01 m ke arah itu), hanya
-// garis tepi sisi simpangnya (2,7 m dari pusat) yang melintas di atas cincin. Yang keempat lurus barat–timur 7 m
-// di selatan pusat (kotak garis tengahnya tidak bertemu kotak cincin): hanya garis tepi utaranya di atas cincin.
+// Jalan 9 m lurus dari barat laut ke tenggara di atas simpang +, tanpa titik bersama dengan jalan simpang (R36):
+// datar, jembatan (bridge) atau jalan layer 1 tanpa tanda bridge. Jalan datar keempat digeser 7 m ke timur laut:
+// garis tengahnya lewat di luar cincin (jangkauan cincin 6,01 m ke arah itu), hanya garis tepi sisi simpangnya
+// (2,7 m dari pusat) yang melintas di atas cincin. Yang kelima lurus barat–timur 7 m di selatan pusat (kotak garis
+// tengahnya tidak bertemu kotak cincin): hanya garis tepi utaranya di atas cincin. Garis jalan datar digambar di
+// tahap tanah, di bawah aspal simpang (tertutup); garis jalan layang di tahap 'raised', di atasnya.
 const CROSSINGS = [
-  ['flat road with no shared point', {}, [262, 338], 135, true], ['bridge', { bridge: true, layer: 1 }, [262, 338], 135, true],
+  ['flat road with no shared point', {}, [262, 338], 135, true],
+  ['bridge', { bridge: true }, [262, 338], 135, true],
+  ['layer-1 road', { layer: 1 }, [262, 338], 135, true],
   ['flat road with only its edge line over the ring', {}, [262 + 7 * Math.SQRT1_2, 338 + 7 * Math.SQRT1_2], 135, false],
   ['flat road alongside the junction with only its edge line over the ring', {}, [246, 307], 90, false],
 ]
 for (const [label, flags, start, heading, centreOver] of CROSSINGS) {
-  test(`a ${label} crossing over a + junction keeps its edge lines on top of the junction asphalt in the draw buffer`, () => {
+  const raised = flags.bridge === true || flags.layer > 0
+  test(`a ${label} crossing over a + junction draws its lines ${raised ? 'on top of' : 'under'} the junction asphalt (R36)`, () => {
     const crossing = localRoad(9, leg(start, deg(heading), 108), flags)
     const tile = localTile(...PLUS().roads, crossing)
     const world = worldWith(tile)
@@ -537,22 +542,30 @@ for (const [label, flags, start, heading, centreOver] of CROSSINGS) {
     const geo = tileGeometry(tile, toSession, INDEX.baseHeight)
     const { ring } = junctionOf(tile)
     const draw = roadDrawBuffer(geo.layers, { asphalt: [0.25, 0.25, 0.25], lines: [1, 1, 1] }, null, null, geo.junctions)
+    assert.deepEqual([...new Set(geo.layers.map((l) => l.stage ?? 'ground'))], raised ? ['ground', 'raised'] : ['ground'], 'tahap lapisan jalan')
     const [fx, fz] = [Math.sin(deg(heading)), Math.cos(deg(heading))]
     const centreIn = Array.from({ length: 433 }, (_, i) => i / 4).filter((s) => insideShrunk(ring, start[0] + fx * s, start[1] + fz * s, 0))
     assert.equal(centreIn.length > 0, centreOver, 'fixture: garis tengah lewat di dalam cincin atau tidak')
-    const hidden = []
+    const wrong = []
     let checked = 0
     for (const lat of [-1, 1].map((side) => side * (4.5 - EDGE_LINE_INSET))) {
       for (let s = 0; s <= 108; s += 0.25) {
         const p = [start[0] + fx * s + fz * lat, start[1] + fz * s - fx * lat]
         if (!insideShrunk(ring, ...p, 0.5)) continue
         checked++
-        const top = topPartAt(draw, toSession(...p))
-        if (top?.kind !== 'lines') hidden.push([+s.toFixed(2), lat, top?.kind ?? null])
+        const parts = partsAt(draw, toSession(...p))
+        const top = parts.at(-1)
+        const ok = raised
+          ? top?.kind === 'lines' && top.stage === 'raised'
+          : top?.kind === 'junction-asphalt' && parts.some((part) => part.kind === 'lines' && !part.stage)
+        if (!ok) wrong.push([+s.toFixed(2), lat, top?.kind ?? null, top?.stage ?? null])
       }
     }
     assert.ok(checked > 20, `cukup titik garis tepi di dalam cincin (${checked})`)
-    assert.deepEqual(hidden, [], 'garis tepi jalan yang melintas tertutup [s, lateral, bagian paling atas]')
+    assert.deepEqual(wrong, [], `garis tepi jalan yang melintas ${raised ? 'tertutup' : 'tidak di bawah aspal simpang'} [s, lateral, bagian paling atas, tahap]`)
+    // Garis tengah putus-putus jalan datar di dalam cincin juga di bawah aspal simpang.
+    const centreOnTop = centreIn.filter((s) => topPartAt(draw, toSession(start[0] + fx * s, start[1] + fz * s))?.kind === 'lines')
+    if (!raised) assert.deepEqual(centreOnTop, [], 'garis tengah jalan datar di atas aspal simpang [s]')
   })
 }
 
@@ -587,10 +600,11 @@ for (const [label, flags, expected] of [
   })
 }
 
-// Garis tengah jalan datar yang melintas di atas cincin (R29, tahap 'over') ada di bawah jembatan yang melintasinya:
-// tahap 'raised' digambar sesudah 'over'. Jembatan 7 m ke timur laut melewati pusat; jalan datar 9 m ke tenggara.
-test('a bridge is drawn above the over-stage lines of a flat road crossing the same junction', () => {
-  const [start, flat] = [[262, 262], localRoad(9, leg([262, 338], deg(135), 108))]
+// Garis tengah jalan datar yang melintas di atas cincin ada di bawah aspal simpang (R36), dan jembatan yang melintasi
+// simpang yang sama tetap paling atas. Jalan datar 9 m ke tenggara lewat pusat; jembatan 7 m ke timur laut melintasinya
+// 4 m tenggara dari pusat, jadi garis jalan datar di cincin sebagian di bawah jembatan, sebagian di sampingnya.
+test('a bridge stays on top of a junction where a flat road crossing it hides its lines under the junction asphalt', () => {
+  const [start, flat] = [[262 + 4 * Math.SQRT1_2, 262 - 4 * Math.SQRT1_2], localRoad(9, leg([262, 338], deg(135), 108))]
   const tile = localTile(...PLUS().roads, flat, localRoad(7, leg(start, deg(45), 108), { bridge: true, layer: 1 }))
   const toSession = toSessionFor(worldWith(tile))
   const geo = tileGeometry(tile, toSession, INDEX.baseHeight)
@@ -598,24 +612,27 @@ test('a bridge is drawn above the over-stage lines of a flat road crossing the s
   const [fx, fz] = [Math.sin(deg(135)), Math.cos(deg(135))]
   const [bx, bz] = [Math.sin(deg(45)), Math.cos(deg(45))]
   const wrong = []
-  let checked = 0
-  for (let s = 0; s <= 108; s += 0.1) {
-    const p = [262 + fx * s, 338 + fz * s]                              // garis tengah jalan datar (garis putus-putus 'over')
-    const across = Math.abs((p[0] - start[0]) * bz - (p[1] - start[1]) * bx)   // jarak ke garis tengah jembatan
-    if (across > 2.5 || !insideShrunk(junctionOf(tile).ring, ...p, 0.5)) continue
-    checked++
-    const top = topPartAt(draw, toSession(...p))
-    if (top?.stage !== 'raised') wrong.push([+s.toFixed(1), top?.kind ?? null, top?.stage ?? null])
+  const checked = { under: 0, beside: 0 }
+  for (const lat of [0, 4.5 - EDGE_LINE_INSET, EDGE_LINE_INSET - 4.5]) {   // garis tengah dan garis tepi jalan datar
+    for (let s = 0; s <= 108; s += 0.1) {
+      const p = [262 + fx * s + fz * lat, 338 + fz * s - fx * lat]
+      const across = Math.abs((p[0] - start[0]) * bz - (p[1] - start[1]) * bx)   // jarak ke garis tengah jembatan
+      if ((across > 2.5 && across < 4) || !insideShrunk(junctionOf(tile).ring, ...p, 0.5)) continue   // aspal jembatan: 3,5 m
+      const under = across <= 2.5
+      checked[under ? 'under' : 'beside']++
+      const top = topPartAt(draw, toSession(...p))
+      if (under ? top?.stage !== 'raised' : top?.kind !== 'junction-asphalt') wrong.push([+s.toFixed(1), lat, top?.kind ?? null, top?.stage ?? null])
+    }
   }
-  assert.ok(checked > 20, `cukup titik garis tengah jalan datar di bawah jembatan (${checked})`)
-  assert.deepEqual(wrong, [], 'bagian paling atas bukan tahap raised [s, jenis, tahap]')
+  assert.ok(checked.under > 40 && checked.beside > 20, `cukup titik garis jalan datar (${checked.under} di bawah jembatan, ${checked.beside} di sampingnya)`)
+  assert.deepEqual(wrong, [], 'di bawah jembatan: tahap raised paling atas; di sampingnya: aspal simpang [s, lateral, jenis, tahap]')
 })
 
 // R30: cabang 6,5 m yang mulai di simpang T landai (jalan tembus 9 m, 25° darinya) lalu melintas di atas simpang +
-// 46 m dari sana. Potongannya 'over' (cincin + bukan cincinnya), tetapi markanya mulai di mulut T dan masih ±1,5 m
-// di dalam cincin T sendiri: bagian itu tetap di bawah aspal simpang T, garisnya di atas cincin + tetap di atas.
-// Cabang yang sama sebagai bridge (layer 1): tahap 'raised' tidak boleh membuatnya menutupi aspal simpang T-nya sendiri,
-// juga kalau cabang itu pendek dan tidak melintas di atas cincin mana pun (bukan potongan 'over': hanya jalan layang).
+// 46 m dari sana. Markanya mulai di mulut T dan masih ±1,5 m di dalam cincin T sendiri: bagian itu tetap di bawah aspal
+// simpang T. Cabang datar: garisnya di atas cincin + juga di bawah aspal simpang + (R36). Cabang yang sama sebagai
+// bridge (layer 1): garisnya di atas cincin + tetap di atas, tetapi tahap 'raised' tidak boleh membuatnya menutupi
+// aspal simpang T-nya sendiri, juga kalau cabang itu pendek dan tidak melintas di atas cincin mana pun.
 for (const [label, flags, length] of [['', {}, 90], [' (a bridge branch)', { bridge: true, layer: 1 }, 90], [' (a short bridge branch that crosses no ring)', { bridge: true, layer: 1 }, 30]]) {
   test(`a branch that crosses over another junction keeps its marks inside its own junction ring under that junction asphalt${label}`, () => {
     const T = [round1(300 + 46 * Math.SQRT1_2), round1(300 - 46 * Math.SQRT1_2)]
@@ -651,7 +668,8 @@ for (const [label, flags, length] of [['', {}, 90], [' (a bridge branch)', { bri
     assert.deepEqual(samples.own.filter(([, , top]) => top === 'lines'), [], 'marka cabang di atas aspal simpangnya sendiri [s, lateral, bagian]')
     if (length < 60) return assert.equal(samples.foreign.length, 0, 'fixture: cabang pendek tidak sampai ke cincin +')
     assert.ok(samples.foreign.length > 20, `cukup titik garis tepi di atas cincin + (${samples.foreign.length})`)
-    assert.deepEqual(samples.foreign.filter(([, , top]) => top !== 'lines'), [], 'garis tepi cabang di atas cincin + tertutup (R29)')
+    if (flags.bridge) assert.deepEqual(samples.foreign.filter(([, , top]) => top !== 'lines'), [], 'garis tepi jalan layang di atas cincin + tertutup')
+    else assert.deepEqual(samples.foreign.filter(([, , top]) => top !== 'junction-asphalt'), [], 'garis tepi cabang datar di atas cincin + tidak di bawah aspal simpang (R36)')
   })
 }
 

@@ -228,13 +228,13 @@ function segmentSpans(values) {
 const dashed = (road) => !road.oneway && road.lanes >= 2
 
 /**
- * Tahap gambar (roadDrawBuffer): 'ground' sebelum aspal simpang, 'over' (garis saja) dan 'raised'
- * sesudah aspal dan garis kerb simpang. Aspal jalan layang di luar simpangnya sendiri: 'raised'.
- * Marka jalan layang: 'raised'; marka potongan yang melintas di atas cincin simpang lain (R29): 'over',
- * kecuali segmen di dalam cincin simpangnya sendiri (seg.own, R30, juga jalan layang): 'ground', di bawah aspal simpang itu.
+ * Tahap gambar (roadDrawBuffer): 'ground' sebelum aspal simpang, 'raised' sesudah aspal dan garis kerb
+ * simpang. Aspal jalan layang (raisedRoad) di luar simpangnya sendiri: 'raised'. Marka jalan layang:
+ * 'raised', kecuali garis di dalam cincin simpangnya sendiri (seg.own, R30): 'ground'. Marka jalan datar
+ * selalu 'ground', juga di dalam cincin simpang yang tidak memotong run-nya: di bawah aspal simpang (R36).
  */
 const asphaltStage = (road, seg) => (raisedRoad(road) && !seg.bare ? 'raised' : 'ground')
-const markingStage = (road, over, own) => (own ? 'ground' : raisedRoad(road) ? 'raised' : over ? 'over' : 'ground')
+const markingStage = (road, own) => (raisedRoad(road) && !own ? 'raised' : 'ground')
 
 /** Di titik k tempat run berganti lebar (halfIn → halfOut), ujung siku jalan yang lebih lebar dulu
  *  menonjol melewati garis miter di sisi dalam tikungan, lebih jauh dari tepi jalan yang sempit.
@@ -295,10 +295,10 @@ function addBareEdgeLines(target, roads, { segs, folds, rings }, stageOf) {
  *  diberi garis tengah: ia di bawah jalan lebar, dan garis tengah di atas rute digambar ulang di atas
  *  semuanya (review M1). Segmen bare (aspal yang menyusup ke cincin simpang) tidak diberi marka apa pun. */
 function addMarkings(layerFor, drape, roads, part) {
-  const { pts: run, segs, over } = part
+  const { pts: run, segs } = part
   const target = (stage) => ({ drape, buf: layerFor(stage).lines, lift: LINE_LIFT })
   // seg.own[line]: garis itu (0 tengah, 1 tepi kiri, 2 tepi kanan) di dalam cincin simpangnya sendiri (R30)
-  const stageOf = (seg, line) => markingStage(roads[seg.road], over, seg.own?.[line])
+  const stageOf = (seg, line) => markingStage(roads[seg.road], seg.own?.[line])
   for (const [from, to, r] of segmentSpans(segs.map((seg) => (seg.bare ? -1 : seg.road)))) {
     const edge = r < 0 ? 0 : roads[r].width / 2 - EDGE_LINE_INSET
     if (edge <= EDGE_LINE_W / 2) continue
@@ -319,8 +319,7 @@ function addMarkings(layerFor, drape, roads, part) {
   }
 }
 
-/** Aspal dan marka satu potongan run, dengan satu keputusan lipatan untuk semua pita (QA T1).
- *  part.over: potongan melintas di atas cincin simpang yang tidak memotongnya (trimmedRuns, R29). */
+/** Aspal dan marka satu potongan run, dengan satu keputusan lipatan untuk semua pita (QA T1). */
 function addRoadRun(layerFor, drape, roads, part, closed) {
   const reach = Math.max(...part.segs.map((seg) => roads[seg.road].width / 2))
   const normals = pointNormals(part.pts, closed)
@@ -336,11 +335,11 @@ function runSegments(run) {
 }
 
 /** Urutan tahap lapisan jalan di hasil tileGeometry dan di penyangga gambar. */
-const STAGES = ['ground', 'over', 'raised']
+const STAGES = ['ground', 'raised']
 
 /** Lapisan aspal dan garis per tahap dan kelas lebar, diisi satu run (joinedRuns) per add(); finish()
  *  memberi lapisan per tahap (STAGES), tiap tahap urut dari yang sempit: [{width, stage?, asphalt,
- *  lines}] meter sesi, stage hanya untuk 'over' dan 'raised'. dashes() memberi semua garis tengah
+ *  lines}] meter sesi, stage hanya untuk 'raised'. dashes() memberi semua garis tengah
  *  putus-putus petak dalam meter lokal, untuk digambar ulang di atas garis rute. Tiap run dipotong di
  *  mulut simpang dulu (trimmedRuns, cuts dari junctionCuts), baru ke kotak petak. add() adalah
  *  generator yang jeda di antara potongan run, supaya run panjang yang terpotong di banyak simpang
@@ -365,7 +364,7 @@ function roadLayerBuilder(ctx, drape, roads, cuts) {
         for (const part of runs) {
           if (!first) yield
           first = false
-          addRoadRun(layerFor, drape, roads, { ...part, over: trimmed.over, rings: cuts.rings }, trimmed.closed && whole)
+          addRoadRun(layerFor, drape, roads, { ...part, rings: cuts.rings }, trimmed.closed && whole)
         }
       }
     },
@@ -498,13 +497,12 @@ export function* tileGeometrySteps(tile, toSession, baseHeight, routeLonLat = nu
  * @param {number} baseHeight index.baseHeight paket
  * @param {number[][]|null} [routeLonLat] index.route.lonlat paket, untuk garis rute di jalan
  * @returns {{ground: {pos: Float32Array, nrm: Float32Array, idx: Uint32Array},
- *   layers: Array<{width: number, stage?: 'over'|'raised', asphalt: object, lines: object}>,
+ *   layers: Array<{width: number, stage?: 'raised', asphalt: object, lines: object}>,
  *   junctions: {asphalt: object, lines: object}, route: object|null, routeDashes: object|null}}
- *   layers: per tahap gambar (lapisan tanah tanpa stage, lalu 'over', lalu 'raised'), di tiap tahap
- *   satu per kelas lebar (widthClass), urut naik; asphalt dan lines masing-masing {pos, nrm, idx}
- *   dengan normal segitiga tanah di bawahnya. 'over': garis potongan yang melintas di atas cincin
- *   simpang yang tidak memotongnya (aspalnya tetap di tanah); 'raised': aspal dan garis jalan layang
- *   (bridge atau layer > 0) di luar simpangnya sendiri. Pita jalan berhenti di mulut simpang:
+ *   layers: per tahap gambar (lapisan tanah tanpa stage, lalu 'raised'), di tiap tahap satu per kelas
+ *   lebar (widthClass), urut naik; asphalt dan lines masing-masing {pos, nrm, idx} dengan normal
+ *   segitiga tanah di bawahnya. 'raised': aspal dan garis jalan layang (bridge atau layer > 0) di luar
+ *   simpangnya sendiri; garis jalan datar di dalam cincin simpang lain ada di tanah (R36). Pita jalan berhenti di mulut simpang:
  *   aspal MOUTH_OVERLAP_M di dalam cincin, marka tepat di mulut. junctions: aspal cincin semua simpang
  *   petak dan garis kerbnya {pos, nrm, idx} (kosong tanpa simpang). route: pita rute {pos, nrm, idx},
  *   atau null kalau tidak ada rute atau rute tidak lewat petak ini. routeDashes: garis tengah
@@ -531,7 +529,7 @@ function fillColor(col, start, length, [r, g, b]) {
 }
 
 /** Bagian gambar lapisan satu tahap: aspal lalu garis per kelas lebar. Lapisan tanah selalu memberi
- *  keduanya; tahap lain hanya penyangga yang berisi (lapisan 'over' tidak punya aspal). */
+ *  keduanya; tahap 'raised' hanya penyangga yang berisi. */
 function stageParts(layers, stage) {
   return layers.filter((l) => (l.stage ?? 'ground') === stage).flatMap((l) => ['asphalt', 'lines']
     .filter((kind) => stage === 'ground' || l[kind].idx.length > 0)
@@ -540,11 +538,11 @@ function stageParts(layers, stage) {
 
 /**
  * Semua jalan petak dalam satu penyangga untuk satu draw call: lapisan tanah per kelas lebar dari yang
- * sempit, aspal lalu garisnya; lalu aspal simpang dan garis kerbnya; lalu garis yang melintas di atas
- * cincin simpang lain (tahap 'over', R29) dan jalan layang (tahap 'raised'); lalu garis rute paling
- * akhir. Digambar sesudah tanah tanpa menulis depth, segitiga yang belakangan menimpa yang lebih dulu,
- * jadi aspal jalan lebar menutup garis jalan sempit di persilangan, aspal simpang menutup ujung pita
- * yang menyusup ke cincinnya, jalan layang tetap di atas simpang di bawahnya, dan garis rute tampil di
+ * sempit, aspal lalu garisnya; lalu aspal simpang dan garis kerbnya; lalu jalan layang (tahap 'raised');
+ * lalu garis rute paling akhir. Digambar sesudah tanah tanpa menulis depth, segitiga yang belakangan
+ * menimpa yang lebih dulu, jadi aspal jalan lebar menutup garis jalan sempit di persilangan, aspal simpang
+ * menutup ujung pita yang menyusup ke cincinnya dan garis jalan datar yang melintasinya (R36), jalan
+ * layang tetap di atas simpang di bawahnya, dan garis rute tampil di
  * atas semuanya, kecuali garis tengah putus-putus di sepanjang rute yang digambar sekali lagi di
  * atasnya (routeDashes, warna garis).
  * @param {Array<{width: number, stage?: string, asphalt: object, lines: object}>} layers dari tileGeometry
@@ -562,7 +560,7 @@ export function roadDrawBuffer(layers, colors, route = null, routeDashes = null,
     const buf = junctions?.[kind]
     if (buf && buf.idx.length > 0) parts.push({ width: null, kind: `junction-${kind}`, buf })
   }
-  parts.push(...stageParts(layers, 'over'), ...stageParts(layers, 'raised'))
+  parts.push(...stageParts(layers, 'raised'))
   if (route && route.idx.length > 0) parts.push({ width: null, kind: 'route', buf: route })
   if (routeDashes && routeDashes.idx.length > 0) parts.push({ width: null, kind: 'route-dashes', buf: routeDashes })
   const vertices = parts.reduce((sum, p) => sum + p.buf.pos.length / 3, 0)

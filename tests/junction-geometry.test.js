@@ -178,16 +178,15 @@ test('trimmedRuns treats the start and the end of a closed run as one point when
   assert.deepEqual(parts[0].pts.slice(0, 2), [330, 300], 'potongan mulai di titik tutup: awal run tidak dipotong kedua kali')
 })
 
-test('trimmedRuns flags, per mark line, the stretch of an over part that is still inside its own junction ring (R30)', () => {
-  // Jalan 7 m ke timur dari simpul O (mulut 2 m) lalu melintas di atas cincin F (tanpa lengan): potongannya 'over'.
+test('trimmedRuns flags, per mark line, the stretch of a raised part that is still inside its own junction ring (R30)', () => {
+  // Jalan layang 7 m (bridge) ke timur dari simpul O (mulut 2 m) lalu melintas di atas cincin F (tanpa lengan).
   // Cincin O runcing ke timur dan tidak simetris: garis tengah (z = 5) keluar di x = 8, garis tepi kiri (normal
   // (−dz, dx) = +z, z = 8,3) di x = 8 − 0,4 · 3,3 = 6,68, garis tepi kanan (z = 1,7) di x = 8 − 0,8 · 3,3 = 5,36.
   const nodes = [{ id: 'O', kind: 'junction', x: 0, z: 5, arms: [{ road: 0, at: 0, dir: 1 }] }, { id: 'F', kind: 'junction', x: 35, z: 5, arms: [] }]
   const shapes = new Map([['O', { ring: [-10, 5, 0, -5, 8, 5, 0, 25], mouths: [2] }], ['F', { ring: box(30, 0, 40, 10), mouths: [] }]])
-  const roads = [road(7, [0, 5, 20, 5, 60, 5])]
+  const roads = [{ ...road(7, [0, 5, 20, 5, 60, 5]), bridge: true }]
   const run = { pts: roads[0].pts, closed: false, pieces: [{ road: 0, k: 0, s: 0, reversed: false }], startIn: 'O', endIn: null }
   const [part] = trimmedRuns(run, [{ road: 0, ext: false }, { road: 0, ext: false }], junctionCuts(roads, { graph: { nodes }, shapes }))
-  assert.equal(part.over, true, 'fixture: potongan melintas di atas cincin F')
   const marked = part.segs.flatMap((seg, k) => (seg.bare ? [] : [[+part.pts[2 * k].toFixed(9), +part.pts[2 * k + 2].toFixed(9), seg.own ?? null]]))
   assert.deepEqual(marked, [
     [2, 5.36, [true, true, true]], [5.36, 6.68, [true, true, false]], [6.68, 8, [true, false, false]],
