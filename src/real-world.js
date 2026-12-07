@@ -333,6 +333,7 @@ export class RealWorld {
     // Diikat supaya tetap benar kalau dipakai lepas dari instance (const { roadQuery } = world).
     this.roadQuery = this.roadQuery.bind(this)
     this.heightAt = this.heightAt.bind(this)
+    this.hasGroundAt = this.hasGroundAt.bind(this)
   }
 
   /**
@@ -353,6 +354,11 @@ export class RealWorld {
   /** @param {string} key @returns {boolean} true kalau petak itu tadinya dimuat */
   removeTile(key) {
     return this.tiles.delete(key)
+  }
+
+  /** true kalau petak di bawah titik sesi (x, z) dimuat; di luarnya heightAt mengembalikan 0. */
+  hasGroundAt(x, z) {
+    return this.tiles.has(this.tileKeyAt(x, z))
   }
 
   /** @param {string} key */

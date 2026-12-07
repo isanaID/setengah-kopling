@@ -16,6 +16,8 @@ import { ASPHALT_LIFT } from './road-ribbon.js'
  * @property {boolean} hasIsland true kalau main.js harus mendorong mobil keluar dari pulau bundaran
  * @property {boolean} [hasRoll] true kalau mobil miring mengikuti crossfall dan berdiri di aspal
  *   (ASPHALT_LIFT di atas mesh tanah): dunia peta nyata. Opsional; bundaran tidak punya.
+ * @property {(x: number, z: number) => boolean} [hasGroundAt] true kalau tanah di titik itu dimuat
+ *   (heightAt bermakna). Opsional; dunia tanpa method ini dianggap selalu dimuat.
  */
 
 /** @type {Readonly<World>} */
@@ -39,6 +41,9 @@ function assertWorld(w) {
   if (typeof w.roadQuery !== 'function') throw new TypeError(`setWorld(${w.id}): roadQuery harus fungsi`)
   if (typeof w.heightAt !== 'function') throw new TypeError(`setWorld(${w.id}): heightAt harus fungsi`)
   if (typeof w.hasIsland !== 'boolean') throw new TypeError(`setWorld(${w.id}): hasIsland harus boolean`)
+  if (w.hasGroundAt !== undefined && typeof w.hasGroundAt !== 'function') {
+    throw new TypeError(`setWorld(${w.id}): hasGroundAt harus fungsi kalau ada`)
+  }
 }
 
 /** @param {World} w */
@@ -68,6 +73,17 @@ export function roadQuery(x, z) {
  */
 export function heightAt(x, z) {
   return active.heightAt(x, z)
+}
+
+/**
+ * true kalau tanah dunia aktif di (x, z) dimuat. Dunia tanpa hasGroundAt (bundaran) selalu true.
+ * Di peta nyata false untuk petak yang belum dimuat, sedang dimuat, atau gagal: heightAt di sana 0.
+ * @param {number} x
+ * @param {number} z
+ * @returns {boolean}
+ */
+export function hasGroundAt(x, z) {
+  return active.hasGroundAt === undefined || active.hasGroundAt(x, z) === true
 }
 
 /**
