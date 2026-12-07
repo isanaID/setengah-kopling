@@ -132,7 +132,13 @@ Angka geometri Task 4 di seluruh Dago (skrip di scratchpad, rincian di laporan T
 - Segitiga menghadap bawah (R27, tidak digambar karena back face di-cull): aspal jalan 684, semuanya dalam 6 m dari
   ujung run terbuka (69,99 m²); garis jalan 83 (73 dalam 6 m); aspal simpang 19 (total 0,0002 m²); garis kerb 8
   (0,075 m²). Sesudah cull, sampel 0,05 m di jalur mulut (0,3 m di dalam cincin sampai 1,3 m di luar mulut, selebar
-  jalan, di dalam kotak petak) **0 tak tertutup dari 13 261 960**: tidak ada rumput yang terlihat di mulut.
+  jalan, di dalam kotak petak): 0 tak tertutup dari 13 261 960. **Koreksi (fix round 1, 2026-12-07): klaim "tidak ada
+  rumput yang terlihat di mulut" salah.** Sampel itu hanya bergerak keluar dari ujung yang dipotong, jadi tidak melihat
+  baji rumput di belakang ujung run yang dipotong keluar-cincin melewati mulut (review C1, QA: 15 baji 26,3 m²).
+  Pemeriksaan seluruh area (`cover-area.mjs`: kotak tiap cincin diperlebar, sampel 0,2 m; wajib beraspal = di dalam
+  cincin atau di badan jalan) di 4d28bc2: **805 sampel tak tertutup (32,2 m², 48 klaster)**. Sesudah fix round 1:
+  1 sampel (0,04 m²) dari 4 681 277 sampel wajib beraspal, di batas simpul 3494:2219 (16/52359/34021), 1,2 mm dari tepi
+  cincin; dengan sampel 2 cm di tempat itu 0 dari 209 664. Ke-15 baji C1 QA: 26,32 m² → 0.
 - Petak tepi (R24) pada simpang nyata Dago di margin dua petak: 24 simpang diperiksa (44 pasangan petak), 16 berbeda
   > 0,1 m di cincin dan kerb, terburuk 1,91 m (16/52359/34022 simpul 783:6075 lawan 16/52359/34023 783:45). Geseran
   0,05 m tidak mengubah apa pun (angka sama persis tanpa geseran); penyebab di dua kasus terburuk: satu lengan

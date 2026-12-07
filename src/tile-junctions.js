@@ -5,8 +5,8 @@
 // R20: tile.roads dan pts jalan tidak pernah diubah; inti menyimpan cache per objek larik itu.
 import { junctionGraph, junctionShape, prepareJunctionShapes } from '../vendor/peta-inti/index.js'
 
-/** Sel kisi kasar (m) untuk mencari cincin simpang di dekat ujung run: titik cincin ≤ 19 m dari
- *  pusat simpulnya (MARGIN_M − 1), jadi simpul pemilik cincin selalu di sel tetangga titik itu. */
+/** Sel kisi kasar (m) indeks cincin simpang (ringCells): titik cincin ≤ 19 m dari pusat simpulnya
+ *  (MARGIN_M − 1), jadi simpul pemilik cincin yang memuat sebuah titik selalu di 3 × 3 sel sekitarnya. */
 const RING_CELL_M = 40
 
 const memo = new WeakMap()
@@ -152,8 +152,14 @@ export function insideRing(ring, x, z) {
 
 const cellOf = (v) => Math.floor(v / RING_CELL_M)
 
-/** Cincin simpang yang tidak kosong, dikelompokkan per sel kisi kasar pusat simpulnya. */
-function ringCells(graph, shapes) {
+/**
+ * Indeks cincin simpang petak: cincin yang tidak kosong (hanya simpul 'junction' yang punya), per sel
+ * kisi kasar pusat simpulnya. Dipakai joinedRuns (startIn/endIn) dan junctionCuts (potong keluar-cincin).
+ * @param {{nodes: object[]}} graph dari tileJunctions(tile)
+ * @param {Map<string, {ring: number[]}>|null} shapes dari tileJunctions(tile); null = indeks kosong
+ * @returns {Map<string, Array<{id: string, ring: number[]}>>}
+ */
+export function ringCells(graph, shapes) {
   const cells = new Map()
   for (const node of shapes ? graph.nodes : []) {
     const ring = shapes.get(node.id)?.ring
@@ -165,14 +171,18 @@ function ringCells(graph, shapes) {
   return cells
 }
 
+/** Cincin di 3 × 3 sel sekitar (x, z): semua cincin yang bisa memuat titik itu. */
+export function ringsNear(cells, x, z) {
+  const out = []
+  for (let i = cellOf(x) - 1; i <= cellOf(x) + 1; i++) {
+    for (let j = cellOf(z) - 1; j <= cellOf(z) + 1; j++) out.push(...(cells.get(`${i}:${j}`) ?? []))
+  }
+  return out
+}
+
 /** Id simpul yang cincinnya memuat (x, z), atau null. */
 function ringAt(cells, x, z) {
-  for (let i = cellOf(x) - 1; i <= cellOf(x) + 1; i++) {
-    for (let j = cellOf(z) - 1; j <= cellOf(z) + 1; j++) {
-      for (const { id, ring } of cells.get(`${i}:${j}`) ?? []) if (insideRing(ring, x, z)) return id
-    }
-  }
-  return null
+  return ringsNear(cells, x, z).find(({ ring }) => insideRing(ring, x, z))?.id ?? null
 }
 
 /**

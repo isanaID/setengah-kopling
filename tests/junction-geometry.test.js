@@ -3,8 +3,9 @@
 // menggambar satu simpang per langkah: aspal di ASPHALT_LIFT, kerb sebagai garis tepi di LINE_LIFT.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { triangulateRing, trimRun, ringExit, junctionSteps } from '../src/junction-geometry.js'
-import { tileJunctions } from '../src/tile-junctions.js'
+import { triangulateRing, trimRun, ringExit, junctionSteps, junctionCuts, trimmedRuns } from '../src/junction-geometry.js'
+import { tileJunctions, joinedRuns } from '../src/tile-junctions.js'
+import { MOUTH_OVERLAP_M } from '../vendor/peta-inti/index.js'
 import { ASPHALT_LIFT, LINE_LIFT, EDGE_LINE_W, EDGE_LINE_INSET } from '../src/tile-geometry.js'
 
 /** Σ(x_i·z_{i+1} − x_{i+1}·z_i): negatif = arah putar pita jalan yang menghadap ke atas. */
@@ -119,6 +120,58 @@ test('ringExit walks from the start of a run until it is outside every ring it w
   assert.equal(ringExit(run, []), 0, 'tanpa cincin')
 })
 
+// --- trimmedRuns ---------------------------------------------------------------------------
+
+test('trimmedRuns cuts a run end that no arm trims where it leaves the last of two overlapping rings (C3)', () => {
+  // Dua simpang tanpa lengan di run ini; titik awal run di cincin A, yang bertumpuk dengan B.
+  const nodes = [{ id: 'A', kind: 'junction', x: 5, z: 5, arms: [] }, { id: 'B', kind: 'junction', x: 14, z: 5, arms: [] }]
+  const shapes = new Map([['A', { ring: box(0, 0, 10, 10), mouths: [] }], ['B', { ring: box(8, 0, 20, 10), mouths: [] }]])
+  const roads = [road(7, [5, 5, 15, 5, 30, 5])]
+  const run = { pts: roads[0].pts, closed: false, pieces: [{ road: 0, k: 0, s: 0, reversed: false }], startIn: 'A', endIn: null }
+  const segs = [{ road: 0, ext: false }, { road: 0, ext: false }]
+  for (const order of [nodes, [...nodes].reverse()]) {
+    const parts = trimmedRuns(run, segs, junctionCuts(roads, { graph: { nodes: order }, shapes }))
+    assert.equal(parts.length, 1, `satu potongan (urutan ${order.map((n) => n.id)})`)
+    const [x0, z0, ...rest] = parts[0].pts
+    assert.ok(Math.abs(x0 - (20 - MOUTH_OVERLAP_M)) < 1e-9 && z0 === 5, `aspal mulai MOUTH_OVERLAP_M sebelum keluar dari B, dapat ${x0}`)
+    assert.deepEqual(rest, [20, 5, 30, 5], 'marka mulai tepat di tepi B')
+    assert.deepEqual(parts[0].segs.map((s) => s.bare), [true, false])
+  }
+})
+
+test('trimmedRuns flags, per mark line, the stretch of an over part that is still inside its own junction ring (R30)', () => {
+  // Jalan 7 m ke timur dari simpul O (mulut 2 m) lalu melintas di atas cincin F (tanpa lengan): potongannya 'over'.
+  // Cincin O runcing ke timur dan tidak simetris: garis tengah (z = 5) keluar di x = 8, garis tepi kiri (normal
+  // (−dz, dx) = +z, z = 8,3) di x = 8 − 0,4 · 3,3 = 6,68, garis tepi kanan (z = 1,7) di x = 8 − 0,8 · 3,3 = 5,36.
+  const nodes = [{ id: 'O', kind: 'junction', x: 0, z: 5, arms: [{ road: 0, at: 0, dir: 1 }] }, { id: 'F', kind: 'junction', x: 35, z: 5, arms: [] }]
+  const shapes = new Map([['O', { ring: [-10, 5, 0, -5, 8, 5, 0, 25], mouths: [2] }], ['F', { ring: box(30, 0, 40, 10), mouths: [] }]])
+  const roads = [road(7, [0, 5, 20, 5, 60, 5])]
+  const run = { pts: roads[0].pts, closed: false, pieces: [{ road: 0, k: 0, s: 0, reversed: false }], startIn: 'O', endIn: null }
+  const [part] = trimmedRuns(run, [{ road: 0, ext: false }, { road: 0, ext: false }], junctionCuts(roads, { graph: { nodes }, shapes }))
+  assert.equal(part.over, true, 'fixture: potongan melintas di atas cincin F')
+  const marked = part.segs.flatMap((seg, k) => (seg.bare ? [] : [[+part.pts[2 * k].toFixed(9), +part.pts[2 * k + 2].toFixed(9), seg.own ?? null]]))
+  assert.deepEqual(marked, [
+    [2, 5.36, [true, true, true]], [5.36, 6.68, [true, true, false]], [6.68, 8, [true, false, false]],
+    [8, 20, [false, false, false]], [20, 60, [false, false, false]],
+  ], '[x awal, x akhir, own per garis: tengah, tepi kiri, tepi kanan]')
+})
+
+test('trimmedRuns gives open parts for a closed loop cut at its junctions, and keeps an uncut loop closed', () => {
+  // Lingkaran 30 m di (300, 300), titik tutup di (330, 300); jalan masuk di (300, 330) dan (300, 270).
+  const loop = []
+  for (let i = 0; i <= 48; i++) loop.push(round1(300 + 30 * Math.cos((7.5 * i * Math.PI) / 180)), round1(300 + 30 * Math.sin((7.5 * i * Math.PI) / 180)))
+  const partsOf = (tile) => {
+    const junctions = tileJunctions(tile)
+    const run = joinedRuns(tile, junctions.graph, junctions.shapes).find((r) => r.pieces[0].road === 0)
+    assert.equal(run.closed, true, 'fixture: run lingkaran tertutup')
+    return trimmedRuns(run, run.segRoads.map((r) => ({ road: r, ext: false })), junctionCuts(tile.roads, junctions))
+  }
+  const cut = partsOf({ key: 'uji', roads: [road(7, loop), road(7, line(300, 330, 300, 390)), road(7, line(300, 270, 300, 210))] })
+  assert.equal(cut.length, 2, 'dua potongan di antara kedua simpang')
+  assert.deepEqual(cut.map((p) => p.closed), [false, false], 'potongan lingkaran yang terpotong terbuka')
+  assert.deepEqual(partsOf({ key: 'uji', roads: [road(7, loop)] }).map((p) => p.closed), [true], 'lingkaran tanpa simpang tetap tertutup')
+})
+
 // --- junctionSteps ---------------------------------------------------------------------------
 
 const round1 = (v) => Math.round(v * 10) / 10
@@ -198,6 +251,65 @@ test('junctionSteps drapes the ring as triangles at ASPHALT_LIFT and each kerb a
     }
   }
   assert.ok(value && value.asphalt && value.lines, 'mengembalikan {asphalt, lines}')
+})
+
+/** Segitiga garis kerb yang menghadap ke bawah atau keluar dari aspal simpang (toleransi 1 µm di tepi cincin). */
+function kerbLineFaults(ring, kerbs, frame = FRAME) {
+  const junctions = { graph: { nodes: [{ id: 'J', kind: 'junction', x: ring[0], z: ring[1] }] }, shapes: new Map([['J', { ring, mouths: [], kerbs }]]) }
+  const lines = runSteps(junctions, frame).calls.filter((c) => c.lift === LINE_LIFT)
+  assert.ok(lines.length > 0, 'ada garis kerb')
+  const closedRing = [...ring, ring[0], ring[1]]
+  const wrong = []
+  for (const { poly } of lines) {
+    if (shoelace(poly) >= 0) wrong.push(['menghadap ke bawah', poly.map((v) => +v.toFixed(3))])
+    for (let k = 0; k < poly.length; k += 2) {
+      if (!insideRing(ring, poly[k], poly[k + 1]) && distToPolyline(closedRing, poly[k], poly[k + 1]) > 1e-6) wrong.push(['di luar aspal', +poly[k].toFixed(3), +poly[k + 1].toFixed(3)])
+    }
+  }
+  return wrong
+}
+
+test('junctionSteps: a kerb that starts with a 3 cm jog still gives a kerb line on the junction asphalt, facing up', () => {
+  // Dago 16/52358/34022 simpul 3256:1346 (lokal petak): kerb mulai dengan segmen 2.8 cm yang berbelok
+  // tajam, lebih pendek dari jangkauan garis kerb (EDGE_LINE_INSET + EDGE_LINE_W / 2).
+  const ring = [321.89, 139.45, 324.647, 140.632, 324.658, 140.606, 325, 141.35, 325.292, 141.739, 328.892, 139.039,
+    328.891, 139.038, 327.796, 134.112, 327.244, 134.096, 327.277, 133.94, 324.345, 133.306, 324.182, 134.061, 323.404,
+    135.088, 323.525, 135.634]
+  const kerb = [324.647, 140.632, 324.658, 140.606, 325, 141.35, 325.292, 141.739]
+  assert.deepEqual(kerbLineFaults(ring, [kerb]), [])
+})
+
+test('junctionSteps: a kerb whose 18 cm end hook is dropped still draws its line on the asphalt side', () => {
+  // Dago 16/52357/34024 simpul 6268:184 (lokal petak): kerb 0 mulai dengan titik ganda lalu segmen 17.6 cm
+  // yang berbelok ~90°. Tanpa segmen itu, sisi aspal harus tetap diuji di tepi kerb yang panjang.
+  const ring = [630.199, 16.91, 623.726, 16.321, 623.726, 16.321, 623.559, 16.265, 623.242, 17.214, 623.123, 17.665,
+    622.927, 18.645, 630.281, 20.116, 630.413, 19.456, 630.423, 19.41, 630.434, 19.365, 630.447, 19.32, 630.461, 19.276,
+    630.674, 18.637, 630.06, 18.433]
+  const kerbs = [
+    [623.726, 16.321, 623.726, 16.321, 623.559, 16.265, 623.242, 17.214, 623.123, 17.665, 622.927, 18.645],
+    [630.281, 20.116, 630.413, 19.456, 630.423, 19.41, 630.434, 19.365, 630.447, 19.32, 630.461, 19.276, 630.674, 18.637],
+    [630.06, 18.433, 630.199, 16.91],
+  ]
+  assert.deepEqual(kerbLineFaults(ring, kerbs, { w: 1000, h: 1000 }), [])   // bingkai lebar: x ≈ 630 di luar 600 m
+})
+
+test('junctionSteps: the kerb line wraps a thin median nose and ends where the next arm\'s edge line ends', () => {
+  // Dago 16/52359/34021 simpul 3856:4716 (lokal petak): kerb 0 adalah median 10 cm di antara dua lengan; ujungnya
+  // berbelok 10 cm melintasi hidung median, menjauh dari aspal. Garis kerb harus tetap melingkari hidung itu sampai
+  // titik di tepi mulut berikutnya, EDGE_LINE_INSET dari ujung kerb, tempat garis tepi jalan lengan itu berakhir.
+  const ring = [380.466, 473.981, 389.197, 476.164, 389.266, 475.891, 389.296, 475.762, 389.486, 474.892, 389.582, 474.917,
+    389.577, 474.938, 398.308, 477.121, 398.869, 474.878, 399.405, 472.675, 390.66, 470.547, 390.482, 470.5, 390.77, 469.276,
+    390.866, 468.9, 382.15, 466.659, 381.883, 467.204, 381.422, 467.599, 380.842, 467.778, 380.238, 467.713, 378.861, 471.997,
+    379.311, 472.142, 379.382, 472.163, 379.423, 472.175, 379.934, 472.435, 380.31, 472.867, 380.496, 473.409]
+  const kerb = [389.197, 476.164, 389.266, 475.891, 389.296, 475.762, 389.486, 474.892, 389.582, 474.917, 389.577, 474.938]
+  const junctions = { graph: { nodes: [{ id: 'J', kind: 'junction', x: 390.05, z: 472.7 }] }, shapes: new Map([['J', { ring, mouths: [], kerbs: [kerb] }]]) }
+  const lines = runSteps(junctions, FRAME).calls.filter((c) => c.lift === LINE_LIFT)
+  const [ex, ez] = [389.577, 474.938]
+  const along = Math.hypot(398.308 - ex, 477.121 - ez)
+  const meet = [ex + ((398.308 - ex) / along) * EDGE_LINE_INSET, ez + ((477.121 - ez) / along) * EDGE_LINE_INSET]
+  const gap = Math.min(...lines.map(({ poly }) => (insideRing(poly, ...meet) ? 0 : distToPolyline([...poly, poly[0], poly[1]], ...meet))))
+  assert.ok(gap < 0.01, `garis kerb ${gap.toFixed(3)} m dari ujung garis tepi lengan berikutnya`)
+  assert.deepEqual(kerbLineFaults(ring, [kerb]), [])
 })
 
 test('junctionSteps takes one step per junction and skips junctions whose ring misses the tile', () => {

@@ -162,6 +162,88 @@ for (const [label, make] of [['+', PLUS], ['T', TEE]]) {
   })
 }
 
+// Klaster: dua simpang T 8 m terpisah di jalan tembus (< 7 + CLUSTER_GAP_PAD_M) jadi satu simpang, dengan
+// bentangan internal 296 → 304. Jalan 4.5 m bersambung 3 m dari simpul (beda kelas, R18): run-nya mulai
+// 0.75 m dari simpul, di dalam cincin, tanpa lengan simpang yang memotongnya (potong keluar-cincin).
+// Simpang Y landai: jalan tembus 9 m dan cabang 6.5 m `angle`° darinya.
+const CLUSTER = () => localTile(localRoad(7, through(C, deg(90), 60)), localRoad(7, leg([296, 300], deg(180), 60)),
+  localRoad(7, leg([304, 300], 0, 60)))
+const NARROW_JOINED = () => localTile(localRoad(7, through(C, deg(90), 60)), localRoad(7, [300, 300, 300, 303]),
+  localRoad(4.5, leg([300, 303], 0, 37)))
+const Y = (angle) => () => localTile(localRoad(9, through(C, deg(90), 60)), localRoad(6.5, leg(C, deg(90 - angle), 60)))
+
+for (const [label, make] of [['cluster', CLUSTER], ['narrow way joined inside the ring', NARROW_JOINED]]) {
+  test(`${label}: no centre dash or edge line of the roads lies inside the junction ring`, () => {
+    const tile = make()
+    const world = worldWith(tile)
+    const { layers } = tileGeometry(tile, toSessionFor(world), INDEX.baseHeight)
+    const { node, ring } = junctionOf(tile)
+    if (label === 'cluster') assert.deepEqual(node.internal, [{ road: 0, from: 14, to: 16 }], 'fixture: bentangan internal 296 → 304')
+    const inside = [...centroids(merged(layers, 'lines'), world)].filter(([x, z]) => insideShrunk(ring, x, z, 0.1))
+    assert.deepEqual(inside.map((p) => p.map((v) => +v.toFixed(2))), [], 'titik berat segitiga garis di dalam cincin')
+  })
+}
+
+const facesUp = (a, b, c) => (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > 0
+
+/** Segitiga a, b, c yang menghadap ke atas memuat (x, z) di bidang xz sesi, tepi ikut. */
+function upTriangleHas(a, b, c, x, z) {
+  const side = (p, q) => (q[0] - p[0]) * (z - p[2]) - (q[2] - p[2]) * (x - p[0])
+  return side(a, b) <= 1e-6 && side(b, c) <= 1e-6 && side(c, a) <= 1e-6
+}
+
+/** Segitiga penyangga yang menghadap ke atas (yang lain dibuang culling), dengan kotak pembatasnya. */
+function upTriangles(bufs) {
+  const tris = []
+  for (const buf of bufs) {
+    for (let t = 0; t < buf.idx.length; t += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => vertex(buf, buf.idx[t + k]))
+      if (!facesUp(a, b, c)) continue
+      const xs = [a[0], b[0], c[0]]
+      const zs = [a[2], b[2], c[2]]
+      tris.push({ a, b, c, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) })
+    }
+  }
+  return tris
+}
+
+const coveredBy = (tris, [x, z]) => tris.some(({ a, b, c, minX, maxX, minZ, maxZ }) =>
+  x >= minX - 1e-3 && x <= maxX + 1e-3 && z >= minZ - 1e-3 && z <= maxZ + 1e-3 && upTriangleHas(a, b, c, x, z))
+
+/** Di badan jalan: ≤ width/2 − 0.05 m dari garis jalannya, tegak lurus ke salah satu segmen (tanpa tutup bulat di ujung). */
+function onRoadBody({ width, pts }, x, z) {
+  for (let k = 0; k + 3 < pts.length; k += 2) {
+    const [ax, az, bx, bz] = pts.slice(k, k + 4)
+    const [dx, dz] = [bx - ax, bz - az]
+    const t = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)
+    if (t >= 0 && t <= 1 && Math.abs((x - ax) * dz - (z - az) * dx) / Math.hypot(dx, dz) <= width / 2 - 0.05) return true
+  }
+  return false
+}
+
+for (const [label, make] of [['+', PLUS], ['T', TEE], ['cluster', CLUSTER], ['narrow way joined inside the ring', NARROW_JOINED],
+  ['shallow Y 30°', Y(30)], ['shallow Y 25°', Y(25)]]) {
+  test(`${label} junction: every point of the ring and of the road bodies within 20 m of the node is under asphalt`, () => {
+    const tile = make()
+    const world = worldWith(tile)
+    const toSession = toSessionFor(world)
+    const geo = tileGeometry(tile, toSession, INDEX.baseHeight)
+    const { node, ring } = junctionOf(tile)
+    const tris = upTriangles([merged(geo.layers, 'asphalt'), geo.junctions.asphalt])
+    const bare = []
+    let checked = 0
+    for (let x = node.x - 20; x <= node.x + 20; x += 0.25) {
+      for (let z = node.z - 20; z <= node.z + 20; z += 0.25) {
+        if (!insideRing(ring, x, z) && !tile.roads.some((road) => onRoadBody(road, x, z))) continue
+        checked++
+        if (!coveredBy(tris, toSession(x, z))) bare.push([+x.toFixed(2), +z.toFixed(2)])
+      }
+    }
+    assert.ok(checked > 3000, `cukup titik diperiksa (${checked})`)
+    assert.deepEqual(bare, [], 'titik cincin atau badan jalan tanpa aspal (rumput)')
+  })
+}
+
 test('+ junction: the junction asphalt covers the whole ring, and its kerbs are edge lines that meet the road edge lines', () => {
   const tile = PLUS()
   const world = worldWith(tile)
@@ -250,9 +332,8 @@ test('a junction 2 m past the tile edge is drawn by both tiles, each only inside
 test('a closed loop cut by two junctions keeps one ribbon across its closing point, with no centre dash inside either ring', () => {
   // Lingkaran 30 m di (300, 300), titik tiap 7.5°, titik tutup di sudut 0 (330, 300); jalan masuk di
   // sudut 90° (300, 330) dan 270° (300, 270). Potongan yang tersisa melewati titik tutup harus satu pita.
-  // Mulut lingkaran jatuh tepat di titik tikungan (3.912 m = satu segmen): garis tepi berakhir dengan
-  // miter di sana (R17, C2), sedangkan garis mulut inti tegak lurus segmen, jadi garis tepi sisi dalam
-  // menyusup ≤ 0.18 m ke cincin (tertutup aspal simpang). Yang diuji di sini hanya garis tengah.
+  // Mulut lingkaran jatuh tepat di titik tikungan (3.912 m = satu segmen); ujung garis tepi di sana diuji
+  // di test berikutnya. Yang diuji di sini garis tengah dan pita di titik tutup.
   const loop = []
   for (let i = 0; i <= 48; i++) loop.push(round1(300 + 30 * Math.cos(deg(7.5 * i))), round1(300 + 30 * Math.sin(deg(7.5 * i))))
   const tile = localTile(localRoad(7, loop), localRoad(7, leg([300, 330], 0, 60)), localRoad(7, leg([300, 270], deg(180), 60)))
@@ -286,6 +367,54 @@ test('a closed loop cut by two junctions keeps one ribbon across its closing poi
     }
   }
   assert.deepEqual(holes, [], 'celah di titik tutup [jenis, jarak dari titik tutup m, lateral m]')
+})
+
+/** Titik `dist` m dari titik `at` jalan ke arah dir, dan arah satuan segmen yang memuatnya: segmen
+ *  pertama yang ujungnya ≥ dist, seperti garis mulut inti (tegak lurus segmen di sisi simpang). */
+function alongArm(pts, at, dir, dist) {
+  let s = 0
+  for (let k = at; k + dir >= 0 && k + dir < pts.length / 2; k += dir) {
+    const [ax, az, bx, bz] = [pts[2 * k], pts[2 * k + 1], pts[2 * (k + dir)], pts[2 * (k + dir) + 1]]
+    const len = Math.hypot(bx - ax, bz - az)
+    if (s + len >= dist - 1e-9) return { p: [ax + ((bx - ax) * (dist - s)) / len, az + ((bz - az) * (dist - s)) / len], u: [(bx - ax) / len, (bz - az) / len] }
+    s += len
+  }
+  return null
+}
+
+test('at a mouth on a bend vertex the road edge line ends on the mouth line, where the kerb line ends, and the asphalt keeps its miter', () => {
+  // Lingkaran seperti test sebelumnya: mulut kedua lengan lingkaran di tiap simpang tepat di titik tikungan
+  // 7.5°. Miter garis tepi di sana berhenti 0.22 m sebelum garis mulut di sisi luar tikungan dan 0.22 m
+  // sesudahnya di sisi dalam; garis kerb berakhir di garis mulut.
+  const loop = []
+  for (let i = 0; i <= 48; i++) loop.push(round1(300 + 30 * Math.cos(deg(7.5 * i))), round1(300 + 30 * Math.sin(deg(7.5 * i))))
+  const tile = localTile(localRoad(7, loop), localRoad(7, leg([300, 330], 0, 60)), localRoad(7, leg([300, 270], deg(180), 60)))
+  const toSession = toSessionFor(worldWith(tile))
+  const geo = tileGeometry(tile, toSession, INDEX.baseHeight)
+  const roadLines = merged(geo.layers, 'lines')
+  const asphalt = merged(geo.layers, 'asphalt')
+  const { graph, shapes } = tileJunctions(tile)
+  const wrong = []
+  let corners = 0
+  for (const node of graph.nodes.filter((n) => n.kind === 'junction')) {
+    const { mouths } = shapes.get(node.id)
+    node.arms.forEach((arm, i) => {
+      if (arm.road !== 0) return
+      const { p, u } = alongArm(tile.roads[0].pts, arm.at, arm.dir, mouths[i])
+      for (const side of [-1, 1]) {
+        const lat = (arm.width / 2 - EDGE_LINE_INSET) * side
+        const e = [p[0] - u[1] * lat, p[1] + u[0] * lat]                  // di garis mulut, di jalur garis tepi
+        const at = (s) => [e[0] + u[0] * s, e[1] + u[1] * s]               // s > 0: sisi jalan, s < 0: di dalam cincin
+        corners++
+        for (const s of [0.03, 0.1, 0.2]) if (!onTriangles(roadLines, toSession, ...at(s))) wrong.push([node.id, i, side, 'celah', s])
+        if (onTriangles(roadLines, toSession, ...at(-0.05))) wrong.push([node.id, i, side, 'masuk cincin', -0.05])
+        const corner = [p[0] - u[1] * (arm.width / 2) * side, p[1] + u[0] * (arm.width / 2) * side]
+        if (!onTriangles(asphalt, toSession, corner[0] - u[0] * 0.1, corner[1] - u[1] * 0.1)) wrong.push([node.id, i, side, 'aspal', -0.1])
+      }
+    })
+  }
+  assert.equal(corners, 8, 'fixture: dua lengan lingkaran × dua sisi di tiap simpang')
+  assert.deepEqual(wrong, [], 'ujung garis tepi tidak di garis mulut [simpul, lengan, sisi, jenis, s m dari garis mulut]')
 })
 
 const ROUTE_TURN = [[240, 300], [300, 300], [300, 360]]   // dari barat sepanjang garis tengah, belok ke selatan di simpul
@@ -337,16 +466,112 @@ test('roadDrawBuffer draws the junction asphalt, then its kerb lines, after ever
     draw.parts.map((p) => p.kind).filter((k) => !k.startsWith('junction')), 'tanpa simpang seperti sebelumnya')
 })
 
-test('a junction tile built in steps gives the same geometry as in one go', () => {
-  const tile = PLUS()
-  const toSession = toSessionFor(worldWith(tile))
-  const steps = tileGeometrySteps(tile, toSession, INDEX.baseHeight)
+/** Bagian penyangga gambar yang paling atas di titik sesi (x, z): segitiga terakhir yang menghadap ke
+ *  atas dan memuatnya (jalan digambar tanpa menulis depth, yang belakangan menimpa yang lebih dulu). */
+function topPartAt(draw, [x, z]) {
+  let top = null
+  for (const part of draw.parts) {
+    for (let t = part.start; t < part.start + part.count; t += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => vertex(draw, draw.idx[t + k]))
+      if (facesUp(a, b, c) && upTriangleHas(a, b, c, x, z)) top = part
+    }
+  }
+  return top
+}
+
+// Jalan 9 m lurus dari barat laut ke tenggara di atas simpang +, tanpa titik bersama dengan jalan simpang:
+// datar (paket Dago tanpa tanda bridge/layer, R29) atau jembatan (bridge, layer 1, paket sprint 2). Yang ketiga
+// digeser 7 m ke timur laut: garis tengahnya lewat di luar cincin (jangkauan cincin 6,01 m ke arah itu), hanya
+// garis tepi sisi simpangnya (2,7 m dari pusat) yang melintas di atas cincin. Yang keempat lurus barat–timur 7 m
+// di selatan pusat (kotak garis tengahnya tidak bertemu kotak cincin): hanya garis tepi utaranya di atas cincin.
+const CROSSINGS = [
+  ['flat road with no shared point', {}, [262, 338], 135, true], ['bridge', { bridge: true, layer: 1 }, [262, 338], 135, true],
+  ['flat road with only its edge line over the ring', {}, [262 + 7 * Math.SQRT1_2, 338 + 7 * Math.SQRT1_2], 135, false],
+  ['flat road alongside the junction with only its edge line over the ring', {}, [246, 307], 90, false],
+]
+for (const [label, flags, start, heading, centreOver] of CROSSINGS) {
+  test(`a ${label} crossing over a + junction keeps its edge lines on top of the junction asphalt in the draw buffer`, () => {
+    const crossing = localRoad(9, leg(start, deg(heading), 108), flags)
+    const tile = localTile(...PLUS().roads, crossing)
+    const world = worldWith(tile)
+    const toSession = toSessionFor(world)
+    const geo = tileGeometry(tile, toSession, INDEX.baseHeight)
+    const { ring } = junctionOf(tile)
+    const draw = roadDrawBuffer(geo.layers, { asphalt: [0.25, 0.25, 0.25], lines: [1, 1, 1] }, null, null, geo.junctions)
+    const [fx, fz] = [Math.sin(deg(heading)), Math.cos(deg(heading))]
+    const centreIn = Array.from({ length: 433 }, (_, i) => i / 4).filter((s) => insideShrunk(ring, start[0] + fx * s, start[1] + fz * s, 0))
+    assert.equal(centreIn.length > 0, centreOver, 'fixture: garis tengah lewat di dalam cincin atau tidak')
+    const hidden = []
+    let checked = 0
+    for (const lat of [-1, 1].map((side) => side * (4.5 - EDGE_LINE_INSET))) {
+      for (let s = 0; s <= 108; s += 0.25) {
+        const p = [start[0] + fx * s + fz * lat, start[1] + fz * s - fx * lat]
+        if (!insideShrunk(ring, ...p, 0.5)) continue
+        checked++
+        const top = topPartAt(draw, toSession(...p))
+        if (top?.kind !== 'lines') hidden.push([+s.toFixed(2), lat, top?.kind ?? null])
+      }
+    }
+    assert.ok(checked > 20, `cukup titik garis tepi di dalam cincin (${checked})`)
+    assert.deepEqual(hidden, [], 'garis tepi jalan yang melintas tertutup [s, lateral, bagian paling atas]')
+  })
+}
+
+// R30: cabang 6,5 m yang mulai di simpang T landai (jalan tembus 9 m, 25° darinya) lalu melintas di atas simpang +
+// 46 m dari sana. Potongannya 'over' (cincin + bukan cincinnya), tetapi markanya mulai di mulut T dan masih ±1,5 m
+// di dalam cincin T sendiri: bagian itu tetap di bawah aspal simpang T, garisnya di atas cincin + tetap di atas.
+test('a branch that crosses over another junction keeps its marks inside its own junction ring under that junction asphalt', () => {
+  const T = [round1(300 + 46 * Math.SQRT1_2), round1(300 - 46 * Math.SQRT1_2)]
+  const branch = localRoad(6.5, leg(T, deg(315), 90))
+  const tile = localTile(...PLUS().roads, localRoad(9, through(T, deg(290), 40)), branch)
+  const world = worldWith(tile)
+  const toSession = toSessionFor(world)
+  const geo = tileGeometry(tile, toSession, INDEX.baseHeight)
+  const draw = roadDrawBuffer(geo.layers, { asphalt: [0.25, 0.25, 0.25], lines: [1, 1, 1] }, null, null, geo.junctions)
+  const { graph, shapes } = tileJunctions(tile)
+  const ringOf = (road) => shapes.get(graph.nodes.find((n) => n.kind === 'junction' && n.arms.some((a) => a.road === road)).id).ring
+  const [own, foreign] = [ringOf(3), ringOf(0)]
+  const [fx, fz] = [Math.sin(deg(315)), Math.cos(deg(315))]
+  const samples = { own: [], foreign: [] }
+  for (const lat of [0, 3.25 - EDGE_LINE_INSET, EDGE_LINE_INSET - 3.25]) {
+    for (let s = 0; s <= 90; s += 0.05) {
+      const p = [T[0] + fx * s + fz * lat, T[1] + fz * s - fx * lat]
+      const top = () => topPartAt(draw, toSession(...p))?.kind ?? null
+      if (insideShrunk(own, ...p, 0.02)) samples.own.push([+s.toFixed(2), lat, top()])
+      else if (lat !== 0 && insideShrunk(foreign, ...p, 0.5)) samples.foreign.push([+s.toFixed(2), lat, top()])
+    }
+  }
+  const marked = samples.own.filter(([s, lat]) => lat === 0 && s > 6)
+  assert.ok(marked.length > 10, `fixture: garis tengah cabang sesudah mulut T masih di dalam cincin T (${marked.length})`)
+  assert.deepEqual(samples.own.filter(([, , top]) => top === 'lines'), [], 'marka cabang di atas aspal simpangnya sendiri [s, lateral, bagian]')
+  assert.ok(samples.foreign.length > 20, `cukup titik garis tepi di atas cincin + (${samples.foreign.length})`)
+  assert.deepEqual(samples.foreign.filter(([, , top]) => top !== 'lines'), [], 'garis tepi cabang di atas cincin + tertutup (R29)')
+})
+
+/** Jalankan generator langkah sampai habis sambil menghitung jedanya. */
+function drain(steps, onPause = () => {}) {
   let pauses = 0
   let step = steps.next()
   while (!step.done) {
     pauses++
+    onPause()
     step = steps.next()
   }
-  assert.ok(pauses >= tile.roads.length + 2, `${pauses} jeda: tanah, simpang, jalan, dan satu per simpang`)
-  assert.deepEqual(step.value, tileGeometry(tile, toSession, INDEX.baseHeight))
+  return { pauses, value: step.value }
+}
+
+test('a junction tile built in steps gives the same geometry as in one go', () => {
+  // Pembanding dihitung lebih dulu dan diklon (structuredClone), lalu langkah + dan T diselang-seling seperti
+  // antrean berbatas waktu: keadaan bersama antarpetak atau penyangga yang diubah sesudahnya membuat hasil beda.
+  const [plus, tee] = [PLUS(), TEE()]
+  const [plusSession, teeSession] = [plus, tee].map((tile) => toSessionFor(worldWith(tile)))
+  const expected = structuredClone([tileGeometry(plus, plusSession, INDEX.baseHeight), tileGeometry(tee, teeSession, INDEX.baseHeight)])
+  const teeSteps = tileGeometrySteps(tee, teeSession, INDEX.baseHeight)
+  let teeStep = { done: false }
+  const plusRun = drain(tileGeometrySteps(plus, plusSession, INDEX.baseHeight), () => { if (!teeStep.done) teeStep = teeSteps.next() })
+  const teeRun = teeStep.done ? { pauses: null, value: teeStep.value } : drain(teeSteps)
+  // Jeda + dari fixture: 4 potong persiapan (simpul tanah, penyangga tanah, graf simpang, joinedRuns), satu per
+  // potongan jalan (dua jalan lurus terpotong simpang = 4 lengan), satu per simpang.
+  assert.ok(plusRun.pauses >= 4 + 4 + 1, `${plusRun.pauses} jeda: persiapan, satu per potongan jalan, satu per simpang`)
+  assert.deepEqual([plusRun.value, teeRun.value], expected)
 })
