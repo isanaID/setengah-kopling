@@ -149,6 +149,59 @@ test('tileJunctionsSteps: a pause after each prepare piece and after the graph, 
   const nodes = frozen.value.graph.nodes.length
   assert.equal(ticking.pauses, pieces + 1 + nodes - 1, 'satu simpul per batch, tanpa batch kosong')
   assert.deepEqual(ticking.value, frozen.value, 'pembagian batch tidak mengubah hasil')
+  // Tiap bacaan jam maju 2 ms dengan anggaran 5 ms: 3 simpul per batch, asal jam batch dimulai ulang
+  // sesudah tiap jeda. Tanpa mulai ulang, tiap simpul sesudah batch pertama menjadi batch sendiri.
+  let u = 0
+  const partial = drainSteps(tileJunctionsSteps(freshTile(tile), { budgetMs: 5, now: () => (u += 2) }))
+  assert.equal(partial.pauses, pieces + 1 + Math.ceil(nodes / 3) - 1, 'tiga simpul per batch')
+  assert.deepEqual(partial.value, frozen.value)
+})
+
+// Tiga simpang T di satu jalan tembus: satu potong persiapan, tiga simpul.
+const LADDER = () => tileOf(road(7, line(100, 200, 300, 200)), road(7, line(140, 200, 140, 240)),
+  road(7, line(200, 200, 200, 160)), road(7, line(260, 200, 260, 240)))
+
+/** Generator dengan jam uji satu simpul per batch, dijalankan sampai fase `phase`, belum selesai:
+ *  'prepare' = jeda sesudah potong persiapan pertama, 'shapes' = di loop bentuk, dua bentuk sudah jadi. */
+function stepInto(tile, phase) {
+  let t = 0
+  const steps = tileJunctionsSteps(tile, { budgetMs: 1, now: () => (t += 1) })
+  const count = phase === 'prepare' ? 1 : preparePieces(tile) + 1 + 2
+  for (let i = 0; i < count; i++) assert.equal(steps.next().done, false, `${phase}: generator belum selesai`)
+  return steps
+}
+
+/** Hasil lengkap: satu bentuk per simpul, sama dengan hasil salinan dalam petak (cache inti tidak terbagi). */
+function assertComplete(result, reference, label) {
+  assert.equal(result.shapes.size, result.graph.nodes.length, `${label}: satu bentuk per simpul`)
+  assert.deepEqual(result, reference, `${label}: sama dengan salinan baru`)
+}
+
+for (const phase of ['prepare', 'shapes']) {
+  test(`a tileJunctionsSteps cancelled with return() in the ${phase} phase leaves no memo, and the next run on the same tile is complete`, () => {
+    for (const [label, tile] of [['ladder', LADDER()], ['dago', dagoTile(SMALL_DAGO)]]) {
+      const reference = tileJunctions(structuredClone(tile))
+      const steps = stepInto(tile, phase)
+      assert.deepEqual(steps.return(), { done: true, value: undefined })
+      const again = drainSteps(tileJunctionsSteps(tile))
+      assert.ok(again.pauses > 0, `${label}: run yang dibatalkan tidak menulis memo`)
+      assertComplete(again.value, reference, label)
+      assert.equal(tileJunctions(tile), again.value, `${label}: tileJunctions membaca hasil lengkap itu`)
+    }
+  })
+}
+
+test('a tileJunctionsSteps that tileJunctions overtakes returns the memo object tileJunctions filled, not a new one', () => {
+  for (const phase of ['prepare', 'shapes']) {
+    const tile = dagoTile(SMALL_DAGO)
+    const reference = tileJunctions(structuredClone(tile))
+    const steps = stepInto(tile, phase)
+    const sync = tileJunctions(tile)
+    const rest = drainSteps(steps)
+    assert.equal(rest.value, sync, `${phase}: generator mengembalikan objek memo yang sudah ada`)
+    assert.equal(tileJunctions(tile), sync, `${phase}: memo tidak ditimpa`)
+    assertComplete(sync, reference, phase)
+  }
 })
 
 test('tileJunctionsSteps refuses a budget that is not a positive number and a clock that is not a function', () => {
