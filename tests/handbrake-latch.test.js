@@ -63,3 +63,21 @@ test('engage again after a release latches again', () => {
   assert.equal(latch.latched, true)
   assert.equal(latch.update(false, 'button'), true)
 })
+
+test('reset while held after an earlier release: latch stays until let go and pressed again (Review Focus 5)', () => {
+  const latch = createHandbrakeLatch()
+  latch.engage() // map start
+  assert.equal(latch.update(false, 'button'), true)
+  assert.equal(latch.update(true, 'button'), true) // the driver releases the latch
+  assert.equal(latch.latched, false)
+  for (let i = 0; i < 3; i++) assert.equal(latch.update(true, 'button'), true) // Space held while driving
+  assert.equal(latch.latched, false)
+  latch.engage() // reset to A with Space still held
+  assert.equal(latch.update(true, 'button'), true)
+  assert.equal(latch.latched, true)
+  assert.equal(latch.update(false, 'button'), true) // let go: still latched
+  assert.equal(latch.latched, true)
+  assert.equal(latch.update(true, 'button'), true) // next press releases
+  assert.equal(latch.latched, false)
+  assert.equal(latch.update(false, 'button'), false)
+})

@@ -436,7 +436,9 @@ function setEngineBanner(engineOn) {
   el.setAttribute('aria-hidden', String(engineOn));
 }
 
-// "Handbrake latched" tag at A on a real map; touches the DOM only when the state flips.
+// "Handbrake latched" tag at A on a real map; touches the DOM only when the state flips. Like the
+// engine-off banner, it re-inserts its text when it turns on so the aria-live region announces it.
+// The text goes in after the tag is shown, because the tag is display: none while off.
 let handbrakeTagOn = false;
 function setHandbrakeTag(on) {
   if (on === handbrakeTagOn) return;
@@ -444,6 +446,7 @@ function setHandbrakeTag(on) {
   const el = $('handbrakeTag');
   el.classList.toggle('on', on);
   el.setAttribute('aria-hidden', String(!on));
+  if (on) el.replaceChildren(el.textContent);
 }
 
 // Clutch bar = how far the clutch is pressed: the pedal itself, or (auto clutch) 1 - engage
