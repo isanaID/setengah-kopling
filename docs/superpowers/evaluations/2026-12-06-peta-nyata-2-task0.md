@@ -149,3 +149,68 @@ Angka geometri Task 4 di seluruh Dago (skrip di scratchpad, rincian di laporan T
   terpotong pendek oleh margin 20 m di salah satu petak, jadi mulutnya berbeda. Inti tidak diubah.
 - Pita jalan tanpa potongan simpang (`junctionCuts` dipaksa kosong) bit-identik dengan BASE di 18 petak (tanah,
   lapisan, rute, garis tengah rute; 952 625 segitiga jalan).
+
+## Diukur ulang pada paket 2026-12-07
+
+Angka lama di atas tidak diubah. Paket baru `assets/maps/dago.peta.zip` (sha1 a9f46e38a354, `created`
+2026-12-07T04:45:25Z, 4435a83) membawa `bridge` dan `layer` per jalan. Kedua kolom dibandingkan dengan **kode yang sama**
+(HEAD Task 4c, ba0ed69) pada paket lama (b80a76d, sha1 a4dd25238dd2) dan paket baru, jadi selisihnya hanya datang dari
+paket. Skrip: `node scripts/measure-junctions.mjs [paket]`.
+
+**Temuan: paket baru tidak identik di luar `bridge`/`layer`.** Jalan per petak memang sama (2171 jalan, 18 petak), tetapi
+`index.origin` bergeser dari (107.61599765, −6.88099582) ke (107.61599806, −6.88099434), dan koordinat rute bergeser di
+desimal ke-6 (titik pertama −6.893591 → −6.893594). Akibatnya **semua koordinat sesi bergeser (−0,05; +0,16) m**. Titik
+kamera lama yang diproyeksikan ulang (sesi lama → lon/lat → sesi baru) cocok dengan kandidat yang dicetak skrip pada
+paket baru sampai 0,01 m, jadi tidak ada fitur yang berpindah di dunia nyata. Sampel rute 1930 → 1929 berasal dari rute
+yang bergeser, bukan dari kode yang membaca `layer`.
+
+### Angka yang berubah
+
+```
+                                   paket lama   paket baru   selisih
+segitiga aspal jalan, 18 petak        445 468      445 534       +66
+  16/52357/34026 (11 jalan naik)       35 859       35 899       +40
+  16/52359/34020 (2 jalan naik)        19 216       19 228       +12
+  16/52359/34023 (2 jalan naik)        33 621       33 629        +8
+  16/52358/34021 (1 jalan naik)        15 556       15 562        +6
+sampel rute di atas jalan               1 930        1 929        −1   (rute bergeser)
+```
+
+- Keempat petak yang berubah memuat jalan `bridge`/`layer > 0`. Petak lain yang juga memuat jalan naik tidak berubah
+  (52358/34026, 52357/34024, 52358/34023, 52358/34022, 52360/34020). Tidak ada petak tanpa jalan naik yang berubah, jadi
+  tidak ada perubahan yang perlu ditandai "tak terduga" (C4). Penyebab yang paling mungkin, dibaca dari kode dan tidak
+  diukur per segitiga: bentuk simpang inti (`junction-shape.js` :512, :664, :748) memisahkan baji dan jalur kerb menurut
+  lapisan, jadi lengan beda lapisan tidak lagi berbagi bentuk.
+- Tidak berubah: jumlah jalan, `oneway`, titik bersama 2/3/4/5+ lengan (414 / 1336 / 111 / 1), pasangan simpul < 12 m
+  (267), tikungan tajam (57). Skrip menghitung titik bersama dari geometri, tanpa `layer`.
+- Waktu `tileGeometry` tidak dibandingkan: kedua run berjalan dengan load mesin ±3,6, dan petak terberat bergantian antara
+  run (52,8 ms lama, 58,6 ms baru tanpa rute; 44,9 / 44,0 ms dengan rute). Waktu langkah ada di laporan Task 4c.
+
+### Titik kamera dan patokan tikungan
+
+Semua titik di bawah tetap membingkai fiturnya. Geseran 0,17 m hanya pergeseran kerangka sesi, jauh di bawah lebar jalan
+pada tinggi kamera 60/25 m. Pakai koordinat baru untuk paket baru.
+
+| # | Nama singkat | lama (x, z) | baru (x, z) |
+|---|---|---|---|
+| 1 | Teuku Umar × Djuanda | −302,05, 1161,74 | −302,09, 1161,91 |
+| 2 | Djuanda × Dipatiukur | −244,15, 465,62 | −244,19, 465,79 |
+| 3 | Djuanda × Tubagus Ismail | −160,55, 273,22 | −160,59, 273,39 |
+| 4 | Hasanudin × Tengku Angkasa | 5,97, 1533,96 | 5,92, 1534,12 |
+| 5 | Ganesha × Djuanda (tepi petak) | −328,94, 1412,66 | −328,99, 1412,82 |
+| 6 | Tamansari × Ganesha (tepi petak) | −834,04, 1419,34 | −834,08, 1419,51 |
+| 7 | Sambungan way Teuku Umar | 53,66, 1201,84 | 53,61, 1202,01 |
+| 8 | Sambungan way Jalan Layang Mochtar | −16,74, 1990,16 | −16,78, 1990,32 |
+| 9 | Tikungan residential 337086862 | 151,84, −728,44 | 151,79, −728,28 (diproyeksikan; skrip tidak mencetaknya lagi) |
+| 10 | Tikungan service 565267379 | 475,63, −1087,98 | 475,59, −1087,82 |
+| 11 | Rute service → Hasanudin | −277,58, 1529,59 | −277,63, 1529,75 |
+| 12 | Rute Hasanudin → Djuanda | −337,36, 1525,18 | −337,40, 1525,35 |
+| 13 | Gang III 337211224 titik 36 | 111,75, 686,32 | 111,70, 686,49 |
+
+- Patokan tikungan (jendela ±10 m): spot 10 **78 / 0 terbalik** dan spot 13 **96 / 0** di kedua paket. Angka Task 0
+  (82 / 5 dan 112 / 18) sudah turun sejak Task 3; penurunannya dari kode, bukan dari paket. Spot 9 tidak lagi masuk daftar
+  teratas skrip karena segitiga terbaliknya 0; petaknya (52359/34022) tidak punya jalan naik dan jumlah segitiganya sama di
+  kedua paket (28 829).
+- Spot 8 sekarang berada di ujung dek layang: jalan 153175498 dan 416528158 bertanda `bridge`, `layer` 1, sedangkan
+  4632990 dan 1079472304 (nama sama, jalan pendekat) bertanda `bridge` false, `layer` 0. Di bawah R36 garis tepi kedua
+  jalan pendekat tersembunyi di dalam cincin simpang yang tidak memotongnya; dek tetap di atas.
