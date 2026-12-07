@@ -18,7 +18,8 @@ const STILL_MS = 3000          // (a) the car must not move for this long with t
 const STILL_TOL_M = 0.01
 const RELEASE_MAX_MS = 3000    // (a) hold Space at most this long for the tag to hide (D2)
 const DUP_JUNCTION_M = 0.3     // (c)
-// Overpass mirrors answering 502/504 (or failing) for tiles outside the pack; never a pageerror.
+// Any console error whose text names an Overpass host passes (mirrors answering 502/504, and the app's
+// "No Overpass server gave the roads" log when all fail); never a pageerror. Broad on purpose: see task-8-rereview.md N1.
 const KNOWN_NETWORK_NOISE = /^(?!pageerror)[\s\S]*(overpass-api\.de|maps\.mail\.ru|private\.coffee)/
 const MIN_ROLL_DEG = 1         // (d) at the ground-slope point (D6)
 

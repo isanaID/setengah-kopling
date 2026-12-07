@@ -221,7 +221,7 @@ Smoke integrasi di HEAD 4082db5 (paket 2026-12-07), Chrome headless dengan swift
 Server `python3 -m http.server 8765 --bind 127.0.0.1` dari akar repo, `PLAYWRIGHT_CORE` dari
 `/Users/isana/.openclaw/workspace/node_modules/playwright-core`. Keluaran lengkap: `task-8-report.md` di folder SDD.
 
-**Smoke sprint 2** (`tests/smoke-peta-nyata-2.mjs`): `SMOKE PASS: 19 checks`, 77,7 s. Sesudah review Task 8 smoke juga gagal untuk galat halaman selain derau jaringan Overpass, dan (c) mewajibkan ≥ 2 entri (lihat `task-8-review.md`).
+**Smoke sprint 2** (`tests/smoke-peta-nyata-2.mjs`): `SMOKE PASS: 19 checks`, 77,7 s; sesudah perbaikan review, `SMOKE PASS: 20 checks`, 75,7 s (`task-8-evidence/smoke2-fix1.log`). Sesudah review Task 8 smoke juga gagal untuk galat halaman selain derau jaringan Overpass, dan (c) mewajibkan ≥ 2 entri (lihat `task-8-review.md`).
 
 - (a) Di A tag rem tangan tampil (`display: block`); dengan `W` ditahan 3 s di gigi N mobil bergeser 0 m (rpm 800 → 5872,
   gigi tetap N). Space ditahan 53 ms menyembunyikan tag (frame headless run ini cukup pendek). A datar (pitch 0,05°): tanpa kunci pun mobil di N bergeser 0,0000 m dalam 3 s (`task-8-review.md`, M1), jadi bagian "diam" tidak membuktikan rem tangan menahan; tahanan di tanjakan 12 % dijaga `tests/drivetrain-slope.test.js`.

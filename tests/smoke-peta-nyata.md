@@ -59,7 +59,7 @@ Urutannya: menu → **Mulai Dago**, lalu:
 | (g) | tangkapan layar kursi pengemudi dan tampak atas (60 m) di 13 titik Task 0, petaknya sudah tergambar |
 | (f) | Esc → skenario bundaran pertama: `car.roll === 0` di 10 frame dan tag tidak tampil |
 
-Galat konsol dicetak, dan pemeriksaan terakhir gagal untuk galat apa pun selain galat jaringan Overpass di atas (`overpass-api.de`, `maps.mail.ru`, `private.coffee`); `pageerror` selalu gagal. Satu ketukan
+Galat konsol dicetak, dan pemeriksaan terakhir gagal untuk galat apa pun yang teksnya tidak menyebut host Overpass (`overpass-api.de`, `maps.mail.ru`, `private.coffee`); `pageerror` selalu gagal. Aturan ini sengaja lebar: log "No Overpass server" dari app juga lolos. Satu ketukan
 Space 0 ms tidak melepas rem tangan (batas F2, Task 7); skrip menahan tombolnya.
 
 ## Bagian B: gerbang FPS (pemilik, PC Windows dengan G29)
