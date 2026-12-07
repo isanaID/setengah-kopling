@@ -214,3 +214,44 @@ pada tinggi kamera 60/25 m. Pakai koordinat baru untuk paket baru.
 - Spot 8 sekarang berada di ujung dek layang: jalan 153175498 dan 416528158 bertanda `bridge`, `layer` 1, sedangkan
   4632990 dan 1079472304 (nama sama, jalan pendekat) bertanda `bridge` false, `layer` 0. Di bawah R36 garis tepi kedua
   jalan pendekat tersembunyi di dalam cincin simpang yang tidak memotongnya; dek tetap di atas.
+
+## Integrasi (Task 8, 2026-12-07)
+
+Smoke integrasi di HEAD 4082db5 (paket 2026-12-07), Chrome headless dengan swiftshader, lewat menu → **Mulai Dago**.
+Server `python3 -m http.server 8765 --bind 127.0.0.1` dari akar repo, `PLAYWRIGHT_CORE` dari
+`/Users/isana/.openclaw/workspace/node_modules/playwright-core`. Keluaran lengkap: `task-8-report.md` di folder SDD.
+
+**Smoke sprint 2** (`tests/smoke-peta-nyata-2.mjs`): `SMOKE PASS: 19 checks`, 77,7 s.
+
+- (a) Di A tag rem tangan tampil (`display: block`); dengan `W` ditahan 3 s di gigi N mobil bergeser 0 m (rpm 800 → 5872,
+  gigi tetap N). Space ditahan 53 ms menyembunyikan tag (frame headless run ini cukup pendek).
+- (e) Putaran rute 75 titik tiap 50 m: semua zona `road`, semua petak siap, HUD "Sampai di B".
+- (b) Simpang 1–6: entri `junctions()` terdekat berjarak 0,00 sampai 3,57 m dari titik tabel, dan `junctionAt(j.x, j.z).id`
+  sama dengan id entri di keenamnya. Pusat gugus simpang 1, 2, dan 5 tidak sama dengan simpul tabel (3,57 / 2,94 / 3,43 m).
+- (b) Jawaban `roadQuery` dengan `junction` hanya ada di serpih sudut kerb di luar semua badan jalan: 0,16 sampai 1,77 m²
+  per simpang (grid 0,1 m, ±12 m), terdekat 4,5 sampai 8,1 m dari pusat. Cincin 16 sudut × jari-jari 0,5–8 m (koreksi D5)
+  hanya mengenai simpang 5 (1 dari 96 sampel). Smoke memakai cincin itu dulu, lalu grid 0,1 m kalau cincin kosong.
+- (c) 807 entri `junctions()` sesudah enam teleport; pasangan terdekat 4,972 m (sama dengan 4,97 m di laporan Task 5).
+- (d) Titik lereng tanah (444,34; −1114,48), arah 169°: `car.roll` 10,06°, sama dengan angka Node Task 6.
+- (f) Bundaran sesudah peta: `car.roll === 0` di 10 frame, tag `display: none`.
+- (g) 26 tangkapan layar (kursi + atas 60 m) di 13 titik, semua petak sudah tergambar, di `.playwright-mcp/sprint2-final/`.
+  Arah kursi diambil dari `roadQuery(x, z).h`, jadi di simpang mobil bisa menghadap ke ujung jalan yang buntu (titik 1).
+
+**Smoke sprint 1** (`tests/smoke-peta-nyata.mjs`, tidak diubah): 9 dari 10. Satu-satunya FAIL, "no page errors", berisi
+empat galat jaringan Overpass (502 dari `overpass-api.de`, 504 dari `maps.mail.ru`) untuk petak di luar paket. Sembilan
+pemeriksaan lain lulus, termasuk "Sampai di B" dan bundaran.
+
+**Waktu bangun petak**, tidak diukur ulang di Task 8:
+
+```
+                                       sebelum sprint      sesudah Task 4       sumber
+tileGeometry per petak, skrip Task 0  4–12 ms, med ±8,3   —                    bagian "Temuan" di atas (:52)
+total petak terberat, objek baru       27,24 ms            36,59 ms             "Sesudah Task 4" (:105)
+total median 18 petak, objek baru      19,07 ms            24,09 ms             "Sesudah Task 4" (:106)
+langkah tileJunctions terberat         13,61 ms            14,12 ms (1 langkah)  "Sesudah Task 4" (:107)
+```
+
+Task 4b memecah langkah `tileJunctions` itu ke antrean berbatas waktu: tidak ada langkah > 1 ms (min 5 run), tambahan CPU
++1,42 ms untuk 18 petak, dan di browser petak 34023 masuk adegan +4,1 frame lebih lambat (petak terakhir cincin sembilan
+petak sekitar +20 frame) (`task-4b-report.md:130-137`). Angka total sesudah Task 4c, 5, 6, dan 7 tidak ada: bagian
+"Diukur ulang" di atas tidak membandingkan waktu karena load mesin (:186-187).
