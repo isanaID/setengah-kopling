@@ -323,6 +323,8 @@ export class RealWorld {
     checkIndex(index)
     this.id = 'real'
     this.hasIsland = false
+    // Mobil miring mengikuti crossfall dan berdiri di aspal (active-world.js rollAt, contactLift).
+    this.hasRoll = true
     this.baseHeight = index.baseHeight
     this.session = makeProjection(...index.origin)
     /** @type {Map<string, {key: string, tile: Tile, frame: object, heights: object, cells: Map<number, object[]>,

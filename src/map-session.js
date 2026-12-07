@@ -215,7 +215,7 @@ const startTileReady = ({ world, streamer, start }) => streamer.status(world.til
  * Reset ke titik A di tengah menyetir. Sesudah mobil jauh dari A, petak A sudah dibuang: tanpa
  * penahan, tinggi mobil dihitung dari petak kosong (0) dan mobil langsung menyetir di petak yang
  * belum ada. Penahan memindah mobil ke A, meminta petak di sekitar A, dan selama petak A belum
- * siap langkah fisikanya dilewati: pose dan v = 0 ditahan, car.y tidak dihitung ulang. Begitu
+ * siap langkah fisikanya dilewati: pose dan v = 0 ditahan, car.y/pitch/roll tidak dihitung ulang. Begitu
  * petaknya siap, tinggi mobil dihitung dari petak itu dan menyetir lanjut.
  * @returns {{ reset: (car: object, session: object, place: (pose: object) => void) => void,
  *   holds: (car: object, session: object|null) => boolean, clear: () => void }}
@@ -228,12 +228,13 @@ export function createStartHold() {
     reset(car, session, place) {
       const { x, z } = session.start
       session.streamer.update(x, z)
-      const { y, pitch } = car
+      const { y, pitch, roll } = car
       place(session.start)
       holding = !startTileReady(session)
       if (holding) {
         car.y = y
         car.pitch = pitch
+        car.roll = roll
       }
     },
     holds(car, session) {

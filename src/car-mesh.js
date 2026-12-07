@@ -3,6 +3,7 @@
 // Views only read state.
 import * as THREE from 'three';
 import { CAR } from './car.js';
+import { BODY_ORDER, bodyEuler } from './car-pose.js';
 
 // AI car body colours; one is picked at random when a car's mesh is first made.
 const COLORS = [0xc0392b, 0xecf0f1, 0x2c3e50, 0x7f8c8d, 0x16a085, 0xd35400, 0x8e44ad, 0xf1c40f, 0x1b1b1b];
@@ -65,9 +66,10 @@ export class PlayerCarView {
     /** Car position at the last sync, for the odometer's moved distance; null before the first frame. */
     this.lastXZ = null;
     this.mesh.add(this.cockpit);
-    // Yaw first, then pitch about the car's own lateral axis: rotation.y stays the heading and
-    // rotation.x = -pitch raises the nose (verdict KLAIM 9, measured with vendor three).
-    this.mesh.rotation.order = 'YXZ';
+    // Yaw first, then pitch about the car's own lateral axis, then roll about its long axis:
+    // rotation.y stays the heading, rotation.x = -pitch raises the nose (verdict KLAIM 9, measured
+    // with vendor three) and rotation.z = +roll raises the left side (car-pose.js).
+    this.mesh.rotation.order = BODY_ORDER;
     scene.add(this.mesh);
   }
 
@@ -83,15 +85,17 @@ export class PlayerCarView {
   }
 
   /**
-   * Copy the PlayerCar pose (x, y, z, h, pitch) onto the meshes and pose the cockpit model, if any.
+   * Copy the PlayerCar pose (x, y, z, h, pitch, roll) onto the meshes and pose the cockpit model, if any.
    * @param {object} car PlayerCar
    * @param {{clutch: number, brake: number, throttle: number}} pedals 0..1 each
    * @param {number} dt seconds since the last frame
    */
   sync(car, pedals, dt) {
     this.mesh.position.set(car.x, car.y, car.z);
-    this.mesh.rotation.y = car.h;
-    this.mesh.rotation.x = -car.pitch;
+    const e = bodyEuler(car);
+    this.mesh.rotation.y = e.y;
+    this.mesh.rotation.x = e.x;
+    this.mesh.rotation.z = e.z;
     // Distance moved since the last sync: 0 on the first frame and on paused frames (the car stands still).
     const movedM = this.lastXZ ? Math.hypot(car.x - this.lastXZ.x, car.z - this.lastXZ.z) : 0;
     this.lastXZ = { x: car.x, z: car.z };
