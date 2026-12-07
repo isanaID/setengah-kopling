@@ -18,6 +18,8 @@ const STILL_MS = 3000          // (a) the car must not move for this long with t
 const STILL_TOL_M = 0.01
 const RELEASE_MAX_MS = 3000    // (a) hold Space at most this long for the tag to hide (D2)
 const DUP_JUNCTION_M = 0.3     // (c)
+// Overpass mirrors answering 502/504 (or failing) for tiles outside the pack; never a pageerror.
+const KNOWN_NETWORK_NOISE = /^(?!pageerror)[\s\S]*(overpass-api\.de|maps\.mail\.ru|private\.coffee)/
 const MIN_ROLL_DEG = 1         // (d) at the ground-slope point (D6)
 
 // Task 0 camera points on the 2026-12-07 pack (evaluation file, table "Titik kamera dan patokan tikungan").
@@ -351,12 +353,14 @@ async function runChecks(browser, results, timings) {
   await section(timings, '(a) handbrake', () => checkHandbrake(page, results))
   await section(timings, '(e) route run', () => checkRoute(page, results))
   const closest = await section(timings, '(b) junctions 1-6', () => checkJunctions(page, results))
-  check(results, '(c) no two junctions() entries within 0.3 m', closest.minM > DUP_JUNCTION_M, closest)
+  check(results, '(c) no two junctions() entries within 0.3 m', closest.count >= 2 && closest.minM > DUP_JUNCTION_M, closest)
   await section(timings, '(d) roll', () => checkRoll(page, results))
   const shots = await section(timings, '(g) screenshots', () => screenshots(page, results))
   await section(timings, '(f) roundabout', () => checkRoundabout(page, results))
-  // Not asserted: the streamer asks Overpass for tiles outside the pack, and those requests can fail.
-  console.log('INFO console and page errors (not asserted)', JSON.stringify(errors))
+  // The streamer asks Overpass for tiles outside the pack, and those requests can fail: only that noise is allowed.
+  const unexpected = errors.filter((e) => !KNOWN_NETWORK_NOISE.test(e))
+  console.log('INFO console and page errors', JSON.stringify(errors))
+  check(results, 'no page errors besides Overpass network noise', unexpected.length === 0, { unexpected })
   fs.writeFileSync(`${OUT}/smoke.json`, JSON.stringify({ when: new Date().toISOString(), timings, results, shots, errors }, null, 1))
 }
 

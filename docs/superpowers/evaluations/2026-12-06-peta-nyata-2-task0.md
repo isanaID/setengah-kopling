@@ -221,17 +221,17 @@ Smoke integrasi di HEAD 4082db5 (paket 2026-12-07), Chrome headless dengan swift
 Server `python3 -m http.server 8765 --bind 127.0.0.1` dari akar repo, `PLAYWRIGHT_CORE` dari
 `/Users/isana/.openclaw/workspace/node_modules/playwright-core`. Keluaran lengkap: `task-8-report.md` di folder SDD.
 
-**Smoke sprint 2** (`tests/smoke-peta-nyata-2.mjs`): `SMOKE PASS: 19 checks`, 77,7 s.
+**Smoke sprint 2** (`tests/smoke-peta-nyata-2.mjs`): `SMOKE PASS: 19 checks`, 77,7 s. Sesudah review Task 8 smoke juga gagal untuk galat halaman selain derau jaringan Overpass, dan (c) mewajibkan ≥ 2 entri (lihat `task-8-review.md`).
 
 - (a) Di A tag rem tangan tampil (`display: block`); dengan `W` ditahan 3 s di gigi N mobil bergeser 0 m (rpm 800 → 5872,
-  gigi tetap N). Space ditahan 53 ms menyembunyikan tag (frame headless run ini cukup pendek).
+  gigi tetap N). Space ditahan 53 ms menyembunyikan tag (frame headless run ini cukup pendek). A datar (pitch 0,05°): tanpa kunci pun mobil di N bergeser 0,0000 m dalam 3 s (`task-8-review.md`, M1), jadi bagian "diam" tidak membuktikan rem tangan menahan; tahanan di tanjakan 12 % dijaga `tests/drivetrain-slope.test.js`.
 - (e) Putaran rute 75 titik tiap 50 m: semua zona `road`, semua petak siap, HUD "Sampai di B".
 - (b) Simpang 1–6: entri `junctions()` terdekat berjarak 0,00 sampai 3,57 m dari titik tabel, dan `junctionAt(j.x, j.z).id`
   sama dengan id entri di keenamnya. Pusat gugus simpang 1, 2, dan 5 tidak sama dengan simpul tabel (3,57 / 2,94 / 3,43 m).
 - (b) Jawaban `roadQuery` dengan `junction` hanya ada di serpih sudut kerb di luar semua badan jalan: 0,16 sampai 1,77 m²
-  per simpang (grid 0,1 m, ±12 m), terdekat 4,5 sampai 8,1 m dari pusat. Cincin 16 sudut × jari-jari 0,5–8 m (koreksi D5)
+  per simpang (probe grid 0,1 m, ±15 m), terdekat 4,5 sampai 8,1 m dari pusat. Cincin 16 sudut × jari-jari 0,5–8 m (koreksi D5)
   hanya mengenai simpang 5 (1 dari 96 sampel). Smoke memakai cincin itu dulu, lalu grid 0,1 m kalau cincin kosong.
-- (c) 807 entri `junctions()` sesudah enam teleport; pasangan terdekat 4,972 m (sama dengan 4,97 m di laporan Task 5).
+- (c) 807 entri `junctions()` saat dihitung sesudah teleport pertama; pasangan terdekat 4,972 m (sama dengan 4,97 m di laporan Task 5).
 - (d) Titik lereng tanah (444,34; −1114,48), arah 169°: `car.roll` 10,06°, sama dengan angka Node Task 6.
 - (f) Bundaran sesudah peta: `car.roll === 0` di 10 frame, tag `display: none`.
 - (g) 26 tangkapan layar (kursi + atas 60 m) di 13 titik, semua petak sudah tergambar, di `.playwright-mcp/sprint2-final/`.
@@ -244,14 +244,16 @@ pemeriksaan lain lulus, termasuk "Sampai di B" dan bundaran.
 **Waktu bangun petak**, tidak diukur ulang di Task 8:
 
 ```
-                                       sebelum sprint      sesudah Task 4       sumber
+                                       titik ukur 8c921b8* sesudah Task 4       sumber
 tileGeometry per petak, skrip Task 0  4–12 ms, med ±8,3   —                    bagian "Temuan" di atas (:52)
 total petak terberat, objek baru       27,24 ms            36,59 ms             "Sesudah Task 4" (:105)
 total median 18 petak, objek baru      19,07 ms            24,09 ms             "Sesudah Task 4" (:106)
 langkah tileJunctions terberat         13,61 ms            14,12 ms (1 langkah)  "Sesudah Task 4" (:107)
 ```
 
+\* 8c921b8 adalah titik tengah sprint (sesudah Task 3, `tileJunctions` sudah ada), bukan awal sprint d3eaa4a. Satu-satunya angka sebelum sprint adalah baris pertama (4–12 ms per petak, Task 0).
+
 Task 4b memecah langkah `tileJunctions` itu ke antrean berbatas waktu: tidak ada langkah > 1 ms (min 5 run), tambahan CPU
 +1,42 ms untuk 18 petak, dan di browser petak 34023 masuk adegan +4,1 frame lebih lambat (petak terakhir cincin sembilan
-petak sekitar +20 frame) (`task-4b-report.md:130-137`). Angka total sesudah Task 4c, 5, 6, dan 7 tidak ada: bagian
-"Diukur ulang" di atas tidak membandingkan waktu karena load mesin (:186-187).
+petak sekitar +20 frame) (`task-4b-report.md:130-137`). Bagian "Diukur ulang" di atas (:186-187) mencatat total sesudah Task 4c pada mesin yang sedang ber-load, jadi tidak dipakai
+untuk perbandingan; total sesudah Task 5, 6, dan 7 tidak diukur.
