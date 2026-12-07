@@ -425,6 +425,18 @@ function insideSpans(seg, ring) {
   return spans
 }
 
+/** Rentang [t0, t1] ⊂ [0, 1] segmen datar seg = [ax, az, bx, bz] yang di luar semua cincin (`rings`: {ring}). */
+export function outsideSpans(seg, rings) {
+  const ts = [0, ...rings.flatMap(({ ring }) => segmentCrossings(seg, [0, 1], 0, [ring])).sort((a, b) => a - b), 1]
+  const spans = []
+  for (let i = 0; i + 1 < ts.length; i++) {
+    const t = (ts[i] + ts[i + 1]) / 2
+    const [x, z] = [seg[0] + (seg[2] - seg[0]) * t, seg[1] + (seg[3] - seg[1]) * t]
+    if (ts[i + 1] - ts[i] > SAME_ARC_M && !rings.some(({ ring }) => insideRing(ring, x, z))) spans.push([ts[i], ts[i + 1]])
+  }
+  return spans
+}
+
 /** Per garis marka (markOffsets), rentang busur potongan tempat garis itu (segmen bukan bare) di dalam
  *  cincin simpang yang memotong run-nya sendiri (`own`), digabung dan urut. */
 function ownRingSpans(part, { rings, roads }, own) {
@@ -445,6 +457,9 @@ function ownRingSpans(part, { rings, roads }, own) {
   }
   return spans.map((list) => normalised(list, cum[cum.length - 1], false))
 }
+
+/** Jalan layang (paket sprint 2): bridge atau layer > 0. Petak lama tidak membawa keduanya. */
+export const raisedRoad = (road) => road.bridge === true || (road.layer ?? 0) > 0
 
 /**
  * R30: marka potongan 'over' yang di dalam cincin simpangnya sendiri tidak boleh digambar di atas aspal
@@ -470,14 +485,18 @@ function withOwnRingSegments(part, cuts, own) {
  * @returns {Array<{pts: number[], segs: object[], closed: boolean, over: boolean}>} pts baru; segs per
  *   segmen, dengan bare = di dalam simpang (aspal yang menyusup MOUTH_OVERLAP_M ke cincin, tanpa marka);
  *   over = potongan masuk ke cincin simpang yang tidak memotong run ini (R29); di potongan over yang
- *   markanya masuk ke cincin simpangnya sendiri, tiap segmen membawa own = [garis tengah, garis tepi kiri,
+ *   markanya masuk ke cincin simpangnya sendiri (juga potongan jalan layang), tiap segmen membawa own = [garis tengah, garis tepi kiri,
  *   garis tepi kanan]: garis itu di dalam cincin sendiri (R30, sisi kiri = normal (−dz, dx))
  */
 export function trimmedRuns(run, segs, cuts) {
   const cum = arcLengths(run.pts)
   const { ranges, own } = runRanges(run, cum, cuts)
   const parts = ranges.length === 0 ? [{ pts: run.pts, segs, closed: run.closed }] : cutParts(run, segs, cum, ranges)
-  return parts.map((part) => (overForeignRing(part, cuts, own) ? { ...withOwnRingSegments(part, cuts, own), over: true } : { ...part, over: false }))
+  return parts.map((part) => {
+    const over = overForeignRing(part, cuts, own)
+    const marked = over || part.segs.some(({ road }) => raisedRoad(cuts.roads[road]))   // jalan layang: tahap 'raised' butuh own juga
+    return { ...(marked ? withOwnRingSegments(part, cuts, own) : part), over }
+  })
 }
 
 /** Potongan aspal run di luar rentang potong: titik sisipan di batas marka, segmen bare di dalamnya. */

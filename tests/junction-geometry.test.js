@@ -139,6 +139,45 @@ test('trimmedRuns cuts a run end that no arm trims where it leaves the last of t
   }
 })
 
+// C1 (T4 round 1): an end in a ring that an arm already trims is left alone; an end no arm trims is cut where the run
+// leaves the ring. Both halves, for the start and for the end of the run (round 2 closes the end-side gap in the tests).
+// Run 40 m di sepanjang z = 5: ujung dekat O memiliki lengan (mulut 2 m); ujung di cincin F (x ≥ 30) tanpa lengan.
+const NEAR_O = { id: 'O', kind: 'junction', x: 0, z: 5, arms: [{ road: 0, at: 0, dir: 1 }] }
+const FAR_F = { id: 'F', kind: 'junction', x: 40, z: 5, arms: [] }
+const O_AT_END = { id: 'O', kind: 'junction', x: 0, z: 5, arms: [{ road: 0, at: 2, dir: -1 }] }
+const ARM_AND_FREE_END = [
+  ['start trimmed by an arm, end free in ring F', [0, 5, 20, 5, 36, 5], [NEAR_O, FAR_F], { startIn: 'O', endIn: 'F' }, [1.7, 5, 2, 5, 20, 5, 30, 5, 30.3, 5]],
+  ['end trimmed by an arm, start free in ring F', [36, 5, 20, 5, 0, 5], [FAR_F, O_AT_END], { startIn: 'F', endIn: 'O' }, [30.3, 5, 30, 5, 20, 5, 2, 5, 1.7, 5]],
+]
+for (const [label, pts, nodes, ends, expected] of ARM_AND_FREE_END) {
+  test(`trimmedRuns cuts a run end that no arm trims, whichever end an arm trims: ${label} (C1)`, () => {
+    const shapes = new Map([['O', { ring: [-10, 5, 0, -5, 8, 5, 0, 25], mouths: [2] }], ['F', { ring: box(30, 0, 50, 10), mouths: [] }]])
+    const roads = [road(7, pts)]
+    const run = { pts, closed: false, pieces: [{ road: 0, k: 0, s: 0, reversed: false }], ...ends }
+    const segs = [{ road: 0, ext: false }, { road: 0, ext: false }]
+    const parts = trimmedRuns(run, segs, junctionCuts(roads, { graph: { nodes }, shapes }))
+    assert.equal(parts.length, 1)
+    assert.deepEqual(parts[0].pts.map((v) => +v.toFixed(9)), expected, 'pts: aspal mulai MOUTH_OVERLAP_M di dalam ring, marka di batasnya')
+  })
+}
+
+test('trimmedRuns treats the start and the end of a closed run as one point when an arm trims either side (C1)', () => {
+  // Lingkaran 30 m, titik tutup (330, 300) di cincin O; satu lengan di titik tutup, di sisi akhir run (mulut 2 m).
+  // Awal run sama dengan titik tutup, jadi sudah terpotong: ia tidak dipotong sekali lagi sampai keluar cincin
+  // (C1 tanpa `closed`: aspal baru mulai di tepi cincin, bukan di titik tutup).
+  const loop = []
+  for (let i = 0; i <= 48; i++) loop.push(round1(300 + 30 * Math.cos((7.5 * i * Math.PI) / 180)), round1(300 + 30 * Math.sin((7.5 * i * Math.PI) / 180)))
+  const last = loop.length / 2 - 1
+  const node = { id: 'O', kind: 'junction', x: 330, z: 300, arms: [{ road: 0, at: last, dir: -1 }] }
+  const shapes = new Map([['O', { ring: box(324, 294, 340, 306), mouths: [2] }]])
+  const roads = [road(7, loop)]
+  const run = { pts: loop, closed: true, pieces: [{ road: 0, k: 0, s: 0, reversed: false }], startIn: 'O', endIn: 'O' }
+  const segs = Array.from({ length: last }, () => ({ road: 0, ext: false }))
+  const parts = trimmedRuns(run, segs, junctionCuts(roads, { graph: { nodes: [node] }, shapes }))
+  assert.equal(parts.length, 1, 'satu potongan terbuka')
+  assert.deepEqual(parts[0].pts.slice(0, 2), [330, 300], 'potongan mulai di titik tutup: awal run tidak dipotong kedua kali')
+})
+
 test('trimmedRuns flags, per mark line, the stretch of an over part that is still inside its own junction ring (R30)', () => {
   // Jalan 7 m ke timur dari simpul O (mulut 2 m) lalu melintas di atas cincin F (tanpa lengan): potongannya 'over'.
   // Cincin O runcing ke timur dan tidak simetris: garis tengah (z = 5) keluar di x = 8, garis tepi kiri (normal

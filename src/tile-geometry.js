@@ -9,10 +9,10 @@
 import { tileFrame, gridHeight, clipSegment } from '../vendor/peta-inti/index.js'
 import { createDraper, drapeBuffer } from './tile-drape.js'
 import { tileJunctions, joinedRuns } from './tile-junctions.js'
-import { ribbonFolds } from './ribbon-folds.js'
+import { ribbonFolds, sidePoint } from './ribbon-folds.js'
 import { ASPHALT_LIFT, LINE_LIFT, EDGE_LINE_W, EDGE_LINE_INSET, appendPoint, unitDir, pointNormals, pushRibbon,
   pushLine, arcLengths, pointAt } from './road-ribbon.js'
-import { junctionCuts, trimmedRuns, junctionSteps } from './junction-geometry.js'
+import { junctionCuts, trimmedRuns, junctionSteps, outsideSpans, raisedRoad } from './junction-geometry.js'
 
 export { ASPHALT_LIFT, LINE_LIFT, EDGE_LINE_W, EDGE_LINE_INSET }
 /** Sub-sel tanah per sel kisi tinggi: segitiga kisi 19 m menyimpang sampai 0.5 m dari bilinear
@@ -226,17 +226,15 @@ function segmentSpans(values) {
 }
 
 const dashed = (road) => !road.oneway && road.lanes >= 2
-/** Jalan layang (paket sprint 2): bridge atau layer > 0. Petak lama tidak membawa keduanya. */
-const raised = (road) => road.bridge === true || (road.layer ?? 0) > 0
 
 /**
  * Tahap gambar (roadDrawBuffer): 'ground' sebelum aspal simpang, 'over' (garis saja) dan 'raised'
  * sesudah aspal dan garis kerb simpang. Aspal jalan layang di luar simpangnya sendiri: 'raised'.
  * Marka jalan layang: 'raised'; marka potongan yang melintas di atas cincin simpang lain (R29): 'over',
- * kecuali segmen di dalam cincin simpangnya sendiri (seg.own, R30): 'ground', di bawah aspal simpang itu.
+ * kecuali segmen di dalam cincin simpangnya sendiri (seg.own, R30, juga jalan layang): 'ground', di bawah aspal simpang itu.
  */
-const asphaltStage = (road, seg) => (raised(road) && !seg.bare ? 'raised' : 'ground')
-const markingStage = (road, over) => (raised(road) ? 'raised' : over ? 'over' : 'ground')
+const asphaltStage = (road, seg) => (raisedRoad(road) && !seg.bare ? 'raised' : 'ground')
+const markingStage = (road, over, own) => (own ? 'ground' : raisedRoad(road) ? 'raised' : over ? 'over' : 'ground')
 
 /** Di titik k tempat run berganti lebar (halfIn → halfOut), ujung siku jalan yang lebih lebar dulu
  *  menonjol melewati garis miter di sisi dalam tikungan, lebih jauh dari tepi jalan yang sempit.
@@ -275,20 +273,21 @@ function addAsphalt(layerFor, drape, roads, { pts: run, segs, folds, normals }) 
 }
 
 /**
- * Keputusan lipatan untuk garis tepi: di tiap batas marka (segmen bare di satu sisi), normal titiknya
- * tegak lurus segmen bare itu dengan pengali 1, jadi ujung garis tepi tepat di garis mulut inti (tegak
- * lurus segmen di sisi simpang), tempat garis kerb berakhir, juga kalau mulut jatuh di titik tikungan.
- * Aspal tetap memakai miter (R17). Tanpa batas marka: folds itu sendiri.
+ * Garis tepi di segmen bare (aspal yang menyusup ke cincin): mengikuti tepi aspal (lipatan yang sama dengan
+ * aspal, miter), dipotong di batas cincin, jadi hanya bagian di luar cincin yang digaris. Di mulut yang jatuh
+ * di titik tikungan tepi aspal itu tidak punya garis kerb maupun garis marka, dan tanpa ini tersisa celah
+ * (T4 round 2). Garis di dalam cincin tetap milik garis kerb.
  */
-function mouthFolds({ pts: run, segs, folds, normals }) {
-  let edited = null
-  for (let k = 1; k < segs.length; k++) {
-    if (!segs[k - 1].bare === !segs[k].bare) continue
-    const [dx, dz] = unitDir(run, segs[k - 1].bare ? k - 1 : k)
-    edited ??= Float64Array.from(normals)
-    edited.set([-dz, dx, 1], 3 * k)
-  }
-  return edited ? { ...folds, normals: edited, cache: new Map() } : folds
+function addBareEdgeLines(target, roads, { segs, folds, rings }, stageOf) {
+  segs.forEach((seg, k) => {
+    const edge = roads[seg.road].width / 2 - EDGE_LINE_INSET
+    if (!seg.bare || edge <= EDGE_LINE_W / 2) return
+    for (const [side, line] of [[1, 1], [-1, 2]]) {
+      const [a, b] = [sidePoint(folds, k, side * edge), sidePoint(folds, k + 1, side * edge)]
+      const at = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+      for (const [t0, t1] of outsideSpans([...a, ...b], rings)) pushLine(target(stageOf(seg, line)), [...at(t0), ...at(t1)], EDGE_LINE_W / 2)
+    }
+  })
 }
 
 /** Garis tepi, lalu garis tengah putus-putus di bagian yang jalannya dua arah dengan 2 lajur atau
@@ -299,17 +298,17 @@ function addMarkings(layerFor, drape, roads, part) {
   const { pts: run, segs, over } = part
   const target = (stage) => ({ drape, buf: layerFor(stage).lines, lift: LINE_LIFT })
   // seg.own[line]: garis itu (0 tengah, 1 tepi kiri, 2 tepi kanan) di dalam cincin simpangnya sendiri (R30)
-  const stageOf = (seg, line) => markingStage(roads[seg.road], over && !seg.own?.[line])
-  const edgeFolds = mouthFolds(part)
+  const stageOf = (seg, line) => markingStage(roads[seg.road], over, seg.own?.[line])
   for (const [from, to, r] of segmentSpans(segs.map((seg) => (seg.bare ? -1 : seg.road)))) {
     const edge = r < 0 ? 0 : roads[r].width / 2 - EDGE_LINE_INSET
     if (edge <= EDGE_LINE_W / 2) continue
     for (const [side, line] of [[1, 1], [-1, 2]]) {
       for (const [a, b, stage] of segmentSpans(segs.slice(from, to).map((seg) => stageOf(seg, line)))) {
-        pushRibbon(target(stage), run, edgeFolds, side * edge, EDGE_LINE_W / 2, from + a, from + b)
+        pushRibbon(target(stage), run, part.folds, side * edge, EDGE_LINE_W / 2, from + a, from + b)
       }
     }
   }
+  addBareEdgeLines(target, roads, part, stageOf)
   const dashStage = (seg) => (!seg.ext && !seg.bare && dashed(roads[seg.road]) ? stageOf(seg, 0) : null)
   for (const [from, to, stage] of segmentSpans(segs.map(dashStage))) {
     if (!stage) continue
@@ -366,7 +365,7 @@ function roadLayerBuilder(ctx, drape, roads, cuts) {
         for (const part of runs) {
           if (!first) yield
           first = false
-          addRoadRun(layerFor, drape, roads, { ...part, over: trimmed.over }, trimmed.closed && whole)
+          addRoadRun(layerFor, drape, roads, { ...part, over: trimmed.over, rings: cuts.rings }, trimmed.closed && whole)
         }
       }
     },
