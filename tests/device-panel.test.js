@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   roleOwners, describeDevices, devicesHtml, axisText, shifterName, escapeHtml, NO_PAD_TEXT,
+  uncalibratedShifterPad,
 } from '../src/device-panel.js';
 
 // Ids as the owner's devices report them (spec §5). A7 data may live in tests, never in src/.
@@ -244,4 +245,34 @@ test('devicesHtml: one .dev per block, status box with the role line, fixed-widt
 test('devicesHtml: a status-only block has a plain .status and no axes grid', () => {
   const html = devicesHtml(describe([], wheelMap(A7_SHIFTER)).blocks);
   assert.equal(html, '<div class="dev"><div class="status"><div>Shifter A7 Gear Shift tidak terhubung</div></div></div>');
+});
+
+// In-game toast for a shifter that is used before "Kalibrasi shifter"
+const hintFor = (pads, map) => uncalibratedShifterPad({ pads, map, owners: roleOwners(map, padForAmong(pads)) });
+
+test('uncalibratedShifterPad: the A7 with a gear button down and no shifter mapped', () => {
+  assert.equal(hintFor([g29(), a7([0])], wheelMap())?.id, A7_ID);
+});
+
+test('uncalibratedShifterPad: no hint while the A7 has no button down (lever in neutral)', () => {
+  assert.equal(hintFor([g29(), a7()], wheelMap()), null);
+});
+
+test('uncalibratedShifterPad: no hint once a shifter is mapped, button or keyboard', () => {
+  assert.equal(hintFor([g29(), a7([0])], wheelMap(A7_SHIFTER)), null);
+  assert.equal(hintFor([g29(), a7([0])], wheelMap(KEY_SHIFTER)), null);
+});
+
+test('uncalibratedShifterPad: buttons on the wheel itself never hint', () => {
+  assert.equal(hintFor([g29([3])], wheelMap()), null);
+});
+
+test('uncalibratedShifterPad: a Logitech-looking pad without roles is not taken for a shifter', () => {
+  const dfs = pad('Logitech Driving Force Shifter (Vendor: 046d Product: c2ff)', [], 8, [0]);
+  assert.equal(hintFor([g29(), dfs], wheelMap()), null);
+});
+
+test('uncalibratedShifterPad: a pad that holds a wheel role is not a shifter', () => {
+  const map = { ...wheelMap(), clutch: { device: A7_ID, axis: 0, released: 1, pressed: -1 } };
+  assert.equal(hintFor([g29(), a7([0])], map), null);
 });
