@@ -65,6 +65,8 @@ const indexedGraph = (...tiles) => {
 }
 
 const roadIndex = (tile, id) => tile.roads.findIndex((r) => r.id === id)
+/** Lebar jalan A di petak itu sesudah diindeks. */
+const graph0Width = (tile) => indexedGraph(tile).graph.road(KEY_A, roadIndex(tile, ID_A)).width
 
 /** s di jalan r petak key yang titik garis tengahnya punya x sesi itu (jalan menuju timur). */
 const sAtX = (graph, key, r, x) => {
@@ -292,6 +294,75 @@ test('an oncoming AI car in the other lane does not stop a car, even on a narrow
   })
   assert.ok(passed, 'kedua mobil berpapasan')
   assert.ok(armed && slowest > 5, `keduanya terus berjalan (kecepatan terkecil ${slowest})`)
+})
+
+/**
+ * Menaruh mobil o di depan mobil car dengan tangan (frame mobil car): along ke depan, left ke kiri
+ * (kiri = (cos h, −sin h)), arah car.h + dh. update memotret pose penghalang di awal frame, jadi satu
+ * frame sesudahnya cukup untuk melihat apakah car tertahan (v tetap 0) atau berangkat (v > 0).
+ */
+const placeRelative = (car, o, along, left, dh) => {
+  o.x = car.x + Math.sin(car.h) * along + Math.cos(car.h) * left
+  o.z = car.z + Math.cos(car.h) * along - Math.sin(car.h) * left
+  o.h = car.h + dh
+}
+const deg = (d) => (d * Math.PI) / 180
+
+/** Satu frame: apakah mobil di fx 0.3 menuju timur tertahan oleh AI yang ditaruh di depannya. */
+const heldBy = (tile, along, left, dh) => {
+  const { world, graph } = indexedGraph(tile)
+  const traffic = trafficOn(graph)
+  const car = traffic.addCar(posOnA(world, graph, 0.3, 1))
+  const other = traffic.addCar(posOnA(world, graph, 0.6, 1))
+  placeRelative(car, other, along, left, dh)
+  traffic.update(DT, FAR, FAR)
+  return car.v === 0
+}
+
+test('a crossing AI car ahead stops a car (R6)', () => {
+  assert.equal(heldBy(TWO_WAY_A, 4, 0, 0), true, 'kontrol: searah 4 m di depan menahan')
+  assert.equal(heldBy(TWO_WAY_A, 30, 0, 0), false, 'kontrol: di luar kerucut tidak menahan')
+  assert.equal(heldBy(TWO_WAY_A, 4, 0, deg(100)), true, 'melintas 100° di lajur kita')
+  assert.equal(heldBy(TWO_WAY_A, 4, 0, deg(-100)), true, 'melintas −100° di lajur kita')
+  assert.equal(heldBy(TWO_WAY_A, 4, -1, deg(140)), true, '140° sedikit di kanan: masih melintas, bukan berpapasan')
+})
+
+test('an oncoming AI car on our right does not stop a car; one in our own lane does (R6)', () => {
+  const width = graph0Width(NARROW_A)
+  assert.ok(width / 2 < FOLLOW.halfWidthM, `lajur seberang ${width / 2} m, masuk kerucut`)
+  assert.equal(heldBy(NARROW_A, 4, -width / 2, Math.PI), false, 'berpapasan di lajur seberang (kanan)')
+  assert.equal(heldBy(NARROW_A, 4, -width / 2, deg(160)), false, '160° di kanan: berpapasan')
+  assert.equal(heldBy(NARROW_A, 4, 0, Math.PI), true, 'berhadapan tepat di depan')
+  assert.equal(heldBy(NARROW_A, 4, 0.5, Math.PI), true, 'berhadapan di lajur kita, sedikit ke kiri')
+})
+
+test('a primary car going straight through a node keeps cruise and never brakes; a turning one does', () => {
+  const { world, graph } = indexedGraph(PRIMARY_A)
+  const a = roadIndex(PRIMARY_A, ID_A)
+  const b = roadIndex(PRIMARY_A, ID_B)
+  const watch = (pick) => {
+    const traffic = trafficOn(graph, { rng: rngPicking(world, graph, pick) })
+    const car = traffic.addCar(posOnA(world, graph, 0.3, 1))
+    const node = graph.nextNode(car.pos)
+    const seen = { cruising: false, slowest: Infinity, braked: false }
+    run(traffic, 60, {
+      until: () => car.pos.road !== a || car.pos.s > node.s,
+      onFrame: () => {
+        seen.cruising ||= car.v === CRUISE_MS.primary
+        if (!seen.cruising) return
+        seen.slowest = Math.min(seen.slowest, car.v)
+        seen.braked ||= car.lamps.braking
+      },
+    })
+    return seen
+  }
+  const straight = watch((o) => o.road === a)
+  assert.equal(straight.cruising, true, 'mencapai 13 m/s')
+  assert.equal(straight.slowest, CRUISE_MS.primary, 'tidak pernah di bawah kecepatan jelajah')
+  assert.equal(straight.braked, false, 'lampu rem tidak menyala sebelum simpul')
+  const turning = watch((o) => o.road === b && o.dir === -1)
+  assert.equal(turning.braked, true, 'yang berbelok mengerem')
+  assert.ok(turning.slowest < CRUISE_MS.primary, 'dan melambat')
 })
 
 // --- Pose dari tanah -----------------------------------------------------------------

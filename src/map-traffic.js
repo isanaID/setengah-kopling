@@ -8,7 +8,8 @@
 // - Pindah petak lewat graph.handover; sesudahnya pilihan simpul ditanya ulang di petak pemiliknya.
 // - Petak yang kehilangan indeksnya: mobil terus di data jalan yang dipegangnya lalu berhenti sebelum
 //   ujungnya; tidak pernah galat.
-// - Jaga jarak: kerucut traffic.js (FOLLOW) dengan pemain (arah apa pun) dan AI lain sebagai penghalang.
+// - Jaga jarak: kerucut traffic.js (FOLLOW) dengan pemain (arah apa pun) dan AI lain sebagai penghalang,
+//   kecuali AI yang berpapasan di lajur seberang (R6).
 // Aturan memberi jalan (Task 4) dan muncul/hilang (Task 5) disuntikkan lewat `rules`.
 // Arah: maju = (sin h, cos h), kiri = (cos h, −sin h); turn + = belok kiri (drive-graph.js).
 import { CAR } from './car.js'
@@ -43,6 +44,8 @@ const BLINK_HZ = 2.5
 const PLAN_DECEL_MS2 = 3
 /** Mobil tanpa lanjutan berhenti sejauh ini sebelum simpul atau ujung jalan (m). */
 const END_STOP_M = 3
+/** R6: AI yang arahnya berbeda lebih dari π − ini (rad, 30°) dan ada di kanan dianggap berpapasan. */
+const ONCOMING_RAD = Math.PI / 6
 /** Jarak tempuh untuk melebur pose lama ke lajur jalan baru sesudah simpul (m). */
 const LANE_BLEND_M = 8
 
@@ -83,23 +86,31 @@ function pointOn(rec, s) {
 }
 
 /**
+ * R6: AI yang berpapasan di lajur seberang: menghadap kira-kira berlawanan (lebih dari 150° beda arah)
+ * dan berada di kanan mobil (lalu lintas kiri). Di jalan dua arah yang setengah lebarnya < halfWidthM ia
+ * masuk kerucut, padahal tidak menghalangi. AI lain (juga yang melintas 90–150°) tetap penghalang.
+ */
+function isOncomingOnRight(car, o, rx, rz) {
+  const left = rx * Math.cos(car.h) - rz * Math.sin(car.h)
+  return o.isAi && Math.cos(o.h - car.h) < -Math.cos(ONCOMING_RAD) && left < 0
+}
+
+/**
  * Batas kecepatan dari kerucut jaga jarak (traffic.js:84-90). Pemain selalu penghalang, juga saat
- * melawan arah (spec §5.2). AI yang melaju berlawanan arah ada di lajur seberang, jadi bukan penghalang:
- * di jalan yang setengah lebarnya < halfWidthM ia akan masuk kerucut dan kedua mobil saling menahan.
+ * melawan arah (spec §5.2); AI juga, kecuali yang berpapasan di lajur seberang (R6).
  */
 function followLimit(car, obstacles) {
   const fx = Math.sin(car.h)
   const fz = Math.cos(car.h)
   let limit = Infinity
   for (const o of obstacles) {
-    if (o.ref === car || (o.isAi && Math.cos(o.h - car.h) < 0)) continue
+    if (o.ref === car) continue
     const rx = o.x - car.x
     const rz = o.z - car.z
     const along = rx * fx + rz * fz
     const lat = Math.abs(rx * fz - rz * fx)
-    if (along > 0 && along < FOLLOW.aheadM && lat < FOLLOW.halfWidthM) {
-      limit = Math.min(limit, Math.max(0, (along - FOLLOW.stopGapM) * FOLLOW_GAIN))
-    }
+    if (along <= 0 || along >= FOLLOW.aheadM || lat >= FOLLOW.halfWidthM || isOncomingOnRight(car, o, rx, rz)) continue
+    limit = Math.min(limit, Math.max(0, (along - FOLLOW.stopGapM) * FOLLOW_GAIN))
   }
   return limit
 }
@@ -205,9 +216,11 @@ export class MapTraffic {
   #nodePlan(car, node) {
     const d = (node.s - car.pos.s) * car.pos.dir
     if (car.next?.nodeId !== node.nodeId) car.next = d <= CHOOSE_M ? this.#choose(car, node) : null
+    // Kurva berhenti hanya kalau pilihan sudah dibuat dan tidak ada lanjutan; simpul yang masih lebih jauh
+    // dari CHOOSE_M belum dipilih, jadi mobil tetap jelajah (tanpa rem sesaat di jalan 13 m/s).
     const limit = car.next
       ? approachSpeed(turnSpeed(car.next.turn, car.cruise), d)
-      : approachSpeed(0, d - END_STOP_M)
+      : d > CHOOSE_M ? Infinity : approachSpeed(0, d - END_STOP_M)
     return { target: Math.min(car.cruise, limit), d }
   }
 
