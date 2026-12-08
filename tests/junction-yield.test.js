@@ -130,6 +130,74 @@ test('a player stalled inside the junction for 60 s is still yielded to', () => 
   assert.equal(mustYield(me, [waitingAi, movingOnArm]), true, 'pemain bergerak di lengan juga tidak dianggap menunggu')
 })
 
+// R17 (lalu lintas kiri): yang belok kanan memotong lajur lawan dan memberi jalan kepada lawan dari depan yang
+// lurus atau belok kiri, kecuali ia sudah di dalam zona. turn + = kiri (drive-graph.js).
+const LEFT = Math.PI / 2
+const RIGHT = -Math.PI / 2
+
+test('R17: a right turner yields to an oncoming car going straight or turning left', () => {
+  const me = ai(1, 'zNeg', { turn: RIGHT })
+  assert.equal(mustYield(me, [ai(2, 'zPos', { turn: 0 })]), true, 'lawan lurus')
+  assert.equal(mustYield(me, [ai(2, 'zPos', { turn: LEFT })]), true, 'lawan belok kiri')
+  assert.equal(mustYield(me, [ai(2, 'zPos')]), true, 'lawan tanpa turn dianggap lurus')
+  assert.equal(mustYield(ai(1, 'zNeg', { turn: 0 }), [ai(2, 'zPos', { turn: 0 })]), false, 'kontrol: keduanya lurus')
+  assert.equal(mustYield(ai(1, 'zNeg', { turn: LEFT }), [ai(2, 'zPos', { turn: 0 })]), false, 'kontrol: kita belok kiri')
+})
+
+test('R17: the oncoming car does not yield to the right turner', () => {
+  assert.equal(mustYield(ai(2, 'zPos', { turn: 0 }), [ai(1, 'zNeg', { turn: RIGHT })]), false)
+  assert.equal(mustYield(ai(2, 'zPos', { turn: LEFT }), [ai(1, 'zNeg', { turn: RIGHT })]), false)
+})
+
+test('R17: a right turner already inside goes first', () => {
+  const me = ai(1, 'zNeg', { turn: RIGHT, inside: true })
+  assert.equal(mustYield(me, [ai(2, 'zPos', { turn: 0 })]), false)
+  const oncoming = ai(2, 'zPos', { turn: 0 })
+  assert.equal(mustYield(oncoming, [ai(1, 'zNeg', { turn: RIGHT, inside: true })]), true, 'lawan menunggu yang di dalam')
+})
+
+test('R17: two oncoming right turners: the smaller id goes', () => {
+  const a = ai(1, 'zNeg', { turn: RIGHT })
+  const b = ai(2, 'zPos', { turn: RIGHT })
+  assert.equal(mustYield(a, [b]), false)
+  assert.equal(mustYield(b, [a]), true)
+})
+
+test('R17: a car from the left at 120° is not oncoming, so the right turner does not yield to it', () => {
+  const me = ai(1, 'zNeg', { turn: RIGHT })
+  const fromLeft = ai(2, 'xPos', { turn: 0, approachH: me.approachH - (2 * Math.PI) / 3 })
+  assert.equal(mustYield(me, [fromLeft]), false, '120° dari kiri')
+  assert.equal(mustYield(me, [{ ...fromLeft, approachH: me.approachH + Math.PI - 0.1 }]), true, 'kontrol: 174° berpapasan')
+})
+
+test('R17 never overrides road class: the bigger road goes first', () => {
+  const big = { rank: yieldRank('primary') }
+  const small = { rank: yieldRank('residential') }
+  assert.equal(mustYield(ai(1, 'zNeg', { turn: RIGHT, ...big }), [ai(2, 'zPos', { turn: 0, ...small })]), false)
+  assert.equal(mustYield(ai(2, 'zPos', { turn: 0, ...small }), [ai(1, 'zNeg', { turn: RIGHT, ...big })]), true)
+})
+
+// Fix 1 (C1): MapTraffic mengirim crosses = apakah sisa lintasan pesaing menyentuh lintasan kita. Tanpa crosses
+// pesaing dianggap memotong (aman).
+test('an AI car inside the junction holds me only when its path crosses mine', () => {
+  const me = ai(1, 'zNeg')
+  assert.equal(mustYield(me, [ai(2, 'xPos', { inside: true, crosses: false })]), false, 'tidak memotong')
+  assert.equal(mustYield(me, [ai(2, 'xPos', { inside: true, crosses: true })]), true, 'memotong')
+  assert.equal(mustYield(me, [ai(2, 'xPos', { inside: true })]), true, 'tanpa crosses dianggap memotong')
+  const right = ai(2, 'xNeg', { inside: true, crosses: false })
+  assert.equal(mustYield(me, [right]), false, 'yang di dalam tanpa potongan juga tidak didahulukan dari kanan')
+})
+
+test('deadlock: a smaller id whose path does not cross mine does not hold me', () => {
+  const w = { waitedS: YIELD.deadlockS + 1 }
+  const me = ai(3, 'zNeg', w)
+  const clear = ai(1, 'zPos', { ...w, crosses: false })
+  const bigger = ai(4, 'xPos', { ...w, crosses: true })
+  assert.equal(mustYield(me, [clear, bigger]), false, 'id 1 tidak memotong: id 3 jalan bersamaan')
+  assert.equal(mustYield(me, [{ ...clear, crosses: true }, bigger]), true, 'id 1 memotong: id 3 menunggu')
+  assert.equal(mustYield(me, [{ ...clear, crosses: undefined }, bigger]), true, 'tanpa crosses: menunggu')
+})
+
 test('no rivals, no yield', () => {
   assert.equal(mustYield(ai(1, 'zNeg', { waitedS: 9 }), []), false)
 })
