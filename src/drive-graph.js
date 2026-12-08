@@ -306,6 +306,42 @@ export class DriveGraph {
   }
 
   /**
+   * Semua lengan geometris simpul (tanpa saring oneway): {road, dir} meninggalkan simpul ke arah dir, s simpul
+   * di jalan itu, dan h = arah segmen pertama lengan. Lengan yang terpotong margin petak ikut sejauh petak ini
+   * mengenalnya. [] kalau petak belum terindeks atau simpul tidak dikenal.
+   * @param {string} tileKey
+   * @param {string} nodeId
+   * @returns {Array<{tileKey: string, road: number, dir: 1|-1, s: number, h: number}>}
+   */
+  nodeArms(tileKey, nodeId) {
+    const index = this.#tiles.get(tileKey)
+    const node = index?.nodes.get(nodeId)
+    if (!node) return []
+    return nodeArms(index, node).map(({ road, at, dir }) => {
+      const { xz, cum } = index.roads[road]
+      return { tileKey, road, dir, s: cum[at], h: headingOf(xz, at, at + dir) }
+    })
+  }
+
+  /**
+   * Kedua ujung potongan jalan yang memuat pos, menurut pos.dir: behind = simpul terakhir di belakang pos atau
+   * tepat di pos.s, ahead = simpul pertama yang benar-benar di depan. null untuk ujung tanpa simpul (potong
+   * margin) atau petak yang belum terindeks.
+   * @param {DrivePos} pos
+   * @returns {{behind: {nodeId: string, s: number}|null, ahead: {nodeId: string, s: number}|null}}
+   */
+  pieceEnds(pos) {
+    checkDir(pos?.dir)
+    const list = this.#tiles.get(pos.tileKey)?.stops[pos.road]
+    if (!list) return { behind: null, ahead: null }
+    const pick = (st) => (st ? { nodeId: st.nodeId, s: st.s } : null)
+    if (pos.dir === 1) {
+      return { behind: pick(list.findLast((st) => st.s <= pos.s)), ahead: pick(list.find((st) => st.s > pos.s)) }
+    }
+    return { behind: pick(list.find((st) => st.s >= pos.s)), ahead: pick(list.findLast((st) => st.s < pos.s)) }
+  }
+
+  /**
    * Lanjutan di petak tetangga untuk mobil yang titik garis tengahnya c = pointAt(pos) sudah ada di petak
    * lain (spec §5.1): c diproyeksikan ke jalan ber-id sama di petak itu, ≤ HANDOVER_MAX_M, beda arah
    * < HANDOVER_MAX_TURN; yang terdekat menang. Selalu titik garis tengah, bukan x, z mobil yang bergeser

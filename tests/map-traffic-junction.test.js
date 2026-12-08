@@ -5,8 +5,9 @@ import { CAR } from '../src/car.js'
 import { ROAD_WIDTH } from '../vendor/peta-inti/index.js'
 import { YIELD, mustYield } from '../src/junction-yield.js'
 import {
-  CROSS, FAR, ID_A, ID_B, KEY_A, ROAD_A, STEP, TWO_WAY_A, atYieldLine, beforeNode, boxesOverlap,
-  indexedGraph, lonLatIn, near, roadIndex, run, tileOf, trafficOn, way, wayA,
+  CROSS, FAR, ID_A, ID_B, KEY_A, ROAD_A, STEP, TWO_WAY_A, atYieldLine, beforeNode, boxesOverlap, draw,
+  indexedGraph, isLeft, isRight, isStraight, lonLatIn, near, roadIndex, run, runChecked, tileOf, trafficOn,
+  way, wayA,
 } from './map-traffic-fixture.js'
 
 // --- Memberi jalan di simpang (Task 4) ------------------------------------------------
@@ -185,18 +186,6 @@ test('cars queued behind the front ones do not stall the deadlock breaker', () =
 
 // --- Fix round 1: belok, ruang keluar, R17, pemain diam, identitas lengan -------------
 
-const LEFT_MIN = Math.PI / 6
-/** rng untuk satu pilihan: indeks opsi pertama di simpul depan pos yang lolos `want` (tanpa putar balik). */
-const draw = (graph, pos, want) => {
-  const node = graph.nextNode(pos)
-  const opts = graph.options(pos, node.nodeId).filter((o) => !(o.road === pos.road && o.dir === -pos.dir))
-  const i = opts.findIndex(want)
-  assert.ok(i >= 0, 'opsi yang dicari ada')
-  return (i + 0.5) / opts.length
-}
-const isLeft = (o) => o.turn > LEFT_MIN
-const isRight = (o) => o.turn < -LEFT_MIN
-const isStraight = (o) => Math.abs(o.turn) <= LEFT_MIN
 /** rng berbenih (mulberry32), untuk pilihan acak yang bisa diulang. */
 const seeded = (seed) => () => {
   seed = (seed + 0x6d2b79f5) | 0
@@ -204,26 +193,16 @@ const seeded = (seed) => () => {
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296
 }
-/** Menjalankan traffic dengan langkah STEP; gagal begitu dua kotak (AI–AI atau AI–pemain) bertumpuk. */
-const runChecked = (traffic, seconds, { player = FAR, until = () => false, onFrame = () => {} } = {}) => {
-  for (let t = 0; t < seconds; t += STEP) {
-    traffic.update(STEP, player, player)
-    const boxes = player === FAR ? traffic.cars : [...traffic.cars, player]
-    for (const [i, c] of boxes.entries()) {
-      for (const o of boxes.slice(i + 1)) assert.equal(boxesOverlap(c, o), false, `${c.id ?? 'pemain'} dan ${o.id ?? 'pemain'} bertumpuk pada t = ${t.toFixed(2)} s`)
-    }
-    onFrame(t)
-    if (until()) return t
-  }
-  return null
-}
 
 test('a left turner with priority and a car waiting on its exit road never overlap and both clear within 10 s', () => {
   const { graph } = indexedGraph(TWO_WAY_A)
-  // B lebih dekat, jadi sudah diam di garisnya saat A (dari kanannya) mendekat, lalu A belok di sampingnya.
-  const a0 = beforeNode(graph, TWO_WAY_A, ID_A, 1, 39)
-  const b0 = beforeNode(graph, TWO_WAY_A, ID_B, 1, 30)
-  const draws = [draw(graph, b0.pos, isStraight), draw(graph, a0.pos, isLeft)]
+  // B sudah diam di garisnya (5,9 m) saat A (dari kanannya) mendekat dari dalam zona tanya, lalu A belok di
+  // sampingnya. Fix 2: dulu B mulai 30 m dan A 39 m, dan B baru diam satu frame (0,05 s) sebelum A masuk zona;
+  // R24 dan target kecepatan belok RR-M2 menggeser waktu itu, jadi B sekarang mulai diam di garis (B menunggu ±3 s
+  // di BASE maupun sesudah fix 2). Kedua mobil memilih di frame pertama, A lebih dulu (urutan larik).
+  const a0 = beforeNode(graph, TWO_WAY_A, ID_A, 1, 18)
+  const b0 = beforeNode(graph, TWO_WAY_A, ID_B, 1, 6.5 / 2 + CAR.length / 2 + 0.5)
+  const draws = [draw(graph, a0.pos, isLeft), draw(graph, b0.pos, isStraight)]
   const traffic = trafficOn(graph, { rng: () => draws.shift() ?? 0.5 })
   const a = traffic.addCar(a0.pos)
   const b = traffic.addCar(b0.pos)
@@ -242,7 +221,7 @@ test('a left turner with priority and a car waiting on its exit road never overl
   })
   assert.ok(tDone !== null, 'keduanya melewati simpang')
   assert.ok(tDone - tLine <= 10, `selesai ${tDone - tLine} s sesudah mobil A di garisnya`)
-  assert.ok(bWaited > 0, 'mobil B menunggu yang belok kiri (dari kanannya)')
+  assert.ok(bWaited >= 1, `mobil B menunggu yang belok kiri (dari kanannya) ${bWaited} s`)
   const laneW = graph.road(KEY_A, roadIndex(TWO_WAY_A, ID_B)).width / 4
   assert.ok(maxX <= -laneW + 0.05, `yang belok kiri tetap di lajurnya: x terjauh ${maxX} m dari pusat, lajur di ${-laneW}`)
 })
@@ -293,17 +272,20 @@ test('R17: a right turner and an oncoming straight car, 25 arrival timings: no o
     const s = traffic.addCar(s0.pos)
     const r = traffic.addCar(r0.pos)
     let maxWait = 0
+    let straightWaited = 0
     const through = () => (s.pos.s - s0.pos.s) > 55 && r.pos.road !== r0.pos.road && Math.hypot(r.x - r0.node.x, r.z - r0.node.z) > 15
     const t = runChecked(traffic, 30, {
       until: through,
       onFrame: () => {
         maxWait = Math.max(maxWait, s.waitedS, r.waitedS)
+        straightWaited = Math.max(straightWaited, s.waitedS)
         rightTurnerWaited = Math.max(rightTurnerWaited, r.waitedS)
       },
     })
     assert.ok(t !== null, `selisih ${off} m: keduanya lewat dalam 30 s`)
     assert.ok(maxWait <= 10, `selisih ${off} m: tunggu terlama ${maxWait} s`)
-    assert.equal(s.waitedS, 0, `selisih ${off} m: yang lurus tidak pernah menunggu`)
+    // RR-M1: waitedS direset ke 0 begitu mobil keluar zona, jadi yang diperiksa nilai terbesarnya selama jalan.
+    assert.equal(straightWaited, 0, `selisih ${off} m: yang lurus tidak pernah menunggu`)
   }
   assert.ok(rightTurnerWaited > 0, 'yang belok kanan benar-benar pernah menunggu')
 })
@@ -386,16 +368,24 @@ test('a player following an AI car on its own arm, or driving away on another, d
   const { graph } = indexedGraph(TWO_WAY_A)
   const laneW = graph.road(KEY_A, roadIndex(TWO_WAY_A, ID_A)).width / 4
   const playerOnly = []
-  const rules = { mustYield: (me, rivals) => { const r = mustYield(me, rivals); if (r && rivals.every((x) => x.isPlayer)) playerOnly.push(me.id); return r } }
+  let asked = 0
+  const rules = { mustYield: (me, rivals) => { asked++; const r = mustYield(me, rivals); if (r && rivals.every((x) => x.isPlayer)) playerOnly.push(me.id); return r } }
+  // Fix 2: mobil lurus 8 m/s berkomitmen (R24) ±10 m sebelum simpul, sebelum pemain 7 m di belakangnya masuk nearM,
+  // jadi saringan tidak pernah diuji (mutan N7 lolos). Belok kiri (4 m/s) dengan pemain 6 m di belakang: mobil
+  // masih bertanya saat pemain sudah ≤ nearM dari simpul, dan askedNear memastikannya.
   const m0 = beforeNode(graph, TWO_WAY_A, ID_B, 1, 40)
-  const draws = [draw(graph, m0.pos, isStraight)]
+  const draws = [draw(graph, m0.pos, isLeft)]
   const traffic = trafficOn(graph, { rng: () => draws.shift() ?? 0.5, rules })
   const m = traffic.addCar(m0.pos)
   const behind = { x: 0, z: 0, h: 0, speed: 0 }
+  let askedNear = 0
   for (let t = 0; t < 12; t += STEP) {
-    Object.assign(behind, { x: m.x, z: m.z - 7, h: 0, speed: Math.max(1, m.v) })
+    Object.assign(behind, { x: m.x, z: m.z - 6, h: 0, speed: Math.max(1, m.v) })
+    const before = asked
     traffic.update(STEP, behind, behind)
+    if (asked > before && Math.hypot(behind.x - m0.node.x, behind.z - m0.node.z) <= YIELD.nearM) askedNear++
   }
+  assert.ok(askedNear > 0, `mobil bertanya saat pemain ≤ nearM dari simpul (${askedNear} frame)`)
   assert.deepEqual(playerOnly, [], 'pemain di belakang pada lengan yang sama tidak ditunggu')
   const node = m0.node
   const away = { x: node.x + 10, z: node.z - laneW, h: Math.PI / 2, speed: 5 }

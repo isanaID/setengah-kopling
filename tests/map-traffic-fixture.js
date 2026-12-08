@@ -6,6 +6,7 @@
 // Bukan berkas *.test.js: hanya diimpor oleh tests/map-traffic*.test.js.
 import assert from 'node:assert/strict'
 import { MapTraffic } from '../src/map-traffic.js'
+import { aiOptions } from '../src/ai-roads.js'
 import { DriveGraph } from '../src/drive-graph.js'
 import { RealWorld } from '../src/real-world.js'
 import { CAR } from '../src/car.js'
@@ -45,6 +46,11 @@ export const PRIMARY_A = tileOf(KEY_A, [wayA({ highway: 'primary' }), wayB()])
 export const PRIMARY_B = tileOf(KEY_B, [wayA({ highway: 'primary' }), wayB()])
 /** Jalan A selebar 3 m: dua lajurnya hanya 1,5 m terpisah, lebih sempit dari kerucut jaga jarak. */
 export const NARROW_A = tileOf(KEY_A, [wayA({ width: '3' }), wayB()])
+/**
+ * R23: jalan B memotong A di CROSS pada 63,4° (arah petak fx 0,2 : fz 0,4), seperti two-car.mjs reviewer
+ * (task-4-rereview-1.md RR-I1). TWO_WAY_A (90°) adalah kontrolnya.
+ */
+export const SKEW_A = tileOf(KEY_A, [wayA(), way(ID_B, { highway: 'residential' }, [lonLatIn(KEY_A, 0.6, 0.3), CROSS, lonLatIn(KEY_A, 0.8, 0.7)])])
 
 export const INDEX = makeIndex({
   name: 'Uji lalu lintas', route: ROAD_A, a: ROAD_A[0], b: ROAD_A.at(-1), lengthM: 900,
@@ -173,4 +179,33 @@ export const boxesOverlap = (p, q) => {
     const b = span(cq)
     return Math.max(...a) > Math.min(...b) && Math.max(...b) > Math.min(...a)
   })
+}
+
+// Dipindah dari tests/map-traffic-junction.test.js (fix round 1) supaya bisa dipakai bersama (fix round 2).
+const LEFT_MIN = Math.PI / 6
+export const isLeft = (o) => o.turn > LEFT_MIN
+export const isRight = (o) => o.turn < -LEFT_MIN
+export const isStraight = (o) => Math.abs(o.turn) <= LEFT_MIN
+
+/** rng untuk satu pilihan: indeks opsi pertama di simpul depan pos yang lolos `want`, di antara aiOptions (yang dipilih #choose). */
+export const draw = (graph, pos, want) => {
+  const node = graph.nextNode(pos)
+  const opts = aiOptions(graph, pos, node.nodeId)
+  const i = opts.findIndex(want)
+  assert.ok(i >= 0, 'opsi yang dicari ada')
+  return (i + 0.5) / opts.length
+}
+
+/** Menjalankan traffic dengan langkah STEP; gagal begitu dua kotak (AI–AI atau AI–pemain) bertumpuk. */
+export const runChecked = (traffic, seconds, { player = FAR, until = () => false, onFrame = () => {} } = {}) => {
+  for (let t = 0; t < seconds; t += STEP) {
+    traffic.update(STEP, player, player)
+    const boxes = player === FAR ? traffic.cars : [...traffic.cars, player]
+    for (const [i, c] of boxes.entries()) {
+      for (const o of boxes.slice(i + 1)) assert.equal(boxesOverlap(c, o), false, `${c.id ?? 'pemain'} dan ${o.id ?? 'pemain'} bertumpuk pada t = ${t.toFixed(2)} s`)
+    }
+    onFrame(t)
+    if (until()) return t
+  }
+  return null
 }

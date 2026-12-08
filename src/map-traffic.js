@@ -1,30 +1,38 @@
 // Mobil AI di jalan OSM (peta nyata 3, Task 3; spec §5.2, §5.4). Logika murni, tanpa three.js:
 // tiap mobil memegang posisi pada satu jalan DriveGraph ({tileKey, road, dir, s}) dan menurunkan pose
 // x, z, h, y, pitch, roll per frame; TrafficView (car-mesh.js) yang menggambarnya.
-// - Lajur: seperempat lebar jalan ke kiri arah tempuh di jalan dua arah, garis tengah di jalan oneway.
-//   Di simpul mobil mengikuti lintasan belok (turn-path.js) dari lajur masuk di garis berhentinya ke lajur keluar
-//   sejauh garis yang sama sesudah simpul, jadi belokan pendek tidak pernah menyapu lajur seberang (fix 1, C1).
-// - Simpul: lanjutan dipilih acak (rng suntikan) dari graph.options saat simpul ≤ CHOOSE_M di depan.
-//   R5: lengan balik ke jalan asal tidak pernah diambil; tanpa lanjutan lain mobil berhenti sebelum ujung.
+// - Lajur: seperempat lebar jalan ke kiri arah tempuh di jalan dua arah, garis tengah di jalan oneway
+//   (lane-geometry.js). Di simpul mobil mengikuti lintasan belok (turn-path.js) dari lajur masuk di garis
+//   berhentinya ke lajur keluar sejauh garis yang sama sesudah simpul, jadi belokan pendek tidak pernah menyapu
+//   lajur seberang (fix 1, C1). R25: belokan simpul berikutnya tidak dimulai sebelum belokan ini selesai, dan
+//   belokan ini berakhir paling jauh di tengah antara kedua simpul. RR-M2: di lintasan belok mobil maju sepanjang
+//   busur yang terlihat, jadi kecepatan yang terlihat = v.
+// - Simpul: lanjutan dipilih acak (rng suntikan) dari aiOptions saat simpul ≤ CHOOSE_M di depan: tanpa lengan
+//   balik ke jalan asal (R5) dan tanpa potongan terlarang (ai-roads.js: R21 sempit, R22 tajam); tanpa lanjutan
+//   lain mobil berhenti sebelum ujung.
 // - Pindah petak lewat graph.handover; sesudahnya pilihan simpul ditanya ulang di petak pemiliknya.
 // - Petak yang kehilangan indeksnya: mobil terus di data jalan yang dipegangnya lalu berhenti sebelum
 //   ujungnya; tidak pernah galat.
 // - Jaga jarak: kerucut traffic.js (FOLLOW) dengan pemain (arah apa pun) dan AI lain sebagai penghalang,
 //   kecuali AI yang berpapasan di lajur seberang (R6). Di lintasan belok jaraknya diukur sepanjang rute.
 // - Memberi jalan (Task 4, spec §5.3): di simpul ≥ 3 lengan (R13) mobil bertanya rules.mustYield (bawaan
-//   junction-yield.js) dan berhenti di garis kalau harus menunggu. Garis = END_STOP_M, atau lebih jauh supaya
-//   moncong tetap di luar badan jalan terlebar yang bertemu di simpul itu (yieldStopM). Mobil AI bertanya dan
-//   dihitung pesaing sejak YIELD.nearM sebelum garisnya sampai melewati garis itu; sesudahnya ia di dalam zona
-//   sampai lintasan beloknya selesai. Mobil yang berhak jalan tetap menunggu di garis kalau lajur keluarnya
+//   junction-yield.js) dan berhenti di garis kalau harus menunggu. Garis per lengan dari stop-line.js (R23):
+//   moncong di luar badan jalan terlebar dan kotak mobil tidak tersentuh lintasan belok lengan lain. Mobil AI
+//   bertanya dan dihitung pesaing sejak YIELD.nearM sebelum garisnya sampai berkomitmen: lewat garis, atau tidak
+//   bisa lagi berhenti sebelum garis dengan rem penuh (R24); sesudahnya ia di dalam zona sampai lintasan beloknya
+//   selesai. Mobil yang berhak jalan tetap menunggu di garis kalau lajur keluarnya
 //   tidak lega (exitBlocked). Pesaing: mobil terdepan tiap lengan lain (lengan = way + arah, bukan sudut datang),
 //   mobil di dalam zona beserta apakah lintasan beloknya memotong lintasan kita, dan pemain ≤ nearM dari pusat
 //   simpul. Mobil yang diam karena kerucut atau menunggu ruang keluar bukan pesaing: ia tidak akan masuk.
 //   Simpul dicocokkan lewat posisi sesi (≤ SAME_NODE_M), bukan nodeId yang per petak.
 // Aturan memberi jalan dan muncul/hilang (Task 5) disuntikkan lewat `rules`.
 // Arah: maju = (sin h, cos h), kiri = (cos h, −sin h); turn + = belok kiri (drive-graph.js).
+import { aiOptions } from './ai-roads.js'
 import { CAR } from './car.js'
 import { YIELD, mustYield, yieldRank } from './junction-yield.js'
-import { SEGMENTS, pathsTouch, poseAlong, sampleIndex, turnPath } from './turn-path.js'
+import { CONFLICT_HL, CONFLICT_HW, buildCorner, lanePoint, pointOn } from './lane-geometry.js'
+import { END_STOP_M, stopLine } from './stop-line.js'
+import { SEGMENTS, pathsTouch, poseAlong, sampleIndex } from './turn-path.js'
 
 /** Kecepatan jelajah per kelas jalan (m/s, usulan spec §5.2); kelas lain memakai default. */
 export const CRUISE_MS = Object.freeze({
@@ -54,15 +62,11 @@ const SIGNAL_M = 30
 const BLINK_HZ = 2.5
 /** Perlambatan nyaman untuk merencanakan kecepatan menjelang simpul atau ujung (m/s²). */
 const PLAN_DECEL_MS2 = 3
-/** Mobil tanpa lanjutan berhenti sejauh ini sebelum simpul atau ujung jalan (m). */
-const END_STOP_M = 3
 /** R6: AI yang arahnya berbeda lebih dari π − ini (rad, 30°) dan ada di kanan dianggap berpapasan. */
 const ONCOMING_RAD = Math.PI / 6
-/** Jarak bebas antara moncong mobil yang menunggu dan tepi jalan yang dipotongnya (m). */
-const YIELD_CLEAR_M = 0.5
 /**
- * Lebih dari ini lewat garis berhenti, mobil sudah berkomitmen: tidak bertanya lagi dan dihitung di dalam
- * zona simpang. Mobil yang berhenti di garis (bisa melewatinya beberapa mm) tetap di luar (m).
+ * Kelonggaran garis berhenti (m) dalam aturan berkomitmen (committed, R24): mobil yang diam baru berkomitmen
+ * sesudah lewat garis lebih dari ini, jadi yang berhenti di garis (bisa melewatinya beberapa mm) tetap di luar.
  */
 const LINE_SLACK_M = 0.5
 /** Dua salinan simpul (petak berbeda) dianggap simpul yang sama kalau sedekat ini di frame sesi (m). */
@@ -71,19 +75,24 @@ const SAME_NODE_M = 0.5
 const SAME_ARM_RAD = Math.PI / 6
 /** Mobil atau pemain di lajur keluar yang lebih lambat dari ini (m/s) memakan ruang keluar. */
 const ROOM_MOVING_MS = 2
-/** Kelonggaran kotak mobil (m) saat membandingkan dua lintasan belok. */
-const CONFLICT_MARGIN_M = 0.3
 /**
  * Batas kerucut jaga jarak di bawah ini (m/s) = mobil tertahan mobil/pemain di depannya (followHeld). Bukan
  * STOP_MS: di belakang penghalang diam kerucut membiarkan mobil merayap 0,1–0,3 m/s.
  */
 const FOLLOW_HELD_MS = 1
-/** Lintasan belok yang lebih pendek dari ini (m, garis masuk + keluar) tidak dibuat. */
-const MIN_CORNER_M = 0.1
+/** Bagian jalan (lurus, belokan) terbanyak yang dilewati dalam satu langkah #advance. */
+const MAX_PIECES = 6
+/** Lintasan belok sependek ini (m) dianggap tanpa panjang: skala jalan per busur 1. */
+const MIN_ARC_M = 1e-6
+/** Galat pembulatan (m) di batas bagian jalan: mobil yang kurang sejauh ini dari batas sudah sampai. */
+const PIECE_EPS_M = 1e-9
 /** Arah datang diambil dari segmen yang berakhir di simpul: titik sejauh ini sebelum simpul (m). */
 const ARRIVAL_PROBE_M = 0.01
 /** id pemain sebagai pesaing (id mobil AI mulai dari 1). */
 const PLAYER_ID = -1
+
+/** R21/R22 untuk spawner Task 5: potongan jalan yang tidak boleh dilalui mobil AI. */
+export { aiForbidden } from './ai-roads.js'
 
 const DEFAULT_RULES = Object.freeze({
   mustYield,
@@ -95,16 +104,15 @@ const DEFAULT_RULES = Object.freeze({
 const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi)
 const cruiseFor = (rec) => (Object.hasOwn(CRUISE_MS, rec.info.kind) ? CRUISE_MS[rec.info.kind] : CRUISE_MS.default)
-const laneOffset = (rec) => (rec.info.oneway === true ? 0 : rec.width / 4)
 const turnSpeed = (turn, cruise) => Math.max(MIN_TURN_MS, cruise * (1 - Math.abs(turn) / Math.PI))
 /** Kecepatan tertinggi yang masih bisa turun ke vAt dalam d meter dengan PLAN_DECEL_MS2. */
 const approachSpeed = (vAt, d) => Math.sqrt(vAt * vAt + 2 * PLAN_DECEL_MS2 * Math.max(0, d))
-/** R5: lengan yang membalik ke jalan asal (jalan sama, arah dibalik). */
-const isReversal = (pos, o) => o.tileKey === pos.tileKey && o.road === pos.road && o.dir === -pos.dir
-/** Garis berhenti memberi jalan (m sebelum pusat simpul, untuk pusat mobil): moncong di luar jalan terlebar. */
-const yieldStopM = (widestM) => Math.max(END_STOP_M, widestM / 2 + CAR.length / 2 + YIELD_CLEAR_M)
-/** Sudah lewat garis berhenti lanjutan n sejauh d sebelum simpul: berkomitmen, di dalam zona. */
-const committed = (n, d) => d < n.stopM - LINE_SLACK_M
+/**
+ * Berkomitmen (di dalam zona) di lanjutan n, d sebelum simpul, pada kecepatan v (R24): jarak ke garis berhenti
+ * (ditambah LINE_SLACK_M) lebih pendek dari jarak rem penuh v²/(2·|BRAKE_MS2|), jadi mobil tidak bisa lagi berhenti
+ * sebelum garis. Pada v = 0 sama dengan aturan lama: lewat garis lebih dari LINE_SLACK_M.
+ */
+const committed = (n, d, v) => d - n.stopM + LINE_SLACK_M < (v * v) / (2 * -BRAKE_MS2)
 /**
  * Mendekati simpul lanjutan n: ≤ nearM sebelum garis berhentinya. Diukur dari garis, bukan pusat simpul,
  * supaya sisa jarak untuk berhenti tidak menyusut di simpang jalan lebar.
@@ -115,6 +123,8 @@ const sameNode = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) <= SAME_NODE_M
 const armOf = (rec, dir) => `${rec.info.id}:${dir}`
 /** Bagian lintasan belok yang sudah ditempuh: d sebelum simpul (d ≥ 0), atau past sesudahnya. */
 const cornerF = (c, d, past = 0) => (c.rIn - d + past) / (c.rIn + c.rOut)
+/** RR-M2: meter jalan per meter busur lintasan belok c, supaya kecepatan yang terlihat di busur = v. */
+const roadPerArc = (c) => (c.path.length > MIN_ARC_M ? (c.rIn + c.rOut) / c.path.length : 1)
 /**
  * Mobil yang tidak akan masuk simpang selama keadaannya begini, jadi bukan pesaing (I2): menunggu ruang keluar,
  * atau tertahan kerucut jaga jarak (mis. di belakang pemain yang diam di lengan).
@@ -137,39 +147,12 @@ function frontPerArm(me, found) {
   return kept
 }
 
-/** Titik garis tengah DriveRoad yang dipegang mobil (salinan DriveGraph.pointAt, tanpa indeks petak). */
-function pointOn(rec, s) {
-  const { xz, cum, length } = rec
-  if (cum.length < 2) return { x: xz[0] ?? 0, z: xz[1] ?? 0, h: 0 }
-  const t = clamp(s, 0, length)
-  let k = 0
-  let hi = cum.length - 2
-  while (k < hi) {
-    const mid = (k + hi + 1) >> 1
-    if (cum[mid] <= t) k = mid
-    else hi = mid - 1
-  }
-  const span = cum[k + 1] - cum[k]
-  const f = span > 0 ? (t - cum[k]) / span : 0
-  const dx = xz[2 * k + 2] - xz[2 * k]
-  const dz = xz[2 * k + 3] - xz[2 * k + 1]
-  return { x: xz[2 * k] + f * dx, z: xz[2 * k + 1] + f * dz, h: Math.atan2(dx, dz) }
-}
-
-/** Pose lajur (kiri arah tempuh, lihat laneOffset) di jalan rec pada s, untuk arah tempuh dir. */
-function lanePoint(rec, s, dir) {
-  const c = pointOn(rec, s)
-  const h = wrapAngle(c.h + (dir === -1 ? Math.PI : 0))
-  const off = laneOffset(rec)
-  return { x: c.x + Math.cos(h) * off, z: c.z - Math.sin(h) * off, h }
-}
-
 /** pathsTouch per pasangan lintasan; lintasan tidak berubah sesudah dibuat, jadi hasilnya bisa disimpan. */
 const touchCache = new WeakMap()
 function cachedTouch(a, b) {
   let row = touchCache.get(a)
   if (!row) touchCache.set(a, (row = new WeakMap()))
-  if (!row.has(b)) row.set(b, pathsTouch(a, b, CAR.length / 2 + CONFLICT_MARGIN_M, CAR.width / 2 + CONFLICT_MARGIN_M))
+  if (!row.has(b)) row.set(b, pathsTouch(a, b, CONFLICT_HL, CONFLICT_HW))
   return row.get(b)
 }
 
@@ -400,39 +383,28 @@ export class MapTraffic {
     // Kurva berhenti kalau harus memberi jalan, atau kalau pilihan sudah dibuat dan tidak ada lanjutan;
     // simpul yang masih lebih jauh dari CHOOSE_M belum dipilih, jadi mobil tetap jelajah (tanpa rem sesaat
     // di jalan 13 m/s).
+    // RR-M2: kecepatan belok dicapai di awal lintasan belok, rIn sebelum simpul.
     const limit = car.next && !wait
-      ? approachSpeed(turnSpeed(car.next.turn, car.cruise), d)
+      ? approachSpeed(turnSpeed(car.next.turn, car.cruise), d - (car.next.corner?.rIn ?? 0))
       : d > CHOOSE_M ? Infinity : approachSpeed(0, d - (wait ? car.next.stopM : END_STOP_M))
     return { target: Math.min(car.cruise, limit), d, wait }
   }
 
-  /** Opsi acak di simpul itu, tanpa lengan balik (R5); null kalau tidak ada lanjutan. */
+  /** Opsi acak dari aiOptions di simpul itu (R5, R21, R22); null kalau tidak ada lanjutan. */
   #choose(car, st, node) {
-    const opts = this.graph.options(car.pos, node.nodeId).filter((o) => !isReversal(car.pos, o))
+    const opts = aiOptions(this.graph, car.pos, node.nodeId)
     if (opts.length === 0) return null
     const o = opts[Math.min(opts.length - 1, Math.floor(this.rng() * opts.length))]
     const ahead = pointOn(st.road, node.s - car.pos.dir * ARRIVAL_PROBE_M)
     const approachH = wrapAngle(ahead.h + (car.pos.dir === -1 ? Math.PI : 0))
-    const widest = Math.max(...opts.map((a) => this.graph.road(a.tileKey, a.road)?.width ?? 0))
-    const stopM = yieldStopM(widest)
+    const stopM = stopLine(this.graph, car.pos, node)
     const d = (node.s - car.pos.s) * car.pos.dir
-    const corner = this.#corner(car, st, { ...o, at: node.s }, Math.min(stopM, d), stopM)
+    // R25: lintasan ini dimulai paling awal di ujung lintasan belok simpul sebelumnya yang masih ditempuh.
+    const busy = st.corner ? st.corner.rOut - st.corner.past : 0
+    const rIn = clamp(Math.min(stopM, d - busy), 0, stopM)
+    const corner = buildCorner(this.graph, { rec: st.road, dir: car.pos.dir }, { ...o, at: node.s }, rIn, stopM)
     const arm = armOf(st.road, car.pos.dir)
     return { ...o, nodeId: node.nodeId, at: node.s, x: node.x, z: node.z, arms: node.arms, approachH, stopM, arm, corner }
-  }
-
-  /**
-   * Lintasan belok dari lajur masuk rIn m sebelum simpul ke lajur keluar rOut m sesudahnya (dijepit ke panjang
-   * jalan keluar). @returns {Corner|null}
-   */
-  #corner(car, st, o, rIn, rOutWanted) {
-    const exit = this.graph.road(o.tileKey, o.road)
-    if (!exit) return null
-    const rOut = Math.min(rOutWanted, o.dir === 1 ? exit.length - o.s : o.s)
-    if (rIn + rOut < MIN_CORNER_M) return null
-    const from = lanePoint(st.road, o.at - car.pos.dir * rIn, car.pos.dir)
-    const to = lanePoint(exit, o.s + o.dir * rOut, o.dir)
-    return { path: turnPath(from, to), rIn, rOut, exitStart: lanePoint(exit, o.s, o.dir) }
   }
 
   /**
@@ -443,7 +415,7 @@ export class MapTraffic {
    */
   #mustWait(car, st, d) {
     const n = car.next
-    if (!n || n.arms < 3 || !approaching(n, d) || committed(n, d)) return null
+    if (!n || n.arms < 3 || !approaching(n, d) || committed(n, d, car.v)) return null
     const rank = yieldRank(st.road.info.kind)
     const me = { id: car.id, rank, approachH: n.approachH, inside: false, waitedS: car.waitedS, turn: n.turn, arm: n.arm }
     const found = this.cars.filter((c) => c !== car).map((c) => this.#aiRival(c, n)).filter(Boolean)
@@ -464,7 +436,7 @@ export class MapTraffic {
     const cn = c.next
     if (cn && sameNode(cn, n)) {
       const d = (cn.at - c.pos.s) * c.pos.dir
-      const inside = committed(cn, d)
+      const inside = committed(cn, d, c.v)
       if (!approaching(cn, d) || (!inside && heldOff(cst))) return null
       const crosses = crossesPath(n.corner, cn.corner)
       const rank = yieldRank(cst.road.info.kind)
@@ -515,13 +487,40 @@ export class MapTraffic {
     return acc
   }
 
-  /** Maju ds meter: ambil lanjutan di simpul, jepit ke [0, length], lalu pindah petak kalau perlu. */
-  #advance(car, st, ds) {
+  /**
+   * Maju sejauh arc meter yang terlihat (RR-M2): di lintasan belok satu meter busur = roadPerArc meter jalan, di
+   * lajur lurus 1. Langkahnya dipotong di batas tiap bagian (awal belokan, simpul, ujung belokan).
+   */
+  #advance(car, st, arc) {
+    let left = arc
+    for (let i = 0; i < MAX_PIECES && left > 0 && car.v > 0; i++) {
+      const { scale, room } = this.#piece(car, st)
+      const ds = Math.min(left * scale, room)
+      this.#advanceRoad(car, st, ds)
+      left -= ds / scale
+    }
+  }
+
+  /**
+   * Bagian jalan tempat mobil berada: skala meter jalan per meter busur dan sisa meter jalan sampai batasnya.
+   * Urutannya sama dengan #activeCorner: belokan simpul depan, belokan simpul terakhir, lalu lajur lurus.
+   */
+  #piece(car, st) {
+    const c = car.next?.corner
+    const d = c ? (car.next.at - car.pos.s) * car.pos.dir : Infinity
+    if (c && d <= c.rIn + PIECE_EPS_M) return { scale: roadPerArc(c), room: Math.max(0, d) }
+    if (st.corner) return { scale: roadPerArc(st.corner), room: st.corner.rOut - st.corner.past }
+    return { scale: 1, room: c ? d - c.rIn : Infinity }
+  }
+
+  /** Maju ds meter jalan: ambil lanjutan di simpul, jepit ke [0, length], lalu pindah petak kalau perlu. */
+  #advanceRoad(car, st, ds) {
     const c = st.corner
-    if (c) st.corner = c.past + ds >= c.rOut ? null : { ...c, past: c.past + ds }
+    if (c) st.corner = c.past + ds >= c.rOut - PIECE_EPS_M ? null : { ...c, past: c.past + ds }
     const s = car.pos.s + car.pos.dir * ds
     const { next } = car
-    if (next && (s - next.at) * car.pos.dir >= 0 && this.#takeNext(car, st, next, Math.abs(s - next.at))) return
+    const over = next ? (s - next.at) * car.pos.dir : -Infinity
+    if (over >= -PIECE_EPS_M && this.#takeNext(car, st, next, Math.max(0, over))) return
     const held = clamp(s, 0, st.road.length)
     if (held !== s) car.v = 0
     car.pos = { ...car.pos, s: held }

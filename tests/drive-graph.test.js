@@ -284,6 +284,65 @@ test('options on an unindexed tile are empty and nextNode is null', () => {
   assert.deepEqual(graph.options(pos, 'bukan-simpul'), [], 'simpul tak dikenal')
 })
 
+// --- Lengan simpul dan potongan jalan (Task 4 fix 2, R22 dan R23) --------------------
+
+test('nodeArms lists every arm leaving the node with its heading', () => {
+  const { graph, pos, node } = approachCross(TWO_WAY_A)
+  const a = roadIndex(TWO_WAY_A, ID_A)
+  const b = roadIndex(TWO_WAY_A, ID_B)
+  const arms = graph.nodeArms(KEY_A, node.nodeId)
+  const key = (x) => `${x.road}:${x.dir}`
+  assert.deepEqual(arms.map(key).sort(), [`${a}:-1`, `${a}:1`, `${b}:-1`, `${b}:1`].sort())
+  const sOnB = graph.nextNode({ tileKey: KEY_A, road: b, dir: 1, s: 0 }).s
+  for (const arm of arms) {
+    assert.equal(arm.tileKey, KEY_A)
+    assert.equal(arm.s, arm.road === a ? node.s : sOnB, `s lengan ${key(arm)} = s simpul di jalannya`)
+  }
+  // Menuju timur (A +1) h = π/2; barat −π/2; B +1 menuju selatan (+z) h = 0; B −1 utara h = π.
+  near(arms.find((x) => x.road === a && x.dir === 1).h, Math.PI / 2, 0.02, 'A ke timur')
+  near(Math.abs(arms.find((x) => x.road === a && x.dir === -1).h), Math.PI / 2, 0.02, 'A ke barat')
+  near(arms.find((x) => x.road === a && x.dir === -1).h, -Math.PI / 2, 0.02, 'A ke barat bertanda −')
+  near(arms.find((x) => x.road === b && x.dir === 1).h, 0, 0.02, 'B ke selatan')
+  near(Math.abs(arms.find((x) => x.road === b && x.dir === -1).h), Math.PI, 0.02, 'B ke utara')
+  const options = graph.options(pos, node.nodeId)
+  for (const o of options) {
+    assert.ok(arms.some((x) => x.road === o.road && x.dir === o.dir && x.s === o.s), 'tiap opsi adalah lengan simpul')
+  }
+})
+
+test('nodeArms of a one-way crossing still lists both arms of the one-way; a dead end has one arm', () => {
+  const { graph, node } = approachCross(ONE_WAY_A)
+  assert.equal(graph.nodeArms(KEY_A, node.nodeId).length, 4, 'lengan geometris, tanpa saring oneway')
+  const { world, graph: g2 } = indexedGraph(TWO_WAY_A)
+  const end = g2.nextNode({ tileKey: KEY_A, road: roadIndex(TWO_WAY_A, ID_A), dir: -1, s: sOnA(world, g2, 0.5) })
+  assert.deepEqual(g2.nodeArms(KEY_A, end.nodeId).map((x) => x.dir), [1], 'ujung buntu: satu lengan ke timur')
+})
+
+test('nodeArms is empty for an unknown node or an unindexed tile', () => {
+  const { graph } = indexedGraph(TWO_WAY_A)
+  assert.deepEqual(graph.nodeArms(KEY_A, 'bukan-simpul'), [])
+  assert.deepEqual(new DriveGraph(worldWith(TWO_WAY_A)).nodeArms(KEY_A, '0:0'), [])
+})
+
+test('pieceEnds gives the node behind (or at) pos and the next node strictly ahead', () => {
+  const { world, graph } = indexedGraph(TWO_WAY_A)
+  const r = roadIndex(TWO_WAY_A, ID_A)
+  const at = (fx, dir) => ({ tileKey: KEY_A, road: r, dir, s: sOnA(world, graph, fx) })
+  const cross = graph.nextNode(at(0.5, 1))
+  const west = graph.nextNode(at(0.5, -1))
+  const mid = graph.pieceEnds(at(0.5, 1))
+  assert.deepEqual([mid.behind?.nodeId, mid.ahead?.nodeId], [west.nodeId, cross.nodeId], 'menuju timur')
+  assert.deepEqual([mid.behind.s, mid.ahead.s], [west.s, cross.s])
+  const back = graph.pieceEnds(at(0.5, -1))
+  assert.deepEqual([back.behind?.nodeId, back.ahead?.nodeId], [cross.nodeId, west.nodeId], 'menuju barat')
+  const onCross = graph.pieceEnds({ tileKey: KEY_A, road: r, dir: 1, s: cross.s })
+  assert.equal(onCross.behind.nodeId, cross.nodeId, 'tepat di simpul: simpul itu di belakang')
+  assert.equal(onCross.ahead, null, 'ke timur hanya ujung potong margin')
+  const onCrossWest = graph.pieceEnds({ tileKey: KEY_A, road: r, dir: -1, s: cross.s })
+  assert.deepEqual([onCrossWest.behind.nodeId, onCrossWest.ahead.nodeId], [cross.nodeId, west.nodeId])
+  assert.deepEqual(graph.pieceEnds({ tileKey: 'z/0/0', road: 0, dir: 1, s: 0 }), { behind: null, ahead: null }, 'tak terindeks')
+})
+
 // --- Pindah petak ------------------------------------------------------------------
 
 /** Posisi di jalan A petak A yang titik garis tengahnya `inside` meter di dalam petak B. */
