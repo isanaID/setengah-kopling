@@ -32,7 +32,7 @@ Semua verifikasi browser: serve repo dengan `bunx serve`, buka menu → Buka pet
 
 - [ ] `MUST` **Tidak saling tembus**: Mobil AI tidak saling tumpang, termasuk di simpang
   - **Verify:** 60 s sampel tiap frame-ish (100 ms)
-  - **Expected:** jarak pusat antarmobil selalu > 2 m
+  - **Expected:** kotak berarah tiap pasang mobil (4,3 × 1,8 m) tidak pernah beririsan; termasuk mobil yang berbelok di simpang
   - **Playwright:** yes
 
 - [ ] `MUST` **Memberi jalan di simpang**: Di simpang, mobil di jalan kelas lebih kecil berhenti untuk mobil di jalan lebih besar; sesama kelas, untuk yang dari kanan
