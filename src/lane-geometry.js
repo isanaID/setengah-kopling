@@ -16,6 +16,10 @@ export const CONFLICT_HL = CAR.length / 2 + CONFLICT_MARGIN_M
 export const CONFLICT_HW = CAR.width / 2 + CONFLICT_MARGIN_M
 /** Lintasan belok yang lebih pendek dari ini (m, garis masuk + keluar) tidak dibuat. */
 const MIN_CORNER_M = 0.1
+/** R27: arah pose lajur = tali busur garis tengah sepanjang satu mobil, setengahnya di tiap sisi s (m). */
+const CHORD_HALF_M = CAR.length / 2
+/** Tali busur yang lebih pendek dari ini (m, jalan nyaris tanpa panjang) memakai arah segmen. */
+const MIN_CHORD_M = 1e-6
 
 const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi)
@@ -42,9 +46,32 @@ export function pointOn(rec, s) {
   return { x: xz[2 * k] + f * dx, z: xz[2 * k + 1] + f * dz, h: Math.atan2(dx, dz) }
 }
 
-/** Pose lajur (kiri arah tempuh, lihat laneOffset) di jalan rec pada s, untuk arah tempuh dir. */
+/**
+ * Garis tengah yang dihaluskan (R27) di s, dari tiga titik polyline a = s − w, c = s, b = s + w; w = CHORD_HALF_M
+ * dipersempit simetris di dekat ujung jalan. Arahnya arah tali busur a→b. Titiknya rata-rata berbobot ¼-½-¼,
+ * yaitu setengah jalan antara c dan tengah tali busur. Di ruas lurus sama persis dengan pointOn; di titik patah
+ * keduanya berubah kontinu.
+ * Kenapa setengah jalan (terukur di patahan 30°, jalan 4,5 m, celah lajur 0,225 m per sisi): dengan titik c ujung
+ * mobil di sisi dalam patahan melewati garis tengah ±0,35 m; dengan tengah tali busur badan mobil di sisi luar yang
+ * melewatinya. Keduanya menyentuh mobil lawan arah; titik tengah di antaranya tidak, sampai patahan ±45°.
+ */
+function smoothedCentre(rec, s) {
+  const t = clamp(s, 0, rec.length)
+  const w = Math.min(CHORD_HALF_M, t, rec.length - t)
+  const a = pointOn(rec, t - w)
+  const b = pointOn(rec, t + w)
+  const c = pointOn(rec, t)
+  if (Math.hypot(b.x - a.x, b.z - a.z) <= MIN_CHORD_M) return c
+  return { x: (a.x + 2 * c.x + b.x) / 4, z: (a.z + 2 * c.z + b.z) / 4, h: Math.atan2(b.x - a.x, b.z - a.z) }
+}
+
+/**
+ * Pose lajur (kiri arah tempuh, lihat laneOffset) di jalan rec pada s, untuk arah tempuh dir. R27: diukur dari
+ * garis tengah yang dihaluskan sepanjang satu mobil (smoothedCentre), geser lajurnya tegak lurus arah tali busur,
+ * jadi pose tidak melompat di titik patah polyline. Tiga pencarian biner per panggilan: murah tiap mobil tiap frame.
+ */
 export function lanePoint(rec, s, dir) {
-  const c = pointOn(rec, s)
+  const c = smoothedCentre(rec, s)
   const h = wrapAngle(c.h + (dir === -1 ? Math.PI : 0))
   const off = laneOffset(rec)
   return { x: c.x + Math.cos(h) * off, z: c.z - Math.sin(h) * off, h }

@@ -7,8 +7,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { aiForbidden } from '../src/map-traffic.js'
 import {
-  CROSS, ID_A, ID_B, KEY_A, TWO_WAY_A, beforeNode, indexedGraph, lonLatIn, roadIndex, run, tileOf,
-  trafficOn, way, wayA, wayB, wrap,
+  CROSS, ID_A, ID_B, KEY_A, KEY_B, ROAD_A, STEP, FAR, TWO_WAY_A, beforeNode, indexedGraph, lonLatIn, roadIndex, run,
+  tileOf, trafficOn, way, wayA, wayB, wrap,
 } from './map-traffic-fixture.js'
 
 const ID_C = 1004
@@ -141,4 +141,35 @@ test('R22: a car never takes an option onto an arm that meets another at 13.5°;
 test('aiForbidden is false on a road the graph has not indexed', () => {
   const { graph } = indexedGraph(TWO_WAY_A)
   assert.equal(aiForbidden(graph, { tileKey: 'z/9/9', road: 0, dir: 1, s: 0 }), false)
+})
+
+// --- R32: pindah petak ke potongan terlarang = ujung buntu ------------------------------------
+// Jalan A berlanjut ke petak B; di B (fx 0,5) jalan C residential bertemu A pada 13,5°, jadi potongan A di petak B
+// dari tepi petak sampai simpul itu lengan tajam (R22) dan terlarang. Petak A tidak mengenal simpul itu (jauh di
+// luar marginnya), jadi bagi petak A jalannya bebas sampai ujung margin.
+test('R32: a car is not handed over onto a forbidden piece of the neighbour tile; it stops before the margin end', () => {
+  const B_MID = lonLatIn(KEY_B, 0.5, 0.5)
+  const a = way(ID_A, { highway: 'residential' }, [ROAD_A[0], ROAD_A[1], CROSS, B_MID, ROAD_A[3]])
+  const c = way(ID_C, { highway: 'residential' }, [lonLatIn(KEY_B, 0.25, 0.5 - 0.25 * Math.tan((13.5 * Math.PI) / 180)), B_MID])
+  const tileA = tileOf(KEY_A, [a, wayB()])
+  const tileB = tileOf(KEY_B, [a, c])
+  const { graph } = indexedGraph(tileA, tileB)
+  const roadA = roadIndex(tileA, ID_A)
+  const recA = graph.road(KEY_A, roadA)
+  const start = { tileKey: KEY_A, road: roadA, dir: 1, s: beforeNode(graph, tileA, ID_A, 1, 20).node.s + 40 }
+  const over = graph.handover({ ...start, s: recA.length })
+  assert.ok(over && over.tileKey === KEY_B, 'fixture: ujung margin A ada di petak B')
+  assert.equal(aiForbidden(graph, over), true, 'fixture: potongan A di petak B terlarang')
+  assert.equal(aiForbidden(graph, start), false, 'fixture: posisi awal boleh')
+  const traffic = trafficOn(graph)
+  const car = traffic.addCar(start)
+  const forbiddenAt = []
+  for (let t = 0; t < 60; t += STEP) {
+    traffic.update(STEP, FAR, FAR)
+    if (aiForbidden(graph, car.pos)) forbiddenAt.push({ t: +t.toFixed(2), tileKey: car.pos.tileKey })
+  }
+  assert.deepEqual(forbiddenAt.slice(0, 3), [], 'tidak pernah di potongan terlarang')
+  assert.equal(car.v, 0, 'berhenti')
+  assert.equal(car.pos.tileKey, KEY_A, 'tetap di jalan petak A')
+  assert.ok(car.pos.s < recA.length, `berhenti sebelum ujung margin (${recA.length - car.pos.s} m)`)
 })

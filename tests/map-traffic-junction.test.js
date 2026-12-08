@@ -414,3 +414,28 @@ test('a player inside the junction holds the car even while driving away from th
   const n = t2.addCar(n0.pos)
   assert.ok(runChecked(t2, 10, { player: outside, until: () => n.pos.s > node.s }) !== null, 'kontrol: 10 m, menjauh, tidak ditunggu')
 })
+
+// Mobil yang sudah lewat pusat simpang tetapi masih di lintasan keluarnya tetap "di dalam" bagi mobil lain yang
+// bertanya di simpang itu. Uji perilaku memberi jalan saja tidak menangkapnya di sini: mobil B memberi jalan pada
+// A juga karena A datang dari kanannya. Jadi yang diperiksa langsung isi pesaing yang diterima mustYield.
+test('a car still on its exit path through the junction is passed to mustYield as inside', () => {
+  const { graph } = indexedGraph(TWO_WAY_A)
+  const roadA = roadIndex(TWO_WAY_A, ID_A)
+  const seen = []
+  let east = null
+  const rules = {
+    mustYield: (me, rivals) => {
+      const a = rivals.find((r) => r.id === east?.id)
+      if (me.id !== east?.id && a) seen.push({ past: east.pos.road !== roadA, inside: a.inside })
+      return mustYield(me, rivals)
+    },
+  }
+  const traffic = trafficOn(graph, { rules, rng: () => 0.5 })
+  east = traffic.addCar(beforeNode(graph, TWO_WAY_A, ID_A, 1, 8).pos)
+  east.v = 8
+  traffic.addCar(beforeNode(graph, TWO_WAY_A, ID_B, 1, 14).pos)
+  for (let t = 0; t < 4; t += STEP) traffic.update(STEP, FAR, FAR)
+  const past = seen.filter((s) => s.past)
+  assert.ok(past.length > 0, 'B bertanya selagi A di lintasan keluarnya')
+  assert.deepEqual(past.filter((s) => !s.inside), [], 'A di dalam simpang sampai lintasan keluarnya selesai')
+})

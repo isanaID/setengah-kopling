@@ -202,6 +202,32 @@ test('no rivals, no yield', () => {
   assert.equal(mustYield(ai(1, 'zNeg', { waitedS: 9 }), []), false)
 })
 
+// Fix round 3 (R30): mobil yang tiba sudah berkomitmen tanpa pernah bertanya (late) tetap bertanya. Pesaingnya
+// menganggapnya di dalam zona, jadi ia hanya memberi jalan kepada yang di dalam zona, dan dari dua mobil late yang
+// sama-sama di dalam, id terkecil jalan (tanpa itu keduanya berhenti di dalam simpang selamanya).
+test('R30: a late car ignores a rival that is only approaching, even one with priority', () => {
+  const me = ai(3, 'zNeg', { late: true })
+  assert.equal(mustYield(me, [ai(2, 'xNeg')]), false, 'dari kanan, belum di dalam')
+  assert.equal(mustYield(me, [ai(2, 'xPos', { rank: yieldRank('primary') })]), false, 'jalan lebih besar, belum di dalam')
+  assert.equal(mustYield({ ...me, late: false }, [ai(2, 'xNeg')]), true, 'kontrol: tanpa late, yang dari kanan didahulukan')
+})
+
+test('R30: a late car yields to an inside AI car whose path crosses its own, and to an inside player', () => {
+  const me = ai(3, 'zNeg', { late: true })
+  assert.equal(mustYield(me, [ai(2, 'xPos', { inside: true, crosses: true })]), true, 'AI di dalam, memotong')
+  assert.equal(mustYield(me, [ai(2, 'xPos', { inside: true, crosses: false })]), false, 'AI di dalam, tidak memotong')
+  assert.equal(mustYield(me, [player('xPos', { inside: true })]), true, 'pemain di dalam')
+  assert.equal(mustYield(me, [player('xPos', { speed: 5 })]), false, 'pemain bergerak di lengan, belum di dalam')
+})
+
+test('R30: of two late cars inside each other\'s zone the smaller id goes, the bigger one yields', () => {
+  const small = ai(2, 'xPos', { inside: true, crosses: true, late: true })
+  const big = ai(5, 'zNeg', { inside: true, crosses: true, late: true })
+  assert.equal(mustYield({ ...big, inside: false }, [small]), true, 'id 5 menunggu id 2')
+  assert.equal(mustYield({ ...small, inside: false }, [big]), false, 'id 2 jalan')
+  assert.equal(mustYield({ ...small, inside: false }, [{ ...big, late: false }]), true, 'id 2 menunggu yang di dalam dan tidak late')
+})
+
 function near(actual, expected, msg, tol = 1e-12) {
   assert.ok(Math.abs(actual - expected) <= tol, `${msg}: ${actual} vs ${expected}`)
 }

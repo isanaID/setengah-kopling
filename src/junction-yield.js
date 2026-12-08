@@ -11,6 +11,9 @@
 // 4. Jalan berkelas lebih besar didahulukan (R11: ROAD_WIDTH kelas OSM); sesama kelas, yang datang dari kanan.
 // 5. R17 (sesama kelas, lalu lintas kiri): yang belok kanan memotong lajur lawan dari depan, jadi ia menunggu
 //    lawan yang lurus atau belok kiri; dua yang sama-sama belok kanan: id terkecil jalan.
+// R30 (late): mobil yang sudah berkomitmen (tidak bisa berhenti sebelum garis) tanpa pernah bertanya di simpul ini
+// tetap bertanya. Pesaingnya menganggapnya di dalam zona, jadi ia hanya menunggu yang di dalam zona (AI yang
+// lintasannya memotong, pemain di dalam); dari dua mobil late yang saling di dalam, id terkecil jalan.
 // Arah: maju = (sin h, cos h), kiri = (cos h, −sin h). Lawan dari kanan: sin(lawan.h − kita.h) > sin 30°.
 // turn: beda arah keluar − arah datang, + = kiri (drive-graph.js); tanpa turn dianggap lurus.
 import { ROAD_WIDTH } from '../vendor/peta-inti/roads.js'
@@ -54,7 +57,8 @@ const isDeadlock = (me, rivals) =>
   me.waitedS > YIELD.deadlockS && rivals.every((r) => r.waitedS > YIELD.deadlockS)
 
 /**
- * @typedef {{id: number, rank: number, approachH: number, inside: boolean, waitedS: number, turn?: number}} YieldCar
+ * @typedef {{id: number, rank: number, approachH: number, inside: boolean, waitedS: number, turn?: number,
+ *   late?: boolean}} YieldCar late: berkomitmen tanpa pernah bertanya di simpul ini (R30)
  * @typedef {YieldCar & {isPlayer: boolean, speed: number, crosses?: boolean}} YieldRival
  * @param {YieldCar} me mobil AI yang mendekati simpul
  * @param {YieldRival[]} rivals semua yang ada di zona simpang atau ≤ nearM di lengan lain (tanpa me)
@@ -63,6 +67,7 @@ const isDeadlock = (me, rivals) =>
 export function mustYield(me, rivals) {
   if (me.inside) return false
   const counted = rivals.filter(relevant)
+  if (me.late) return counted.some((r) => r.inside && !(r.late && r.id > me.id))
   if (counted.some((r) => r.inside || r.isPlayer)) return true
   if (counted.length === 0) return false
   if (isDeadlock(me, counted)) return counted.some((r) => r.id < me.id && crosses(r))
