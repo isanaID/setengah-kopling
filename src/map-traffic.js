@@ -10,9 +10,16 @@
 //   ujungnya; tidak pernah galat.
 // - Jaga jarak: kerucut traffic.js (FOLLOW) dengan pemain (arah apa pun) dan AI lain sebagai penghalang,
 //   kecuali AI yang berpapasan di lajur seberang (R6).
-// Aturan memberi jalan (Task 4) dan muncul/hilang (Task 5) disuntikkan lewat `rules`.
+// - Memberi jalan (Task 4, spec §5.3): di simpul ≥ 3 lengan (R13) mobil bertanya rules.mustYield (bawaan
+//   junction-yield.js) dan berhenti di garis kalau harus menunggu. Garis = END_STOP_M, atau lebih jauh supaya
+//   moncong tetap di luar badan jalan terlebar yang bertemu di simpul itu (yieldStopM). Mobil AI bertanya dan
+//   dihitung pesaing sejak YIELD.nearM sebelum garisnya sampai melewati garis itu (lalu di dalam zona).
+//   Pesaing: mobil terdepan tiap lengan lain, mobil yang sudah di dalam zona, dan pemain ≤ nearM dari pusat
+//   simpul. Simpul dicocokkan lewat posisi sesi (≤ SAME_NODE_M), bukan nodeId yang per petak.
+// Aturan memberi jalan dan muncul/hilang (Task 5) disuntikkan lewat `rules`.
 // Arah: maju = (sin h, cos h), kiri = (cos h, −sin h); turn + = belok kiri (drive-graph.js).
 import { CAR } from './car.js'
+import { YIELD, mustYield, yieldRank } from './junction-yield.js'
 
 /** Kecepatan jelajah per kelas jalan (m/s, usulan spec §5.2); kelas lain memakai default. */
 export const CRUISE_MS = Object.freeze({
@@ -48,9 +55,24 @@ const END_STOP_M = 3
 const ONCOMING_RAD = Math.PI / 6
 /** Jarak tempuh untuk melebur pose lama ke lajur jalan baru sesudah simpul (m). */
 const LANE_BLEND_M = 8
+/** Jarak bebas antara moncong mobil yang menunggu dan tepi jalan yang dipotongnya (m). */
+const YIELD_CLEAR_M = 0.5
+/**
+ * Lebih dari ini lewat garis berhenti, mobil sudah berkomitmen: tidak bertanya lagi dan dihitung di dalam
+ * zona simpang. Mobil yang berhenti di garis (bisa melewatinya beberapa mm) tetap di luar (m).
+ */
+const LINE_SLACK_M = 0.5
+/** Dua salinan simpul (petak berbeda) dianggap simpul yang sama kalau sedekat ini di frame sesi (m). */
+const SAME_NODE_M = 0.5
+/** Pesaing yang arah datangnya berbeda kurang dari ini (rad, 30°) ada di lengan yang sama. */
+const SAME_ARM_RAD = Math.PI / 6
+/** Arah datang diambil dari segmen yang berakhir di simpul: titik sejauh ini sebelum simpul (m). */
+const ARRIVAL_PROBE_M = 0.01
+/** id pemain sebagai pesaing (id mobil AI mulai dari 1). */
+const PLAYER_ID = -1
 
 const DEFAULT_RULES = Object.freeze({
-  mustYield: () => false,
+  mustYield,
   spawnPoint: () => null,
   shouldDespawn: () => false,
   scatter: () => [],
@@ -65,6 +87,33 @@ const turnSpeed = (turn, cruise) => Math.max(MIN_TURN_MS, cruise * (1 - Math.abs
 const approachSpeed = (vAt, d) => Math.sqrt(vAt * vAt + 2 * PLAN_DECEL_MS2 * Math.max(0, d))
 /** R5: lengan yang membalik ke jalan asal (jalan sama, arah dibalik). */
 const isReversal = (pos, o) => o.tileKey === pos.tileKey && o.road === pos.road && o.dir === -pos.dir
+/** Garis berhenti memberi jalan (m sebelum pusat simpul, untuk pusat mobil): moncong di luar jalan terlebar. */
+const yieldStopM = (widestM) => Math.max(END_STOP_M, widestM / 2 + CAR.length / 2 + YIELD_CLEAR_M)
+/** Sudah lewat garis berhenti lanjutan n sejauh d sebelum simpul: berkomitmen, di dalam zona. */
+const committed = (n, d) => d < n.stopM - LINE_SLACK_M
+/**
+ * Mendekati simpul lanjutan n: ≤ nearM sebelum garis berhentinya. Diukur dari garis, bukan pusat simpul,
+ * supaya sisa jarak untuk berhenti tidak menyusut di simpang jalan lebar.
+ */
+const approaching = (n, d) => d - n.stopM <= YIELD.nearM
+const sameNode = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) <= SAME_NODE_M
+const sameArm = (a, b) => Math.abs(wrapAngle(a.approachH - b.approachH)) < SAME_ARM_RAD
+/** waitedS: bertambah selama menunggu dalam keadaan diam, tetap saat jalan menuju garis, 0 di luar zona tanya. */
+const nextWaited = (car, wait, dt) => (wait === null ? 0 : wait && car.v < STOP_MS ? car.waitedS + dt : car.waitedS)
+
+/**
+ * Pesaing AI per lengan: lawan yang belum masuk zona dan datang dari lengan kita dibuang (antrean kita
+ * sendiri), dan dari tiap lengan lain hanya yang terdepan, supaya mobil yang terkunci di belakang antrean
+ * tidak ikut menentukan pemecah deadlock. Yang sudah di dalam zona selalu ikut.
+ */
+function frontPerArm(me, found) {
+  const kept = []
+  for (const f of [...found].sort((a, b) => a.d - b.d)) {
+    const queued = !f.rival.inside && (sameArm(f.rival, me) || kept.some((k) => !k.inside && sameArm(k, f.rival)))
+    if (!queued) kept.push(f.rival)
+  }
+  return kept
+}
 
 /** Titik garis tengah DriveRoad yang dipegang mobil (salinan DriveGraph.pointAt, tanpa indeks petak). */
 function pointOn(rec, s) {
@@ -117,8 +166,10 @@ function followLimit(car, obstacles) {
 
 /**
  * @typedef {{tileKey: string, road: number, dir: 1|-1, s: number}} DrivePos
- * @typedef {{tileKey: string, road: number, dir: 1|-1, s: number, turn: number, nodeId: string, at: number}} MapNext
- *   opsi DriveGraph.options ditambah simpulnya: nodeId dan at (s simpul di jalan sekarang).
+ * @typedef {{tileKey: string, road: number, dir: 1|-1, s: number, turn: number, nodeId: string, at: number,
+ *   x: number, z: number, arms: number, approachH: number, stopM: number}} MapNext
+ *   opsi DriveGraph.options ditambah simpulnya: nodeId, at (s simpul di jalan sekarang), posisi sesi x, z,
+ *   jumlah lengan, arah datang menuju simpul, dan garis berhenti memberi jalan.
  * @typedef {{id: number, pos: DrivePos, x: number, z: number, h: number, y: number, pitch: number,
  *   roll: number, v: number, cruise: number, lamps: {braking: boolean, left: boolean, right: boolean},
  *   next: MapNext|null, stillS: number, waitedS: number}} MapCar
@@ -126,9 +177,11 @@ function followLimit(car, obstacles) {
  */
 
 export class MapTraffic {
-  /** Per mobil: DriveRoad yang dipegang dan peleburan lajur yang sedang berjalan. */
+  /** Per mobil: DriveRoad yang dipegang, peleburan lajur, dan simpul terakhir yang dilewati (passed). */
   #state = new WeakMap()
   #nextId = 1
+  /** Pemain frame ini, untuk pesaing di simpang. */
+  #player = null
 
   /**
    * @param {{graph: import('./drive-graph.js').DriveGraph, ground: Ground, rules?: object, rng?: () => number}} opts
@@ -175,6 +228,7 @@ export class MapTraffic {
    */
   update(dt, player, view) {
     this.time += dt
+    this.#player = player
     const obstacles = this.cars.map((c) => ({ x: c.x, z: c.z, h: c.h, ref: c, isAi: true }))
     obstacles.push({ x: player.x, z: player.z, h: player.h, ref: player, isAi: false })
     for (const car of this.cars) this.#step(car, dt, obstacles)
@@ -192,6 +246,7 @@ export class MapTraffic {
     this.#place(car)
     this.#setLamps(car, acc, plan)
     car.stillS = car.v < STOP_MS ? car.stillS + dt : 0
+    car.waitedS = nextWaited(car, plan.wait, dt)
   }
 
   /** Mengambil DriveRoad terbaru dari indeks; false kalau petaknya tak terindeks atau jalannya lain. */
@@ -208,28 +263,77 @@ export class MapTraffic {
     // simpul itu begitu jaraknya < 0,5 m (NODE_AHEAD_M di drive-graph.js).
     const kept = live && car.next && (car.next.at - car.pos.s) * car.pos.dir >= 0
     const node = kept ? { nodeId: car.next.nodeId, s: car.next.at } : live ? this.graph.nextNode(car.pos) : null
-    if (node) return this.#nodePlan(car, node)
+    if (node) return this.#nodePlan(car, st, node)
     car.next = null
-    return this.#endPlan(car, st, live)
+    return { ...this.#endPlan(car, st, live), wait: null }
   }
 
-  #nodePlan(car, node) {
+  /** @returns {{target: number, d: number, wait: boolean|null}} wait null = di luar zona tanya memberi jalan */
+  #nodePlan(car, st, node) {
     const d = (node.s - car.pos.s) * car.pos.dir
-    if (car.next?.nodeId !== node.nodeId) car.next = d <= CHOOSE_M ? this.#choose(car, node) : null
-    // Kurva berhenti hanya kalau pilihan sudah dibuat dan tidak ada lanjutan; simpul yang masih lebih jauh
-    // dari CHOOSE_M belum dipilih, jadi mobil tetap jelajah (tanpa rem sesaat di jalan 13 m/s).
-    const limit = car.next
+    if (car.next?.nodeId !== node.nodeId) car.next = d <= CHOOSE_M ? this.#choose(car, st, node) : null
+    const wait = this.#mustWait(car, st, d)
+    // Kurva berhenti kalau harus memberi jalan, atau kalau pilihan sudah dibuat dan tidak ada lanjutan;
+    // simpul yang masih lebih jauh dari CHOOSE_M belum dipilih, jadi mobil tetap jelajah (tanpa rem sesaat
+    // di jalan 13 m/s).
+    const limit = car.next && !wait
       ? approachSpeed(turnSpeed(car.next.turn, car.cruise), d)
-      : d > CHOOSE_M ? Infinity : approachSpeed(0, d - END_STOP_M)
-    return { target: Math.min(car.cruise, limit), d }
+      : d > CHOOSE_M ? Infinity : approachSpeed(0, d - (wait ? car.next.stopM : END_STOP_M))
+    return { target: Math.min(car.cruise, limit), d, wait }
   }
 
   /** Opsi acak di simpul itu, tanpa lengan balik (R5); null kalau tidak ada lanjutan. */
-  #choose(car, node) {
+  #choose(car, st, node) {
     const opts = this.graph.options(car.pos, node.nodeId).filter((o) => !isReversal(car.pos, o))
     if (opts.length === 0) return null
     const o = opts[Math.min(opts.length - 1, Math.floor(this.rng() * opts.length))]
-    return { ...o, nodeId: node.nodeId, at: node.s }
+    const ahead = pointOn(st.road, node.s - car.pos.dir * ARRIVAL_PROBE_M)
+    const approachH = wrapAngle(ahead.h + (car.pos.dir === -1 ? Math.PI : 0))
+    const widest = Math.max(...opts.map((a) => this.graph.road(a.tileKey, a.road)?.width ?? 0))
+    const stopM = yieldStopM(widest)
+    return { ...o, nodeId: node.nodeId, at: node.s, x: node.x, z: node.z, arms: node.arms, approachH, stopM }
+  }
+
+  /**
+   * rules.mustYield di simpang ≥ 3 lengan (R13), dari YIELD.nearM sebelum garis berhenti sampai melewatinya.
+   * @returns {boolean|null} null di luar zona tanya (tanpa lanjutan, < 3 lengan, terlalu jauh, sudah lewat garis)
+   */
+  #mustWait(car, st, d) {
+    const n = car.next
+    if (!n || n.arms < 3 || !approaching(n, d) || committed(n, d)) return null
+    const rank = yieldRank(st.road.info.kind)
+    const me = { id: car.id, rank, approachH: n.approachH, inside: false, waitedS: car.waitedS }
+    const found = this.cars.filter((c) => c !== car).map((c) => this.#aiRival(c, n)).filter(Boolean)
+    const rivals = frontPerArm(me, found)
+    const player = this.#playerRival(n)
+    return this.rules.mustYield(me, player ? [...rivals, player] : rivals)
+  }
+
+  /**
+   * Mobil AI c sebagai pesaing di simpul n: mendekati simpul yang sama (approaching; di dalam zona kalau sudah
+   * lewat garis berhentinya), atau sudah melewatinya dan masih ≤ insideM dari pusatnya. @returns {{rival, d}|null}
+   */
+  #aiRival(c, n) {
+    const base = { id: c.id, waitedS: c.waitedS, isPlayer: false, speed: c.v }
+    const cn = c.next
+    if (cn && sameNode(cn, n)) {
+      const d = (cn.at - c.pos.s) * c.pos.dir
+      if (!approaching(cn, d)) return null
+      const rank = yieldRank(this.#state.get(c).road.info.kind)
+      return { rival: { ...base, rank, approachH: cn.approachH, inside: committed(cn, d) }, d }
+    }
+    const past = this.#state.get(c).passed
+    if (!past || !sameNode(past, n) || Math.hypot(c.x - n.x, c.z - n.z) > YIELD.insideM) return null
+    return { rival: { ...base, rank: past.rank, approachH: past.approachH, inside: true }, d: 0 }
+  }
+
+  /** Pemain ≤ nearM dari pusat simpul; di dalam zona kalau ≤ insideM (R12). Tanpa kelas, tidak menunggu. */
+  #playerRival(n) {
+    const p = this.#player
+    const dist = p ? Math.hypot(p.x - n.x, p.z - n.z) : Infinity
+    if (dist > YIELD.nearM) return null
+    const inside = dist <= YIELD.insideM
+    return { id: PLAYER_ID, rank: 0, approachH: p.h, inside, waitedS: 0, isPlayer: true, speed: p.speed }
   }
 
   /** Tanpa simpul di depan: berhenti sebelum ujung, kecuali jalannya berlanjut di petak tetangga. */
@@ -272,6 +376,7 @@ export class MapTraffic {
   #takeNext(car, st, next, over) {
     const road = this.graph.road(next.tileKey, next.road)
     if (!road) return false
+    st.passed = { x: next.x, z: next.z, approachH: next.approachH, rank: yieldRank(st.road.info.kind) }
     car.pos = { tileKey: next.tileKey, road: next.road, dir: next.dir, s: clamp(next.s + next.dir * over, 0, road.length) }
     car.next = null
     car.cruise = cruiseFor(road)
