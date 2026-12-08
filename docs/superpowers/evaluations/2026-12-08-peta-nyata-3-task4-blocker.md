@@ -32,3 +32,12 @@ Fixture stress: 0 overlaps on all kinds except mergeLink (a link forbidden to AI
 ## Not done
 - No independent review of cbb95e1 yet.
 - Off-road on seed 1 is 0.17 points above baseline, cause not traced.
+
+## Independent review of cbb95e1 (task-4-rereview-3.md): REGRESSION FOUND, 1 Important, 4 Minor
+- Over 10 Dago seeds round 3 beats round 2: overlap pairs 90 → 39, cars still > 60 s 139 → 12, off-road ≈ 2.10 % (baseline 2.14 %; seed 1's 2.32 % is seed noise), per-frame cost 2.1 → 1.7 ms.
+- I1 (Important, regression): permanent jam at two 3-arm nodes 3.4 m apart. Two late cars each count as inside the other's node while on their exit turn; two-car replay locks in 35 of 201 timings (round 2: 9), 0 overlaps. Breaks "no permanent jam".
+- M1: the mergeLink jam needs an AI car on a forbidden link, so it is a probe artefact.
+- M2: R27 makes an inner-lane car at a kink look slow (2.9 m/s visible while v = 8 m/s).
+- M3: R30 deviation not listed: a late car yields only to cars already inside.
+- M4: correction to this file: the two "geometry limit" pairs are a missing give-way rule for oncoming cars at sharp kinks on narrow roads, not a physical limit.
+- Seen in both rounds (not regressions): a 16.8 m loop road traps cars, 31° merges overlap, turning cars jump 1–2.6 m when crossing a tile edge.
