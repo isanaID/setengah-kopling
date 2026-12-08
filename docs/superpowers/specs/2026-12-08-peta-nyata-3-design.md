@@ -99,7 +99,7 @@ lereng samping (R42), dan peringatan rem tangan yang menutupi dasbor di layar se
   - Antarpetak (keputusan controller sesudah builder check): ujung potong petak adalah titik
     interpolasi, bukan simpul OSM, jadi petak tetangga jarang punya titik yang sama. Karena itu mobil
     **pindah petak di dalam tumpang 20 m**, bukan di ujung jalan: begitu posisinya masuk kotak petak
-    tetangga (`tileKeyAt`), ia diproyeksikan ke jalan dengan `id` sama di petak itu yang berjarak ≤ 1 m,
+    tetangga (`tileKeyAt` titik garis tengah posisinya, bukan titik bergeser lajur), titik itu diproyeksikan ke jalan dengan `id` sama di petak itu yang berjarak ≤ 1 m,
     dengan arah sejajar (beda < 30°), lalu melanjutkan dari `s` hasil proyeksi. Tidak ada pasangan, atau
     petak tetangga belum dimuat/terindeks: tidak ada lanjutan.
   - Titik temu di margin muncul di dua petak dengan lengan yang mungkin berbeda; yang berlaku adalah
