@@ -5,6 +5,7 @@
 // Tanpa three.js: dimuat di Node (tests/render-split.test.js).
 import { roadQuery as roundaboutRoadQuery } from './world.js'
 import { heightAt as roundaboutHeightAt } from './hills.js'
+import { ASPHALT_LIFT } from './road-ribbon.js'
 
 /**
  * Kontrak dunia.
@@ -13,6 +14,10 @@ import { heightAt as roundaboutHeightAt } from './hills.js'
  * @property {(x: number, z: number) => {zone: string}} roadQuery
  * @property {(x: number, z: number) => number} heightAt tinggi tanah (m, y ke atas)
  * @property {boolean} hasIsland true kalau main.js harus mendorong mobil keluar dari pulau bundaran
+ * @property {boolean} [hasRoll] true kalau mobil miring mengikuti crossfall dan berdiri di aspal
+ *   (ASPHALT_LIFT di atas mesh tanah): dunia peta nyata. Opsional; bundaran tidak punya.
+ * @property {(x: number, z: number) => boolean} [hasGroundAt] true kalau tanah di titik itu dimuat
+ *   (heightAt bermakna). Opsional; dunia tanpa method ini dianggap selalu dimuat.
  */
 
 /** @type {Readonly<World>} */
@@ -36,6 +41,9 @@ function assertWorld(w) {
   if (typeof w.roadQuery !== 'function') throw new TypeError(`setWorld(${w.id}): roadQuery harus fungsi`)
   if (typeof w.heightAt !== 'function') throw new TypeError(`setWorld(${w.id}): heightAt harus fungsi`)
   if (typeof w.hasIsland !== 'boolean') throw new TypeError(`setWorld(${w.id}): hasIsland harus boolean`)
+  if (w.hasGroundAt !== undefined && typeof w.hasGroundAt !== 'function') {
+    throw new TypeError(`setWorld(${w.id}): hasGroundAt harus fungsi kalau ada`)
+  }
 }
 
 /** @param {World} w */
@@ -68,6 +76,17 @@ export function heightAt(x, z) {
 }
 
 /**
+ * true kalau tanah dunia aktif di (x, z) dimuat. Dunia tanpa hasGroundAt (bundaran) selalu true.
+ * Di peta nyata false untuk petak yang belum dimuat, sedang dimuat, atau gagal: heightAt di sana 0.
+ * @param {number} x
+ * @param {number} z
+ * @returns {boolean}
+ */
+export function hasGroundAt(x, z) {
+  return active.hasGroundAt === undefined || active.hasGroundAt(x, z) === true
+}
+
+/**
  * Pitch badan mobil dari tinggi dunia aktif di as depan dan belakang: rumus yang sama dengan
  * hills.pitchAt, sehingga di bundaran hasilnya identik bit demi bit.
  * @param {number} x
@@ -80,4 +99,38 @@ export function pitchAt(x, z, h, wheelbase) {
   const dx = (wheelbase / 2) * Math.sin(h)
   const dz = (wheelbase / 2) * Math.cos(h)
   return Math.atan2(heightAt(x + dx, z + dz) - heightAt(x - dx, z - dz), wheelbase)
+}
+
+/**
+ * true kalau dunia aktif memakai roll dan lift aspal (hanya tepat `true`, bukan nilai truthy lain).
+ * @returns {boolean}
+ */
+export function worldHasRoll() {
+  return active.hasRoll === true
+}
+
+/**
+ * Roll badan mobil dari tinggi dunia aktif di sisi kiri dan kanan, track meter terpisah.
+ * Rad, + = sisi kiri lebih tinggi; kiri dari heading h = (cos h, −sin h). Tepat 0 di dunia tanpa
+ * hasRoll, sehingga bundaran tidak berubah.
+ * @param {number} x
+ * @param {number} z
+ * @param {number} h heading (rad)
+ * @param {number} track jarak roda kiri-kanan (m)
+ * @returns {number}
+ */
+export function rollAt(x, z, h, track) {
+  if (!worldHasRoll()) return 0
+  const lx = (track / 2) * Math.cos(h)
+  const lz = -(track / 2) * Math.sin(h)
+  return Math.atan2(heightAt(x + lx, z + lz) - heightAt(x - lx, z - lz), track)
+}
+
+/**
+ * Tinggi titik kontak roda di atas heightAt (m): aspal peta nyata digambar ASPHALT_LIFT di atas
+ * mesh tanah, bundaran tidak.
+ * @returns {number}
+ */
+export function contactLift() {
+  return worldHasRoll() ? ASPHALT_LIFT : 0
 }

@@ -20,6 +20,7 @@ import { initMapMenu } from './map-menu.js';
 import { mapStore } from './map-store.js';
 import { withSamplePacks } from './sample-maps.js';
 import { createMapLauncher, createStartHold } from './map-session.js';
+import { createHandbrakeLatch } from './handbrake-latch.js';
 import { haltMessage, createPoseKeeper, simulateOrHalt } from './sim-halt.js';
 import { drawMinimap } from './minimap.js';
 import { createRouteHud } from './route-hud.js';
@@ -178,6 +179,7 @@ function driveMap(session) {
   indicator = null;
   clearWarn();
   routeHud.start(session);
+  handbrakeLatch.engage();   // the car is placed at A with the handbrake on (real maps only)
   showDriveHud();
 }
 
@@ -198,6 +200,17 @@ const maps = createMapLauncher({
 
 // A map reset far from A waits, car still at A, until A's tile is loaded again (map-session.js).
 const startHold = createStartHold();
+
+// Real maps: the handbrake is latched on whenever the car is placed at A (handbrake-latch.js).
+// The roundabout never engages it, and outside a map session the raw handbrake goes straight through.
+const handbrakeLatch = createHandbrakeLatch();
+
+/** Effective handbrake for this step: the latch on a real map, the raw input elsewhere. */
+function effectiveHandbrake(raw) {
+  if (!maps.session) return raw;
+  const kind = input.map.shifter?.handbrake?.kind === 'axis' ? 'axis' : 'button';
+  return handbrakeLatch.update(raw, kind);
+}
 
 /** Map edge guard for a step of dt s (map-edge.js): brake to rest before a tile that is not ready. */
 function mapEdge(dt) {
@@ -520,6 +533,19 @@ function setEngineBanner(engineOn) {
   el.setAttribute('aria-hidden', String(engineOn));
 }
 
+// "Handbrake latched" tag at A on a real map; touches the DOM only when the state flips. Like the
+// engine-off banner, it re-inserts its text when it turns on so the aria-live region announces it.
+// The text goes in after the tag is shown, because the tag is display: none while off.
+let handbrakeTagOn = false;
+function setHandbrakeTag(on) {
+  if (on === handbrakeTagOn) return;
+  handbrakeTagOn = on;
+  const el = $('handbrakeTag');
+  el.classList.toggle('on', on);
+  el.setAttribute('aria-hidden', String(!on));
+  if (on) el.replaceChildren(el.textContent);
+}
+
 // Clutch bar = how far the clutch is pressed: the pedal itself, or (auto clutch) 1 - engage
 function clutchBarLevel(clutch) { return clutchPedalLevel(clutch, car.drivetrain.engage); }
 
@@ -533,9 +559,10 @@ function renderDash(inp) {
   $('pC').style.height = (clutchBarLevel(inp.clutch) * 100) + '%';
   $('pB').style.height = (inp.brake * 100) + '%';
   $('pT').style.height = (inp.throttle * 100) + '%';
-  $('hbLamp').classList.toggle('on', !!inp.handbrake);   // Space, the shifter's P or the mapped button
+  $('hbLamp').classList.toggle('on', !!inp.handbrake || (Boolean(maps.session) && handbrakeLatch.latched));   // Space, P, the mapped button, or the start latch
   $('src').textContent = inp.source === 'pad' ? (ffb.connected ? 'G29 + FFB' : 'setir/gamepad') : 'keyboard';
   setEngineBanner(d.engineOn);
+  setHandbrakeTag(Boolean(maps.session) && handbrakeLatch.latched);
 }
 
 function renderHud(inp, dt, road) {
@@ -558,7 +585,7 @@ function simulate(inp, dt) {
   if (a.indLeft) { indicator = indicator === 'L' ? null : 'L'; indMaxSteer = 0; }
   if (a.indRight) { indicator = indicator === 'R' ? null : 'R'; indMaxSteer = 0; }
   if (a.reset) {
-    if (maps.session) startHold.reset(car, maps.session, resetCar); else resetCar(startPose(scn));
+    if (maps.session) { startHold.reset(car, maps.session, resetCar); handbrakeLatch.engage(); } else resetCar(startPose(scn));
     clearWarn();
     if (maps.session) routeHud.start(maps.session);
   }
@@ -571,16 +598,17 @@ function simulate(inp, dt) {
     if (indMaxSteer > 110 && inDir * settings.range / 2 < 20) indicator = null;
   }
 
+  const handbrake = effectiveHandbrake(inp.handbrake);
   const q = roadQuery(car.x, car.z);
   const edge = mapEdge(dt);   // null off the map
   const drag = Math.max(SURFACE_DRAG[q.zone] ?? 0, edge?.drag ?? 0);
-  if (!startHold.holds(car, maps.session)) car.update(dt, { ...inp, wheelRangeDeg: settings.range }, drag, edge);
+  if (!startHold.holds(car, maps.session)) car.update(dt, { ...inp, handbrake, wheelRangeDeg: settings.range }, drag, edge);
   maps.session?.streamer.update(car.x, car.z);   // async loads; meshes are built one per frame in render.js
   showDrivetrainEvents();
   if (edge?.message) warn(edge.message);   // re-armed every frame at the map edge
   if (gate.isBlocked) warn(LEVER_WARN);   // re-armed every frame while the lever sits in a refused gear
   const d = car.drivetrain;
-  const hb = handbrakeWatch.update({ handbrake: inp.handbrake, engineOn: d.engineOn, gear: d.gear, throttle: inp.throttle, engage: d.engage }, dt);
+  const hb = handbrakeWatch.update({ handbrake, engineOn: d.engineOn, gear: d.gear, throttle: inp.throttle, engage: d.engage }, dt);
   if (hb) warn(hb);
   const roll = rollWatch.update(d.gear, d.v, dt);
   if (roll) warn(roll);   // last: rolling away is the most urgent warning
@@ -647,4 +675,6 @@ setInterval(() => { if (!running) traffic.update(1 / 30, car); }, 1000 / 30);
 window.__sim = {
   car, traffic, input, ffb, gate, startScenario, startMap, SCENARIOS, view,
   get exam() { return exam; }, get map() { return maps.session; }, get world() { return getWorld(); },
+  /** QA debug hook: topView(x, z, heightM) looks straight down at session point (x, z); topView(null) is the cockpit again. */
+  topView: (x, z, heightM) => view.setTopView(x == null ? null : { x, z, h: heightM }, (px, pz) => getWorld().heightAt(px, pz)),
 };

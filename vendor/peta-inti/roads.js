@@ -1,4 +1,4 @@
-// salinan dari kemudipeta cfe6f42
+// salinan dari kemudipeta e3b0e55
 // OpenStreetMap roads for the shared map core: read an Overpass answer into
 // plain road records, then cut them to one tile in local metres.
 // Pure: no DOM, no three.js, relative imports only.
@@ -21,6 +21,8 @@ const LANES_RANGE = [1, 8];
 const WIDTH_RANGE_M = [2, 30];
 const LANES_TAG = /^\s*\d+\s*$/;                 // "3"; "2;3" and "1.5" fall back
 const WIDTH_TAG = /^\s*\d+(\.\d+)?\s*m?\s*$/;    // "7.5", "6 m"; feet, "6,5" and lists fall back
+const LAYER_RANGE = [-5, 5];
+const LAYER_TAG = /^\s*-?\d+\s*$/;               // "1", "-2"; "1.5" and lists fall back to 0
 const ONEWAY_FORWARD = new Set(['yes', '1', 'true']);
 const ONEWAY_BACKWARD = '-1';                    // one-way against the order of the way's points
 
@@ -45,6 +47,7 @@ function tagNumber(value, pattern, [lo, hi]) {
 }
 
 const isTunnel = (tags) => tags.tunnel != null && tags.tunnel !== 'no';
+const isBridge = (tags) => tags.bridge != null && tags.bridge !== 'no';
 const isLonLat = (p) => p != null && Number.isFinite(p.lon) && Number.isFinite(p.lat);
 
 function toRoad(el) {
@@ -62,14 +65,17 @@ function toRoad(el) {
     lanes: tagNumber(tags.lanes, LANES_TAG, LANES_RANGE) ?? defaultLanes(kind),
     width: tagNumber(tags.width, WIDTH_TAG, WIDTH_RANGE_M) ?? ROAD_WIDTH[kind] ?? FALLBACK_WIDTH_M,
     oneway: backward || ONEWAY_FORWARD.has(tags.oneway),
+    bridge: isBridge(tags),
+    layer: tagNumber(tags.layer, LAYER_TAG, LAYER_RANGE) ?? 0,
     pts: backward ? pts.toReversed() : pts,
   };
 }
 
 /**
  * Roads from an Overpass `out geom tags` answer. Tunnels are skipped (sprint 1);
- * oneway=-1 roads come back one-way with their points reversed.
- * @returns {Array<{id, kind, name, lanes, width, oneway: boolean, pts: number[][]}>}
+ * oneway=-1 roads come back one-way with their points reversed. `bridge` is any bridge
+ * tag but "no"; `layer` is a whole number -5..5 from the tag, else 0.
+ * @returns {Array<{id, kind, name, lanes, width, oneway: boolean, bridge: boolean, layer: number, pts: number[][]}>}
  */
 export function parseOverpass(json) {
   const elements = Array.isArray(json?.elements) ? json.elements : [];
@@ -118,7 +124,7 @@ function piecesInBox(xz, box) {
 /**
  * Roads cut to one tile plus MARGIN_M, in the tile's local metres, as flat
  * [x0, z0, x1, z1, ...] lists rounded to 0.1 m. Roads wholly outside are dropped.
- * @returns {Array<{id, kind, name, lanes, width, oneway: boolean, pts: number[]}>}
+ * @returns {Array<{id, kind, name, lanes, width, oneway: boolean, bridge: boolean, layer: number, pts: number[]}>}
  */
 export function clipToTile(roads, frame) {
   const box = marginBox(frame);

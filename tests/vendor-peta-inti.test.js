@@ -13,8 +13,8 @@ const read = (f) => readFileSync(DIR + f, 'utf8')
 const SOURCE_RE = /(?:\bfrom\s*|\bimport\s*\(\s*)(['"])([^'"]+)\1/g
 const sourcesOf = (text) => [...text.matchAll(SOURCE_RE)].map((m) => m[2])
 
-test('vendor/peta-inti holds the seven core modules', () => {
-  assert.deepEqual(FILES, ['index.js', 'pack.js', 'roads.js', 'sources.js', 'terrain.js', 'tile.js', 'tiles.js'])
+test('vendor/peta-inti holds the eleven core modules', () => {
+  assert.deepEqual(FILES, ['arm-path.js', 'index.js', 'junction-shape.js', 'junctions.js', 'pack.js', 'polygon-union.js', 'roads.js', 'sources.js', 'terrain.js', 'tile.js', 'tiles.js'])
 })
 
 test('every vendored file starts with the kemudipeta source header', () => {

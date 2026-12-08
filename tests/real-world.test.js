@@ -6,6 +6,10 @@ import assert from 'node:assert/strict'
 import { RealWorld } from '../src/real-world.js'
 import { ROUNDABOUT_WORLD, setWorld, getWorld } from '../src/active-world.js'
 import { buildTile, makeIndex, tileFrame, tileKey, lonLatToTile, tileToLonLat } from '../vendor/peta-inti/index.js'
+import { SAME_JUNCTION_M } from '../src/real-world.js'
+import { tileJunctions, peekTileJunctions } from '../src/tile-junctions.js'
+import { readFileSync } from 'node:fs'
+import { openPack } from '../src/map-pack.js'
 
 // Dua petak z16 bertetangga di Bandung: A, lalu B tepat di timurnya (satu baris, lat0 sama).
 const BANDUNG = lonLatToTile(107.6098, -6.9147, 16)
@@ -317,4 +321,371 @@ test('keyAhead names the tile under the point lookM ahead', () => {
   const [x, z] = eastBorderA(w, -7)
   assert.equal(w.keyAhead(x, z, Math.PI / 2, 8), KEY_B)
   assert.equal(w.keyAhead(x, z, Math.PI / 2, 2), KEY_A)
+})
+
+// --- Task 5: graf dan zona simpang ---------------------------------------------------
+// Tiga simpang + (dua way residential 6.5 m yang berbagi satu titik): J1 di dalam petak A, JE
+// 3 m dari batas timur petak A (jadi juga ada di margin petak B), JB di tengah petak B. Ditambah
+// satu sambungan ujung-ke-ujung (simpul 'join') di petak A. Memo simpang per objek petak, jadi
+// petak yang memonya diisi (JT_A, JT_B) terpisah dari petak segar yang dibangun per test.
+
+const plusWays = (id, key, fx, arm = 0.15) => {
+  const p = lonLatIn(key, fx, 0.5)
+  return [
+    way(id, { highway: 'residential', name: `Barat-Timur ${id}` }, [lonLatIn(key, fx - arm, 0.5), p, lonLatIn(key, fx + arm, 0.5)]),
+    way(id + 1, { highway: 'residential', name: `Utara-Selatan ${id}` }, [lonLatIn(key, fx, 0.5 - arm), p, lonLatIn(key, fx, 0.5 + arm)]),
+  ]
+}
+const J1_FX = 0.4
+const JE_FX = 0.995
+const JB_FX = 0.5
+const JOIN_LL = lonLatIn(KEY_A, 0.2, 0.2)
+const JUNCTION_OVERPASS = {
+  elements: [
+    ...plusWays(2001, KEY_A, J1_FX),
+    ...plusWays(2003, KEY_A, JE_FX),
+    ...plusWays(2005, KEY_B, JB_FX),
+    way(2007, { highway: 'residential', name: 'Sambung Barat' }, [lonLatIn(KEY_A, 0.1, 0.2), JOIN_LL]),
+    way(2008, { highway: 'residential', name: 'Sambung Timur' }, [JOIN_LL, lonLatIn(KEY_A, 0.3, 0.2)]),
+  ],
+}
+const junctionTile = (key) => buildTile(key, { roadsJson: JUNCTION_OVERPASS, sampleAt })
+const JT_A = junctionTile(KEY_A)
+const JT_B = junctionTile(KEY_B)
+
+/** Dunia dengan petak yang memo simpangnya sudah diisi (seperti sesudah antrean tile-mesh). */
+const filledWorld = (...tiles) => {
+  for (const t of tiles) tileJunctions(t)
+  return worldWith(...tiles)
+}
+/** Pusat simpang + di fx petak `key` (garis tengah fz 0.5), di frame sesi, digeser (dx, dz) meter. */
+const atJunction = (w, key, fx, dx = 0, dz = 0) => {
+  const [x, z] = w.toSession(lonLatIn(key, fx, 0.5))
+  return [x + dx, z + dz]
+}
+/** Simpang junctions() yang paling dekat ke (x, z). */
+const nearestJunction = (list, x, z) =>
+  list.reduce((best, j) => (Math.hypot(j.x - x, j.z - z) < Math.hypot(best.x - x, best.z - z) ? j : best))
+/** Salinan petak dengan semua x lokal digeser dx meter (objek, roads dan pts baru). */
+const shiftedTile = (tile, dx) =>
+  ({ ...tile, roads: tile.roads.map((r) => ({ ...r, pts: r.pts.map((v, i) => (i % 2 === 0 ? v + dx : v)) })) })
+
+// Sudut kerb barat daya J1: 3.4 m barat jalan utara-selatan dan 3.7 m selatan jalan barat-timur, jadi
+// di luar kedua pita (setengah lebar 3.25 m), di dalam lengkung kerb cincin (jari 1.5 m), dan lebih
+// dekat ke lengan utara-selatan.
+const KERB = [-3.4, 3.7]
+// Di dalam kotak cincin J1 (±4.75 m) tapi di luar lengkung kerbnya, dan > bahu dari kedua pita.
+const BOX_NOT_RING = [-4.6, 4.6]
+
+test('SAME_JUNCTION_M is 0.3 m', () => {
+  assert.equal(SAME_JUNCTION_M, 0.3)
+})
+
+test('a point in the kerb corner of a + junction (off both carriageways, inside the ring) answers road, the junction id and the nearest arm', () => {
+  const plain = worldWith(junctionTile(KEY_A))
+  const base = plain.roadQuery(...atJunction(plain, KEY_A, J1_FX, ...KERB))
+  assert.equal(base.zone, 'verge', 'fixture: tanpa simpang titik ini di bahu')
+  const w = filledWorld(JT_A)
+  const [cx, cz] = atJunction(w, KEY_A, J1_FX)
+  const id = nearestJunction(w.junctions(), cx, cz).id
+  const q = w.roadQuery(...atJunction(w, KEY_A, J1_FX, ...KERB))
+  assert.equal(q.zone, 'road')
+  assert.equal(q.junction, id)
+  assert.equal(q.road.name, 'Utara-Selatan 2001', 'lengan terdekat: jalan utara-selatan')
+  assert.deepEqual(q.road, base.road)
+  near(q.lat, -3.4, 0.15, 'lat dari segmen lengan (barat = kanan jalan ke selatan)')
+  near(Math.abs(q.h), 0, 1e-6, 'h segmen lengan: jalan ke selatan')
+})
+
+test('a point inside the ring box but outside the ring keeps the plain answer, and junctionAt there is null', () => {
+  const w = filledWorld(JT_A)
+  const p = atJunction(w, KEY_A, J1_FX, ...BOX_NOT_RING)
+  assert.deepEqual(w.roadQuery(...p), { zone: 'offroad' })
+  assert.equal(w.junctionAt(...p), null)
+})
+
+test('away from junction rings, and on the carriageway, roadQuery answers exactly as without junctions (no junction field)', () => {
+  const plain = worldWith(junctionTile(KEY_A))
+  const w = filledWorld(JT_A)
+  const points = [
+    atJunction(w, KEY_A, 0.3), atJunction(w, KEY_A, 0.3, 0, 3.0), atJunction(w, KEY_A, 0.3, 0, -4.0),
+    atJunction(w, KEY_A, 0.3, 0, 20), atJunction(w, KEY_A, J1_FX), atJunction(w, KEY_A, J1_FX, -2, 3),
+    atJunction(w, KEY_A, J1_FX, 0, 3.2), atJunction(w, KEY_A, J1_FX, 4.0, 0),
+  ]
+  for (const p of points) {
+    const q = w.roadQuery(...p)
+    assert.deepEqual(q, plain.roadQuery(...p), `titik ${p}`)
+    assert.equal('junction' in q, false, `titik ${p}: tanpa bidang junction`)
+  }
+})
+
+test('junctionAt in the middle of a junction gives the id junctions() gives it, and null away from any ring', () => {
+  const w = filledWorld(JT_A)
+  const [cx, cz] = atJunction(w, KEY_A, J1_FX)
+  const j = nearestJunction(w.junctions(), cx, cz)
+  const at = w.junctionAt(cx, cz)
+  assert.deepEqual(at, { id: j.id, x: j.x, z: j.z })
+  assert.ok(at.id.startsWith(`${KEY_A}/`), `id berkunci petak: ${at.id}`)
+  near(at.x, cx, 0.1, 'x simpang')
+  near(at.z, cz, 0.1, 'z simpang')
+  assert.equal(w.junctionAt(...atJunction(w, KEY_A, 0.3)), null, 'di lengan, jauh dari cincin')
+  assert.equal(w.junctionAt(...w.toSession(JOIN_LL)), null, 'simpul join tidak punya cincin')
+})
+
+test('junctions() lists only junction nodes as {id, x, z, tiles, arms, internal} in session metres', () => {
+  const w = filledWorld(JT_A)
+  const { graph } = tileJunctions(JT_A)
+  assert.ok(graph.nodes.some((n) => n.kind === 'join'), 'fixture: petak A punya simpul join')
+  const list = w.junctions()
+  assert.equal(list.length, 2, 'J1 dan JE; join tidak ikut')
+  const j1 = nearestJunction(list, ...atJunction(w, KEY_A, J1_FX))
+  assert.deepEqual(Object.keys(j1).sort(), ['arms', 'id', 'internal', 'tiles', 'x', 'z'])
+  const node = graph.nodes.find((n) => `${KEY_A}/${n.id}` === j1.id)
+  assert.equal(node.kind, 'junction')
+  assert.deepEqual(j1.tiles, [KEY_A])
+  assert.deepEqual(j1.arms, node.arms)
+  assert.deepEqual(j1.internal, node.internal)
+  assert.equal(j1.arms.length, 4)
+  for (const j of list) assert.deepEqual(w.junctionAt(j.x, j.z)?.id, j.id, `junctionAt di titik ${j.id} sendiri`)
+})
+
+test('junctions() gives new arrays each call; editing them changes neither the next answer nor the tile memo', () => {
+  const w = filledWorld(JT_A, JT_B)
+  const first = w.junctions()
+  const snapshot = structuredClone(first)
+  const memo = structuredClone(tileJunctions(JT_A).graph)
+  first[0].tiles.push('16/0/0')
+  first[0].arms[0].road = 999
+  first[0].arms.length = 1
+  first[0].internal.push({ road: 0, from: 0, to: 1 })
+  first.pop()
+  assert.deepEqual(w.junctions(), snapshot)
+  assert.deepEqual(tileJunctions(JT_A).graph, memo)
+})
+
+test('a junction at a tile edge loaded from both tiles is listed once, with both keys sorted and the first tile\'s id', () => {
+  const w = filledWorld(JT_A, JT_B)
+  const list = w.junctions()
+  assert.equal(list.length, 3, 'J1, JE sekali, JB')
+  const [ex, ez] = atJunction(w, KEY_A, JE_FX)
+  const edge = nearestJunction(list, ex, ez)
+  assert.deepEqual(edge.tiles, [KEY_A, KEY_B])
+  assert.ok(edge.id.startsWith(`${KEY_A}/`), `id dari petak pertama: ${edge.id}`)
+  const fromA = tileJunctions(JT_A).graph.nodes.find((n) => `${KEY_A}/${n.id}` === edge.id)
+  assert.deepEqual(edge.arms, fromA.arms, 'lengan dari petak pertama')
+  assert.equal(list.filter((j) => j.tiles.length === 2).length, 1)
+})
+
+test('the edge junction answers its first-tile id from the part of its ring that lies in the other tile', () => {
+  const w = filledWorld(JT_A, JT_B)
+  const [ex, ez] = atJunction(w, KEY_A, JE_FX)
+  const edge = nearestJunction(w.junctions(), ex, ez)
+  const east = [ex + 4.0, ez]
+  assert.equal(w.tileKeyAt(...east), KEY_B, 'fixture: titik ini di petak B')
+  assert.equal(w.junctionAt(...east).id, edge.id)
+  const kerb = [ex + 3.7, ez + 3.4]
+  assert.equal(w.tileKeyAt(...kerb), KEY_B, 'fixture: sudut kerb ini di petak B')
+  const q = w.roadQuery(...kerb)
+  assert.equal(q.zone, 'road')
+  assert.equal(q.junction, edge.id)
+  assert.equal(q.road.name, 'Barat-Timur 2003', 'lengan terdekat: jalan barat-timur')
+})
+
+test('cross-tile junctions merge within SAME_JUNCTION_M: tile B shifted 0.05 m still merges, shifted 0.5 m does not', () => {
+  const close = filledWorld(JT_A, shiftedTile(JT_B, 0.05))
+  assert.equal(close.junctions().length, 3)
+  const apart = filledWorld(JT_A, shiftedTile(JT_B, 0.5))
+  const list = apart.junctions()
+  assert.equal(list.length, 4, 'JE dari A dan JE dari B tercatat terpisah')
+  assert.equal(list.filter((j) => j.tiles.length === 2).length, 0)
+})
+
+test('removeTile: a shared junction survives with the remaining key, and is gone once both tiles are removed', () => {
+  const w = filledWorld(JT_A, JT_B)
+  const [ex, ez] = atJunction(w, KEY_A, JE_FX)
+  const edgeId = nearestJunction(w.junctions(), ex, ez).id
+  w.removeTile(KEY_B)
+  assert.equal(w.junctions().length, 2)
+  const onlyA = nearestJunction(w.junctions(), ex, ez)
+  assert.deepEqual(onlyA.tiles, [KEY_A])
+  assert.equal(onlyA.id, edgeId, 'petak yang lebih belakang lepas: id tetap')
+  w.addTile(JT_B)
+  w.removeTile(KEY_A)
+  const onlyB = nearestJunction(w.junctions(), ex, ez)
+  assert.deepEqual(onlyB.tiles, [KEY_B])
+  assert.ok(onlyB.id.startsWith(`${KEY_B}/`), `petak pertama lepas: id dari petak B, ${onlyB.id}`)
+  w.removeTile(KEY_B)
+  assert.deepEqual(w.junctions(), [])
+})
+
+test('RealWorld never computes junctions: on fresh tiles it answers as without junctions until tileJunctions fills the memo', () => {
+  const freshA = junctionTile(KEY_A)
+  const freshB = junctionTile(KEY_B)
+  const w = worldWith(freshA, freshB)
+  const kerb = atJunction(w, KEY_A, J1_FX, ...KERB)
+  const centre = atJunction(w, KEY_A, J1_FX)
+  assert.equal(w.roadQuery(...kerb).zone, 'verge')
+  assert.equal('junction' in w.roadQuery(...kerb), false)
+  assert.deepEqual(w.junctions(), [])
+  assert.equal(w.junctionAt(...centre), null)
+  assert.equal(peekTileJunctions(freshA), null, 'addTile, roadQuery, junctions dan junctionAt tidak menghitung petak A')
+  assert.equal(peekTileJunctions(freshB), null, 'petak B juga tidak')
+  tileJunctions(freshA)
+  assert.equal(w.roadQuery(...kerb).zone, 'road', 'memo terisi sesudah addTile: jawaban simpang muncul')
+  assert.equal(w.junctions().length, 2, 'J1 dan JE dari petak A')
+  assert.equal(w.junctionAt(...centre)?.id, w.roadQuery(...kerb).junction)
+  tileJunctions(freshB)
+  assert.equal(w.junctions().length, 3, 'JB dari petak B menyusul')
+})
+
+// --- Task 5 di paket Dago ---------------------------------------------------------------
+
+let dagoWorld = null
+/** Semua 18 petak Dago dimuat, memo simpang tiap petak sudah diisi. */
+const filledDago = () => {
+  if (dagoWorld) return dagoWorld
+  const pack = openPack(new Uint8Array(readFileSync(new URL('../assets/maps/dago.peta.zip', import.meta.url))), 'dago.peta.zip')
+  dagoWorld = { pack, world: filledWorld(...pack.tiles.values()) }
+  return dagoWorld
+}
+/** Simpang yang titik pusatnya di dalam kotak petak pertamanya (bukan di margin). */
+const centreInFirstTile = (w, j) => w.tileKeyAt(j.x, j.z) === j.tiles[0]
+
+test('where two junction rings overlap, junctionAt names the junction with the nearest centre (Dago 16/52357/34024)', () => {
+  const { world: w } = filledDago()
+  const list = w.junctions()
+  const a = list.find((j) => j.id === '16/52357/34024/4400:421')
+  const b = list.find((j) => j.id === '16/52357/34024/4400:350')
+  assert.ok(a && b, 'fixture: kedua simpang ada')
+  assert.ok(Math.hypot(a.x - b.x, a.z - b.z) < 10, 'fixture: pusatnya berdekatan')
+  for (const j of [a, b]) assert.equal(w.junctionAt(j.x, j.z)?.id, j.id, `pusat ${j.id}`)
+})
+
+test('Dago: every junction whose centre lies in its first tile is found by junctionAt at its own point', () => {
+  const { world: w } = filledDago()
+  const list = w.junctions()
+  const own = list.filter((j) => centreInFirstTile(w, j))
+  assert.ok(own.length > 1000, `fixture: ${own.length} dari ${list.length} simpang`)
+  const missed = own.filter((j) => w.junctionAt(j.x, j.z)?.id !== j.id).map((j) => j.id)
+  assert.deepEqual(missed, [])
+})
+
+// --- Task 5 fix 1: tetangga tidak dihitung, indeks basi, junctionIndexSteps ---------------
+
+test('RealWorld never computes a neighbour: with B filled and A fresh, queries on B\'s side of the edge junction leave A uncomputed', () => {
+  const fa = junctionTile(KEY_A), fb = junctionTile(KEY_B)
+  const w = worldWith(fa, fb)
+  tileJunctions(fb)
+  const [ex, ez] = atJunction(w, KEY_A, JE_FX)
+  w.roadQuery(ex + 3.7, ez + 3.4)
+  w.junctionAt(ex + 4.0, ez)
+  w.junctions()
+  assert.equal(peekTileJunctions(fa), null)
+})
+
+test('a tile removed and re-added as a new object with an empty memo has no junction answers until its own memo fills', () => {
+  const a1 = junctionTile(KEY_A)
+  const w = filledWorld(a1)
+  const kerb = atJunction(w, KEY_A, J1_FX, ...KERB)
+  assert.equal(w.roadQuery(...kerb).zone, 'road', 'objek lama: indeksnya dibangun lewat roadQuery')
+  w.removeTile(KEY_A)
+  const a2 = junctionTile(KEY_A)
+  w.addTile(a2)
+  assert.equal(w.roadQuery(...kerb).zone, 'verge', 'objek baru, memo kosong: jawaban tanpa simpang')
+  assert.equal(w.junctionAt(...kerb), null)
+  assert.deepEqual(w.junctions(), [])
+  tileJunctions(a2)
+  const answer = w.roadQuery(...kerb)
+  assert.equal(answer.zone, 'road', 'memo objek baru terisi: simpang muncul')
+  assert.ok(answer.junction.startsWith(`${KEY_A}/`))
+  assert.ok(w.junctions().length > 0)
+})
+
+/** Kuras generator; jumlah jeda dan nilai akhirnya. */
+const drainSteps = (steps) => {
+  let pauses = 0
+  let step = steps.next()
+  while (!step.done) {
+    pauses++
+    step = steps.next()
+  }
+  return { pauses, value: step.value }
+}
+const throwingClock = () => { throw new Error('jam dipanggil: indeks dibangun lagi') }
+/** Titik uji simpang di petak A: sudut kerb dan pusat J1, pusat JE, dan titik jauh dari simpang. */
+const junctionProbes = (w) => [
+  atJunction(w, KEY_A, J1_FX, ...KERB), atJunction(w, KEY_A, J1_FX), atJunction(w, KEY_A, JE_FX, -3.4, 3.7),
+  atJunction(w, KEY_A, 0.7, 0, 30),
+]
+
+test('junctionIndexSteps builds a loaded tile\'s index from its memo in clock-sized batches, once, and answers like the lazy build', () => {
+  const tile = junctionTile(KEY_A)
+  tileJunctions(tile)
+  const count = peekTileJunctions(tile).graph.nodes.filter((n) => n.kind === 'junction').length
+  assert.ok(count >= 2, `${count} simpang di fixture (J1 dan JE)`)
+  const w = worldWith(tile)
+  let t = 0
+  const run = drainSteps(w.junctionIndexSteps(tile, { budgetMs: 1, now: () => (t += 1) }))
+  assert.ok(run.pauses >= count - 1, `${run.pauses} jeda untuk ${count} simpang, satu batch per simpang`)
+  assert.equal(drainSteps(w.junctionIndexSteps(tile, { now: throwingClock })).pauses, 0, 'sudah dibangun: tidak dibangun lagi')
+  const lazy = worldWith(tile)
+  for (const p of junctionProbes(w)) assert.deepEqual(w.roadQuery(...p), lazy.roadQuery(...p))
+  assert.deepEqual(w.junctions(), lazy.junctions())
+  const frozen = worldWith(tile)
+  assert.equal(drainSteps(frozen.junctionIndexSteps(tile, { now: () => 0 })).pauses, 0, 'jam beku: satu batch')
+  assert.deepEqual(frozen.junctions(), lazy.junctions())
+})
+
+test('junctionIndexSteps never computes: on a fresh tile it ends at once, leaves the memo empty and the answers without junctions', () => {
+  const fresh = junctionTile(KEY_A)
+  const w = worldWith(fresh)
+  let t = 0
+  assert.equal(drainSteps(w.junctionIndexSteps(fresh, { budgetMs: 1, now: () => (t += 1) })).pauses, 0)
+  assert.equal(peekTileJunctions(fresh), null)
+  assert.equal(w.roadQuery(...atJunction(w, KEY_A, J1_FX, ...KERB)).zone, 'verge')
+  assert.deepEqual(w.junctions(), [])
+})
+
+test('junctionIndexSteps does nothing for a tile object that is not the loaded one, and an index lazily built first is kept', () => {
+  const tile = junctionTile(KEY_A)
+  tileJunctions(tile)
+  const w = worldWith(TILE_B)
+  assert.equal(drainSteps(w.junctionIndexSteps(tile, { now: throwingClock })).pauses, 0)
+  assert.deepEqual(w.junctions(), [])
+  const built = filledWorld(tile)
+  built.junctionAt(...atJunction(built, KEY_A, J1_FX))
+  assert.equal(drainSteps(built.junctionIndexSteps(tile, { now: throwingClock })).pauses, 0)
+  const replaced = worldWith(junctionTile(KEY_A))
+  drainSteps(replaced.junctionIndexSteps(tile))
+  assert.equal(replaced.roadQuery(...atJunction(replaced, KEY_A, J1_FX, ...KERB)).zone, 'verge',
+    'kunci yang sama, objek lain dimuat: memo objek lama tidak dipakai')
+  assert.deepEqual(replaced.junctions(), [])
+})
+
+test('junctionIndexSteps caches nothing when its tile object was replaced or removed mid-run', () => {
+  const old = junctionTile(KEY_A)
+  tileJunctions(old)
+  const w = worldWith(old)
+  let t = 0
+  const steps = w.junctionIndexSteps(old, { budgetMs: 1, now: () => (t += 1) })
+  assert.equal(steps.next().done, false, 'satu batch, lalu jeda')
+  const fresh = junctionTile(KEY_A)
+  w.addTile(fresh)
+  drainSteps(steps)
+  const kerb = atJunction(w, KEY_A, J1_FX, ...KERB)
+  assert.equal(w.roadQuery(...kerb).zone, 'verge', 'petak baru, memo kosong: indeks petak lama tidak dipakai')
+  assert.deepEqual(w.junctions(), [])
+  const gone = w.junctionIndexSteps(fresh)
+  w.removeTile(KEY_A)
+  assert.equal(drainSteps(gone).pauses, 0)
+  assert.equal(w.roadQuery(...kerb).zone, 'edge')
+})
+
+test('junctionIndexSteps checks its options like tileJunctionsSteps', () => {
+  const tile = junctionTile(KEY_A)
+  const w = worldWith(tile)
+  for (const budgetMs of [0, -1, Number.NaN, '1']) {
+    assert.throws(() => w.junctionIndexSteps(tile, { budgetMs }).next(), { name: 'TypeError', message: /budgetMs/ })
+  }
+  assert.throws(() => w.junctionIndexSteps(tile, { now: 5 }).next(), { name: 'TypeError', message: /now/ })
 })

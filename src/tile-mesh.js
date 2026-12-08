@@ -66,17 +66,19 @@ export function disposeTileMesh(group) {
  * @param {(x: number, z: number) => number[]} toSession tile metres → session metres (tileToSession)
  * @param {number} baseHeight index.baseHeight of the pack
  * @param {number[][]|null} routeLonLat index.route.lonlat of the pack, painted on the road
+ * @param {((tile: object) => Generator)|null} [afterJunctions] run right after the tile's junction memo
+ *   fills (RealWorld.junctionIndexSteps: the junction index is built here, not in a physics step)
  * @returns {Generator<void, THREE.Group, void>}
  */
-function* tileMeshSteps(tile, toSession, baseHeight, routeLonLat) {
+function* tileMeshSteps(tile, toSession, baseHeight, routeLonLat, afterJunctions = null) {
   const group = new THREE.Group();
   group.name = `tile-${tile.key}`;
   let finished = false;
   try {
-    const { ground, layers, route, routeDashes } = yield* tileGeometrySteps(tile, toSession, baseHeight, routeLonLat);
+    const { ground, layers, junctions, route, routeDashes } = yield* tileGeometrySteps(tile, toSession, baseHeight, routeLonLat, afterJunctions);
     group.add(new THREE.Mesh(toGeometry(ground), MATERIALS.grass));
     yield;
-    const roads = roadDrawBuffer(layers, ROAD_COLORS, route, routeDashes);
+    const roads = roadDrawBuffer(layers, ROAD_COLORS, route, routeDashes, junctions);
     if (roads.idx.length > 0) {
       const mesh = new THREE.Mesh(toGeometry(roads), MATERIALS.roads);
       mesh.renderOrder = ROAD_RENDER_ORDER;
@@ -126,8 +128,9 @@ export function createTileLayer(scene) {
   function attach(streamer, route = null) {
     detach();
     const { world } = streamer;
+    const indexSteps = typeof world.junctionIndexSteps === 'function' ? t => world.junctionIndexSteps(t) : null;
     const stepsFor = tile => tileMeshSteps(
-      tile, tileToSession(tileFrame(tile.key), p => world.toSession(p)), world.baseHeight, route);
+      tile, tileToSession(tileFrame(tile.key), p => world.toSession(p)), world.baseHeight, route, indexSteps);
     unsubscribe = [
       streamer.onReady(tile => { remove(tile.key); queue.add(tile.key, stepsFor(tile)); }),
       streamer.onDrop(remove),

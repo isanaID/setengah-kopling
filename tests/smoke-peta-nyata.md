@@ -38,6 +38,30 @@ Pemeriksaannya:
 
 Hasil terakhir dicatat di `.superpowers/sdd/2026-12-05-peta-nyata/task-12-report.md`.
 
+Pemeriksaan "Konsol" bisa gagal hanya karena galat jaringan Overpass (`overpass-api.de`, `maps.mail.ru`):
+streamer meminta petak di luar paket ke internet, dan server itu kadang menjawab 502 atau 504. Itu bukan
+galat aplikasi. Galat lain di pemeriksaan itu tetap temuan.
+
+## Bagian A2: smoke otomatis sprint 2 (rem tangan, simpang, roll)
+
+Skrip: `tests/smoke-peta-nyata-2.mjs`, cara menjalankannya sama dengan Bagian A
+(`PLAYWRIGHT_CORE=… node tests/smoke-peta-nyata-2.mjs`). `OUT` bawaan `.playwright-mcp/sprint2-final/`.
+Urutannya: menu → **Mulai Dago**, lalu:
+
+| Pemeriksaan | Lulus kalau |
+|---|---|
+| (a1) | di A tag "Rem tangan terkunci" tampil, dan mobil bergeser < 0,01 m selama 3 s sambil `W` ditahan di gigi N. A datar (pitch 0,05°), jadi bagian "diam" ini lulus juga tanpa rem tangan; yang menjaga kunci adalah tag-nya, dan daya tahan rem tangan di tanjakan dijaga `tests/drivetrain-slope.test.js` (12 %, 10 s) |
+| (a2) | Space ditahan (paling lama 3 s, lama tahanan dicetak) menyembunyikan tag |
+| (e) | putaran rute tiap 50 m sampai B; baris kedua HUD berbunyi "Sampai di B" |
+| (b) | di simpang 1–6 evaluasi Task 0 ada entri `junctions()` dalam 5 m, `junctionAt(j.x, j.z).id === j.id`, dan `roadQuery` memberi `zone: 'road'` dengan `junction === j.id` (cincin 16 sudut × 6 jari-jari, kalau kosong grid 0,1 m dalam ±12 m) |
+| (c) | `junctions()` berisi paling sedikit 2 entri dan tidak ada dua entri yang berjarak ≤ 0,3 m |
+| (d) | di titik lereng tanah (444,34; −1114,48), arah 169°, `|car.roll|` > 1° |
+| (g) | tangkapan layar kursi pengemudi dan tampak atas (60 m) di 13 titik Task 0, petaknya sudah tergambar |
+| (f) | Esc → skenario bundaran pertama: `car.roll === 0` di 10 frame dan tag tidak tampil |
+
+Galat konsol dicetak, dan pemeriksaan terakhir gagal untuk galat apa pun yang teksnya tidak menyebut host Overpass (`overpass-api.de`, `maps.mail.ru`, `private.coffee`); `pageerror` selalu gagal. Aturan ini sengaja lebar: log "No Overpass server" dari app juga lolos. Satu ketukan
+Space 0 ms tidak melepas rem tangan (batas F2, Task 7); skrip menahan tombolnya.
+
 ## Bagian B: gerbang FPS (pemilik, PC Windows dengan G29)
 
 Gerbang dari spec §6: rata-rata FPS di peta nyata ≥ 90% FPS dasar bundaran, dan tidak ada frame
@@ -70,12 +94,21 @@ Overlay `F` menampilkan: `FPS 59 · terlama 40 ms · >33 ms: 1 · sejak mulai: 3
    pertama selesai dimuat. Sesudah 10 detik itu, baca `sejak mulai` sekali dan catat sebagai angka
    awal. Frame lambat sebelum titik ini adalah pemuatan awal, bukan perlintasan batas petak, jadi
    tidak dihitung.
+   **Cek rem tangan (sprint 2):** sejak Mulai, tag "Rem tangan terkunci · tekan rem tangan untuk
+   melepas" tampil. (A datar, jadi mobil diam di gigi N belum membuktikan rem tangannya menahan.) Tarik rem tangan (tombol rem tangan
+   shifter, atau tahan Space sebentar; ketukan yang sangat singkat bisa tidak terbaca): tag hilang. Catat
+   ya/tidak untuk ketiganya.
 3. Setir ke B mengikuti garis kuning dan HUD "Sisa … ke B", dengan kecepatan sekitar 80 km/j di ruas
    yang lurus. Rute naik dari Simpang Dago ke Terminal Dago sekitar 3,7 km.
 4. Sesudah HUD menulis "Sampai di B", putar balik dan kembali ke A di jalan yang sama (sekitar 7,4 km
    total). HUD tidak memandu jalan pulang; ikuti garis kuning.
 5. Selama menyetir, baca `FPS` tiap kira-kira 30 detik dan catat. Kalau `>33 ms` (jendela 5 detik)
    naik, catat tempatnya (nama jalan di HUD) supaya bisa dicocokkan dengan batas petak.
+   **Cek simpang (sprint 2):** dua simpang titik Task 0 di rute dilewati (rute melintasi 83 cincin simpang seluruhnya): Djuanda × Ganesha (dekat A) dan
+   Djuanda × Teuku Umar. Di keduanya aspal menyambung tanpa baji rumput, dan garis tepi jalan tidak
+   menembus simpang. Di jalan Djuanda yang menanjak, mobil boleh miring mengikuti lereng (sampai
+   sekitar 10°); itu lereng tanah, bukan kemiringan melintang jalan. Catat yang terlihat janggal
+   beserta nama jalan di HUD.
 6. Di A, baca `sejak mulai` sekali dan catat.
 
 ### Langkah 3: menilai dan mencatat
