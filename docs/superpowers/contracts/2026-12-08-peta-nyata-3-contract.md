@@ -84,21 +84,21 @@ Semua verifikasi browser: serve repo dengan `bunx serve`, buka menu → Buka pet
 
 ### Sprint B: Jalan rata melintang dan peringatan layar sempit
 
-**Tasks covered:** Task 7, 8
+**Tasks covered:** Task 7 (Task 8 dikeluarkan dari sprint oleh pemilik 2026-12-08, ruling R20; R42 menjadi sprint sendiri)
 
 **Behaviors:**
 
-- [ ] `MUST` **R42 mobil tidak miring di jalan lurus**: Di jalan lurus Djuanda yang melintang di lereng, mobil pemain tidak miring
+- [ ] ~~`MUST`~~ `DIKELUARKAN (R20)` **R42 mobil tidak miring di jalan lurus**: Di jalan lurus Djuanda yang melintang di lereng, mobil pemain tidak miring
   - **Verify:** letakkan mobil di titik miring terbesar Task 0 (garis dasar 10,06°), baca `__sim.car.roll`
   - **Expected:** |roll| < 2°
   - **Playwright:** yes
 
-- [ ] `MUST` **R42 aspal digambar rata, roda di permukaan**: Aspal yang terlihat rata melintang; roda tidak tenggelam/melayang; tanah tidak menembus aspal
+- [ ] ~~`MUST`~~ `DIKELUARKAN (R20)` **R42 aspal digambar rata, roda di permukaan**: Aspal yang terlihat rata melintang; roda tidak tenggelam/melayang; tanah tidak menembus aspal
   - **Verify:** tangkapan layar kursi dan `topView` dekat di Djuanda sebelum/sesudah; uji `tests/road-surface.test.js`
   - **Expected:** tidak ada tanah menembus aspal; selisih aspal vs `heightAt + ASPHALT_LIFT` ≤ 3 cm (uji)
   - **Playwright:** yes
 
-- [ ] `MUST` **R42 tidak merusak simpang dan sambungan**: Simpang sprint 2 dan sambungan antarpetak tetap rapi
+- [ ] ~~`MUST`~~ `DIKELUARKAN (R20)` **R42 tidak merusak simpang dan sambungan**: Simpang sprint 2 dan sambungan antarpetak tetap rapi
   - **Verify:** `tests/smoke-peta-nyata-2.mjs` + tangkapan layar simpang Dago
   - **Expected:** 20/20 cek lulus; tidak ada celah/baji baru
   - **Playwright:** yes
