@@ -59,6 +59,23 @@ test('R22: at a 13.5° merge both sharp arms are forbidden pieces, the other arm
   assert.equal(aiForbidden(graph, { tileKey: KEY_A, road: c, dir: -1, s: graph.road(KEY_A, c).length }), true, 'opsi C')
 })
 
+test('R22a: at a 13.5° merge of a bigger and a smaller road only the smaller arm is forbidden', () => {
+  // Keputusan owner R22a: dari pasangan lengan tajam, hanya lengan berkelas lebih kecil (yieldRank) yang terlarang.
+  const tile = tileOf(KEY_A, [
+    wayA({ highway: 'primary' }),
+    way(ID_C, { highway: 'residential' }, [lonLatIn(KEY_A, 0.45, 0.5 - 0.25 * Math.tan((13.5 * Math.PI) / 180)), CROSS]),
+  ])
+  const { graph } = indexedGraph(tile)
+  const node = beforeNode(graph, tile, ID_A, 1, 20).node
+  const c = roadIndex(tile, ID_C)
+  const westOfNode = posBefore(graph, tile, ID_A, 1, 20)
+  for (const dir of [1, -1]) {
+    assert.equal(aiForbidden(graph, { tileKey: KEY_A, road: c, dir, s: graph.road(KEY_A, c).length / 2 }), true, `C residential dir ${dir}`)
+    assert.equal(aiForbidden(graph, { ...westOfNode, dir }), false, `A primary barat dir ${dir}`)
+  }
+  assert.equal(aiForbidden(graph, { tileKey: KEY_A, road: roadIndex(tile, ID_A), dir: -1, s: node.s }), false, 'opsi A barat')
+})
+
 test('R22 boundary: an arm 25° from another is sharp, 35° is not', () => {
   for (const [deg, want] of [[25, true], [35, false]]) {
     const tile = mergeAt(deg)

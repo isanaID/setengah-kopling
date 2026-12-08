@@ -4,7 +4,10 @@
 //   terpisah). Jalan oneway tidak kena. Lebarnya rec.width, nilai yang sama dengan laneOffset di map-traffic.js.
 // - R22 tajam: lengan yang arah keluarnya dari simpul kurang dari SHARP_RAD dari lengan lain di simpul yang sama.
 //   Potongan jalan (di antara dua simpul berurutan) terlarang kalau ia lengan tajam di salah satu simpul ujungnya.
+// - R22a (owner): dari pasangan lengan tajam hanya lengan berkelas lebih kecil (yieldRank, R11) yang terlarang;
+//   kelas sama: keduanya. Jalan utama di pertemuan ramp tetap boleh.
 import { CAR } from './car.js'
+import { yieldRank } from './junction-yield.js'
 
 /** Jalan dua arah yang lebih sempit dari ini (m) terlarang (R21). */
 export const NARROW_TWO_WAY_M = 2 * CAR.width
@@ -25,7 +28,10 @@ function isSharpArm(graph, tileKey, road, dir, end) {
   const arms = graph.nodeArms(tileKey, end.nodeId)
   const mine = arms.find((a) => a.road === road && a.dir === dir && a.s === end.s)
   if (!mine) return false
-  return arms.some((a) => a !== mine && Math.abs(wrapAngle(a.h - mine.h)) < SHARP_RAD)
+  const rankOf = (a) => yieldRank(graph.road(tileKey, a.road)?.info.kind)
+  const myRank = rankOf(mine)
+  // R22a: hanya lengan yang kelasnya tidak lebih besar dari lengan tajam pasangannya yang terlarang.
+  return arms.some((a) => a !== mine && Math.abs(wrapAngle(a.h - mine.h)) < SHARP_RAD && rankOf(a) >= myRank)
 }
 
 /**
