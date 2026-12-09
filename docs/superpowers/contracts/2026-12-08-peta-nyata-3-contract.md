@@ -17,8 +17,9 @@ Semua verifikasi browser: serve repo dengan `bunx serve`, buka menu → Buka pet
 
 - [ ] `MUST` **AI muncul**: Pemain yang memulai sesi Dago dengan pilihan Sedang melihat mobil AI di jalan sekitarnya
   - **Verify:** Mulai Dago; tunggu 5 s; baca `__sim.mapTraffic.cars`
-  - **Expected:** 8 mobil, tiap mobil ≤ 300 m dari pemain dan `__sim.world.hasGroundAt(x, z)` true
+  - **Expected:** 8 mobil, tiap mobil ≤ 350 m dari pemain dan `__sim.world.hasGroundAt(x, z)` true
   - **Playwright:** yes
+  - **Diubah (pemilik 2026-12-10, temuan F2 final QA):** angka semula ≤ 300 m. Mobil disebar sampai 300 m dan baru dibuang di atas 350 m (`src/traffic-spawner.js:26`), jadi 5 s sesudah mulai sebuah mobil bisa sedikit melewati 300 m; final QA mencatat 302,4 m dan 313,4 m. Kodenya tidak berubah.
 
 - [ ] `MUST` **AI mengikuti jalan di lajur kiri**: Mobil AI berjalan di jalan OSM, di kiri garis tengah jalan dua arah
   - **Verify:** Biarkan 30 s; tiap 1 s baca posisi mobil dan `__sim.world.roadQuery(x, z)`
