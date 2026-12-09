@@ -33,8 +33,9 @@ import { aiForbidden, aiOptions } from './ai-roads.js'
 import { CAR } from './car.js'
 import { YIELD, mustYield, yieldRank } from './junction-yield.js'
 import { CONFLICT_HL, CONFLICT_HW, buildCorner, lanePoint, pointOn } from './lane-geometry.js'
+import { lateStopM } from './late-stop.js'
 import { END_STOP_M, closedStopM, stopLine } from './stop-line.js'
-import { SEGMENTS, pathsTouch, poseAlong, sampleIndex } from './turn-path.js'
+import { SEGMENTS, pathsTouch, poseAlong, poseTouchesPath, sampleIndex } from './turn-path.js'
 
 /** Kecepatan jelajah per kelas jalan (m/s, usulan spec §5.2); kelas lain memakai default. */
 export const CRUISE_MS = Object.freeze({
@@ -132,6 +133,50 @@ const roadPerArc = (c) => (c.path.length > MIN_ARC_M ? (c.rIn + c.rOut) / c.path
  * atau tertahan kerucut jaga jarak (mis. di belakang pemain yang diam di lengan).
  */
 const heldOff = (st) => st.waitReason === 'room' || st.followHeld
+/**
+ * R34: simpul ≥ 3 lengan berikutnya N2 sesudah lanjutan o, menyusuri simpul 2 lengan (satu-satunya lanjutan aiOptions)
+ * sampai lebih dari CHOOSE_M dari simpul o. stopM = garis N2 di lengan tempat mobil tiba (stopLine); rumus tertutup
+ * kalau N2 di margin petak tetangga; paling jauh di simpul o (rumus tertutup tidak dijepit ke ruang jalan masuk). @returns {{gap: number, stopM: number}|null} gap = jarak jalan simpul o → N2 (m)
+ */
+function beyondNode(graph, o) {
+  let pos = { tileKey: o.tileKey, road: o.road, dir: o.dir, s: o.s }
+  let gap = 0
+  for (;;) {
+    const n = graph.nextNode(pos)
+    if (!n) return null
+    gap += (n.s - pos.s) * pos.dir
+    if (gap > CHOOSE_M) return null
+    const at = { ...pos, s: n.s }
+    if (n.arms >= 3) {
+      const margin = graph.world.tileKeyAt(n.x, n.z) !== pos.tileKey
+      return { gap, stopM: Math.min(gap, margin ? closedStopM(graph, at, n.nodeId) : stopLine(graph, at, n)) }
+    }
+    const opts = aiOptions(graph, at, n.nodeId)
+    if (opts.length !== 1) return null
+    pos = { tileKey: opts[0].tileKey, road: opts[0].road, dir: opts[0].dir, s: opts[0].s }
+  }
+}
+/**
+ * R33: siklus tunggu antar dua simpul berdekatan. Pesaing c ada di lintasan keluarnya dari simpul tempat car menunggu
+ * (cabang lintasan keluar #aiRival), c sendiri disuruh memberi jalan di simpul berikutnya, dan car dihitung pesaing c di
+ * sana hanya lewat lintasan keluar car dari simpul itu. Tanpa pemutus keduanya menunggu selamanya (task-4-rereview-3.md
+ * I1): pesaing di dalam zona selalu menang di mustYield, jadi pemecah deadlock 4 s tidak pernah berlaku.
+ */
+const inWaitCycle = (car, st, c, cst) =>
+  cst.waitReason === 'yield' && c.next !== null && st.corner !== null && sameNode(st.corner, c.next)
+/**
+ * Lintasan belok lanjutan mobil a tidak menyentuh kotak mobil b (ukuran mobil, tanpa kelonggaran konflik: di
+ * stuck7-base.log kedua kotak konflik menyentuh lintasan lawannya, jadi kelonggaran membuat siklus itu buntu).
+ */
+const pathClearOf = (a, b) => !!a.next?.corner && !poseTouchesPath(b, a.next.corner.path, CAR.length / 2, CAR.width / 2)
+/**
+ * R33: pemenang siklus tunggu: id terkecil di antara yang lintasannya bebas dari kotak yang lain; null kalau tidak ada
+ * yang bebas (keduanya tetap menunggu, tidak dipaksa jalan).
+ */
+function cycleWinner(a, b) {
+  const clear = [a, b].filter((m) => pathClearOf(m, m === a ? b : a))
+  return clear.length === 0 ? null : clear.reduce((w, m) => (m.id < w.id ? m : w))
+}
 /** waitedS: bertambah selama menunggu dalam keadaan diam, tetap saat jalan menuju garis, 0 di luar zona tanya. */
 const nextWaited = (car, wait, dt) => (wait === null ? 0 : wait && car.v < STOP_MS ? car.waitedS + dt : car.waitedS)
 
@@ -359,7 +404,7 @@ export class MapTraffic {
       x: 0, z: 0, h: 0, y: 0, pitch: 0, roll: 0, v: 0, cruise: cruiseFor(road),
       lamps: { braking: false, left: false, right: false }, next: null, stillS: 0, waitedS: 0,
     }
-    this.#state.set(car, { road, corner: null, waitReason: null, followHeld: false, goAt: null })
+    this.#state.set(car, { road, corner: null, waitReason: null, followHeld: false, goAt: null, lateStop: null })
     this.#place(car)
     this.cars.push(car)
     return car
@@ -446,10 +491,18 @@ export class MapTraffic {
     // simpul yang masih lebih jauh dari CHOOSE_M belum dipilih, jadi mobil tetap jelajah (tanpa rem sesaat
     // di jalan 13 m/s).
     // RR-M2: kecepatan belok dicapai di awal lintasan belok, rIn sebelum simpul.
+    // R35: late yang disuruh memberi jalan mengerem penuh ke st.lateStop (tanpa menambah kecepatan), bukan ke garis.
+    const lateLimit = st.lateStop === null ? Infinity : Math.min(car.v, Math.sqrt(2 * -BRAKE_MS2 * Math.max(0, st.lateStop)))
     const limit = car.next && !wait
       ? approachSpeed(turnSpeed(car.next.turn, car.cruise), d - (car.next.corner?.rIn ?? 0))
-      : d > CHOOSE_M ? Infinity : approachSpeed(0, d - (wait ? car.next.stopM : END_STOP_M))
-    return { target: Math.min(car.cruise, limit), d, wait }
+      : lateLimit < Infinity ? lateLimit : d > CHOOSE_M ? Infinity : approachSpeed(0, d - (wait ? car.next.stopM : END_STOP_M))
+    // R34: simpul ≥ 3 lengan sesudah lanjutan yang dipilih (beyondNode) dalam CHOOSE_M: tiba di garisnya belum
+    // berkomitmen. + LINE_SLACK_M: garis N2 bisa tepat di simpul ini (stopLine dijepit ke ruang jalan masuk), dan
+    // kurva ke 0 di sana menghentikan mobil sebelum simpul ini selamanya; di garis ia masih ±1,7 m/s, belum late.
+    const far = car.next?.beyond
+    const toFar = far ? d + far.gap : Infinity
+    const farLimit = toFar <= CHOOSE_M ? approachSpeed(0, toFar - far.stopM + LINE_SLACK_M) : Infinity
+    return { target: Math.min(car.cruise, limit, farLimit), d, wait }
   }
 
   /** Opsi acak dari aiOptions di simpul itu (R5, R21, R22); null kalau tidak ada lanjutan. */
@@ -469,7 +522,8 @@ export class MapTraffic {
     const rIn = clamp(Math.min(reach, d - busy), 0, reach)
     const corner = buildCorner(this.graph, { rec: st.road, dir: car.pos.dir }, { ...o, at: node.s }, rIn, reach)
     const arm = armOf(st.road, car.pos.dir)
-    return { ...o, nodeId: node.nodeId, at: node.s, x: node.x, z: node.z, arms: node.arms, approachH, stopM, arm, corner }
+    const beyond = beyondNode(this.graph, o)
+    return { ...o, nodeId: node.nodeId, at: node.s, x: node.x, z: node.z, arms: node.arms, approachH, stopM, arm, corner, beyond }
   }
 
   /**
@@ -481,16 +535,21 @@ export class MapTraffic {
    *   berkomitmen sesudah dijawab jalan)
    */
   #mustWait(car, st, d) {
+    st.lateStop = null
     const n = car.next
     if (!n || n.arms < 3 || !approaching(n, d)) return null
     const late = committed(n, d, car.v)
     if (late && st.goAt === n) return null
     const rank = yieldRank(st.road.info.kind)
     const me = { id: car.id, rank, approachH: n.approachH, inside: false, waitedS: car.waitedS, turn: n.turn, arm: n.arm, late }
-    const found = this.cars.filter((c) => c !== car).map((c) => this.#aiRival(c, n)).filter(Boolean)
+    const found = this.cars.filter((c) => c !== car).map((c) => this.#aiRival(c, n, car, st)).filter(Boolean)
     const rivals = frontPerArm(me, found)
     const player = this.#playerRival(car, n)
-    if (this.rules.mustYield(me, player ? [...rivals, player] : rivals)) return 'yield'
+    const all = player ? [...rivals, player] : rivals
+    if (this.rules.mustYield(me, all)) {
+      if (late) st.lateStop = this.#lateStop(car, st, d, all, found)
+      return 'yield'
+    }
     if (exitBlocked(n.corner, this.#obstacles, car)) return 'room'
     st.goAt = n
     return 'go'
@@ -499,9 +558,10 @@ export class MapTraffic {
   /**
    * Mobil AI c sebagai pesaing di simpul n: mendekati simpul yang sama (approaching; di dalam zona kalau sudah
    * lewat garis berhentinya; bukan pesaing kalau heldOff), atau sudah melewatinya dan masih di lintasan beloknya.
-   * crosses: sisa lintasannya menyentuh lintasan belok n. @returns {{rival, d}|null}
+   * crosses: sisa lintasannya menyentuh lintasan belok n. R33: pesaing di lintasan keluarnya yang kalah dari car di
+   * siklus tunggu (cycleWinner) bukan pesaing. @returns {{rival, d}|null}
    */
-  #aiRival(c, n) {
+  #aiRival(c, n, car, st) {
     const cst = this.#state.get(c)
     const base = { id: c.id, waitedS: c.waitedS, isPlayer: false, speed: c.v }
     const cn = c.next
@@ -514,12 +574,29 @@ export class MapTraffic {
       const crosses = crossesPath(n.corner, cn.corner)
       const rank = yieldRank(cst.road.info.kind)
       const late = inside && cst.goAt !== cn
-      return { rival: { ...base, rank, approachH: cn.approachH, inside, late, turn: cn.turn, arm: cn.arm, crosses }, d }
+      return { rival: { ...base, rank, approachH: cn.approachH, inside, late, turn: cn.turn, arm: cn.arm, crosses }, d, path: cn.corner?.path ?? null }
     }
     const p = cst.corner
     if (!p || !sameNode(p, n)) return null
+    if (inWaitCycle(car, st, c, cst) && cycleWinner(car, c) === car) return null
     const crosses = crossesPath(n.corner, p)
-    return { rival: { ...base, rank: p.rank, approachH: p.approachH, inside: true, arm: p.arm, crosses }, d: 0 }
+    return { rival: { ...base, rank: p.rank, approachH: p.approachH, inside: true, arm: p.arm, crosses }, d: 0, path: p.path }
+  }
+
+  /**
+   * R35: jarak ke titik berhenti mobil late yang disuruh memberi jalan (lateStopM) terhadap lintasan pesaing di dalam
+   * zona yang ia tunggu (aturan late junction-yield.js: kecuali late ber-id lebih besar). null = rem secepatnya
+   * seperti sebelumnya: pesaing tanpa lintasan (pemain, atau lintasan belok tidak dibangun) atau mobil tanpa lintasan.
+   */
+  #lateStop(car, st, d, rivals, found) {
+    const paths = []
+    for (const r of rivals.filter((q) => q.inside && !(q.late && q.id > car.id))) {
+      const path = found.find((f) => f.rival === r)?.path
+      if (!path) return null
+      paths.push(path)
+    }
+    if (paths.length === 0 || !car.next.corner) return null
+    return lateStopM(st.road, car.pos, d, car.next.corner, paths)
   }
 
   /**
