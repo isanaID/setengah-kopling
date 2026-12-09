@@ -25,7 +25,7 @@ const MEDIUM_CARS = 8          // src/map-traffic-setting.js TRAFFIC_LEVELS medi
 const BUSY_CARS = 12           // busy
 const SCATTER_MS = 5000        // (1), (6): cars must stand after the scatter within this time of the session start
 const SIM_S = 30               // (2), (4), (5): simulated seconds (MapTraffic.time), not wall time
-const WALL_LIMIT_MS = 300000   // wall guard for the SIM_S run (frames are clamped to 50 ms of simulation)
+const WALL_LIMIT_MS = 200000   // wall guard (with the 240 s check 3 budget the run stays under the 600 s timeout) for the SIM_S run (frames are clamped to 50 ms of simulation)
 const MIN_GAP_M = 2            // (2) centre distance between two AI cars
 const STOP_GAP_M = 2           // (3) bumper gap of the stopped car to the stationary player
 const STOP_SPEED_MS = 0.5      // (3) "at rest"
@@ -302,7 +302,7 @@ async function installTrialParts() {
       minAlong = Math.min(minAlong, along)
       if (log.length < 100 && mt.time - t0 >= log.length * 2) log.push({ t: +(mt.time - t0).toFixed(1), v: +c.v.toFixed(2), dist: +dist.toFixed(2), along: +along.toFixed(2), lat: +lat.toFixed(2) })
       if (along < 0 || dist < CAR.length) { trial.outcome = 'passed'; trial.gap = { dist: +dist.toFixed(2), along: +along.toFixed(2) }; break }
-      if (Math.abs(lat) > 2.2 && dist < trial.aheadM / 2) { trial.outcome = 'diverted'; break }
+      if (Math.abs(lat) > FOLLOW.halfWidthM && dist < trial.aheadM / 2) { trial.outcome = 'diverted'; break }
       if (blocked(mt, c, h, dist)) { trial.outcome = 'blocked'; break }
       if (c.v < stopSpeed) restSince ??= mt.time
       else restSince = null
