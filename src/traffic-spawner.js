@@ -157,6 +157,7 @@ export function shouldDespawn(car, player, view, graph) {
  */
 export function scatter(graph, player, n, rng) {
   if (!player || !(n > 0)) return []
+  if (!Number.isFinite(n)) throw new TypeError(`scatter: jumlah mobil harus berhingga, dapat ${n}`)
   const pieces = roadPieces(graph)
   if (pieces.list.length === 0) return []
   const placed = []

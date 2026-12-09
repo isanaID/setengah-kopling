@@ -6,7 +6,7 @@ import { SPAWN, inView, scatter, shouldDespawn, spawnPoint } from '../src/traffi
 import { BRAKE_MS2, aiForbidden, cruiseFor } from '../src/map-traffic.js'
 import { closedStopM } from '../src/stop-line.js'
 import { YIELD } from '../src/junction-yield.js'
-import { CROSS, ID_A, KEY_A, NARROW_A, TWO_WAY_A, indexedGraph, roadIndex, seeded } from './map-traffic-fixture.js'
+import { CROSS, ID_A, ID_B, KEY_A, NARROW_A, ONE_WAY_A, TWO_WAY_A, indexedGraph, roadIndex, seeded } from './map-traffic-fixture.js'
 
 const TRIES = 200
 /** Titik sejauh d di depan view menurut vektor maju repo (sin h, cos h). */
@@ -153,13 +153,16 @@ test('a car whose tile is gone is despawned (even in view)', () => {
 test('scatter keeps 40 m from the player and 15 m apart', () => {
   const { world, graph } = indexedGraph(TWO_WAY_A)
   const player = playerNearCross(world)
-  const got = scatter(graph, player, 20, seeded(21))
-  assert.ok(got.length >= 10 && got.length <= 20, `jumlah sebaran ${got.length}`)
-  const pts = got.map((pos) => centre(graph, pos))
-  for (const [i, p] of pts.entries()) {
-    const d = dist(player, p)
-    assert.ok(d >= 40 && d <= 300, `jarak ke pemain ${d}`)
-    for (const q of pts.slice(i + 1)) assert.ok(dist(p, q) >= 15, `dua mobil ${dist(p, q)} m terpisah`)
+  // Beberapa benih: satu benih bisa kebetulan bersih walau penjaga 40 m dihapus (review T5 #1).
+  for (let seed = 20; seed < 30; seed++) {
+    const got = scatter(graph, player, 20, seeded(seed))
+    assert.ok(got.length >= 10 && got.length <= 20, `benih ${seed}: jumlah sebaran ${got.length}`)
+    const pts = got.map((pos) => centre(graph, pos))
+    for (const [i, p] of pts.entries()) {
+      const d = dist(player, p)
+      assert.ok(d >= 40 && d <= 300, `benih ${seed}: jarak ke pemain ${d}`)
+      for (const q of pts.slice(i + 1)) assert.ok(dist(p, q) >= 15, `benih ${seed}: dua mobil ${dist(p, q)} m terpisah`)
+    }
   }
   assert.deepEqual(scatter(graph, null, 8, seeded(21)), [], 'tanpa pemain: tidak ada sebaran')
 })
@@ -223,4 +226,20 @@ test('scatter never lands within clearBeforeM before a 3-arm node', () => {
     assert.ok(got.length > 0, 'premis: ada sebaran')
     for (const pos of got) assertClearOfJunction(graph, pos, `benih ${seed}: disebar di jalan ${pos.road} s ${pos.s.toFixed(1)} dir ${pos.dir}`)
   }
+})
+
+test('spawnPoint and scatter face the legal direction on a oneway road', () => {
+  const { world, graph } = indexedGraph(ONE_WAY_A)
+  const player = playerNearCross(world)
+  const oneway = roadIndex(ONE_WAY_A, ID_B)
+  const spread = []
+  for (let seed = 50; seed < 55; seed++) spread.push(...scatter(graph, player, 20, seeded(seed)))
+  const onIt = [...spawnMany(graph, player, player, [], 7), ...spread].filter((pos) => pos.road === oneway)
+  assert.ok(onIt.length >= 10, `titik di jalan oneway ${onIt.length}`)
+  for (const pos of onIt) assert.equal(pos.dir, 1, `muncul melawan oneway di s ${pos.s.toFixed(1)}`)
+})
+
+test('scatter refuses a non-finite count instead of looping', () => {
+  const { world, graph } = indexedGraph(TWO_WAY_A)
+  assert.throws(() => scatter(graph, playerNearCross(world), Infinity, seeded(1)), TypeError)
 })
