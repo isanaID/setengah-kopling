@@ -36,13 +36,23 @@ export function createDriveIndexLayer(graph, { now = () => performance.now() } =
     queue.clear()
   }
 
-  /** Mengikuti `streamer` (onReady(tile) → off, onDrop(key) → off); streamer sebelumnya dilepas. */
+  function enqueue(key) {
+    remove(key)
+    queue.add(key, graph.indexSteps(key))
+  }
+
+  /**
+   * Mengikuti `streamer` (onReady(tile) → off, onDrop(key) → off); streamer sebelumnya dilepas.
+   * Petak yang sudah ada di streamer.world ikut diantrekan, karena onReady tidak memutar ulang petak
+   * yang siap sebelum attach (petak start sesi peta, src/tile-streamer.js:51-60).
+   */
   function attach(streamer) {
     detach()
     unsubscribe = [
-      streamer.onReady((tile) => { remove(tile.key); queue.add(tile.key, graph.indexSteps(tile.key)) }),
+      streamer.onReady((tile) => enqueue(tile.key)),
       streamer.onDrop(remove),
     ]
+    for (const key of streamer.world.loadedKeys) enqueue(key)
   }
 
   return {

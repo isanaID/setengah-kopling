@@ -112,7 +112,11 @@ export class TrafficView {
     this.meshes = new Map();
   }
 
-  /** Add meshes for new cars, drop meshes of cars that left traffic.cars, copy pose and lamps. */
+  /**
+   * Add meshes for new cars, drop meshes of cars that left traffic.cars, copy pose and lamps. Map cars
+   * (map-traffic.js) carry y, pitch and roll and are posed like the player body; roundabout cars
+   * (traffic.js) have none and stay flat on y 0.
+   */
   sync(traffic) {
     const alive = new Set(traffic.cars);
     for (const [c, mesh] of this.meshes) {
@@ -122,11 +126,13 @@ export class TrafficView {
       let mesh = this.meshes.get(c);
       if (!mesh) {
         mesh = makeCarMesh(COLORS[(Math.random() * COLORS.length) | 0]);
+        mesh.rotation.order = BODY_ORDER;
         this.scene.add(mesh);
         this.meshes.set(c, mesh);
       }
-      mesh.position.set(c.x, 0, c.z);
-      mesh.rotation.y = c.h;
+      mesh.position.set(c.x, c.y ?? 0, c.z);
+      const e = bodyEuler({ h: c.h, pitch: c.pitch ?? 0, roll: c.roll ?? 0 });
+      mesh.rotation.set(e.x, e.y, e.z);
       setLamps(mesh, c.lamps);
     }
   }

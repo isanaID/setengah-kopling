@@ -275,6 +275,24 @@ test('detach unsubscribes and clears the queue', () => {
   assert.equal(layer.pendingCount, 0, 'petak siap sesudah detach tidak diantrekan')
 })
 
+test('attach indexes tiles that were loaded before it', () => {
+  // TileStreamer tidak memutar ulang onReady (src/tile-streamer.js:51-60): petak start sudah ada di
+  // world sebelum sesi peta mengikat layer, jadi attach sendiri yang harus mengantrekannya.
+  const streamer = fakeStreamer()
+  streamer.world.addTile(tileOf(KEY_A))
+  const clock = { t: 0 }
+  const graph = spiedGraph(streamer.world, clock, 0.6)
+  const layer = createDriveIndexLayer(graph, { now: () => clock.t })
+
+  layer.attach(streamer)
+
+  assert.equal(layer.pendingCount, 1, 'petak yang sudah dimuat diantrekan')
+  assert.ok(graph.log.dropped.includes(KEY_A), 'indeks lama petak itu dibuang dulu, seperti onReady')
+  drain(layer)
+  assert.equal(graph.real.isIndexed(KEY_A), true)
+  assert.equal(graph.real.isIndexed(KEY_B), false, 'petak yang belum dimuat tidak diindeks')
+})
+
 test('attach to a second streamer leaves the first one', () => {
   const { streamer, layer } = setup()
   const other = fakeStreamer()
