@@ -14,6 +14,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core')
 const SK_URL = process.env.SK_URL || 'http://localhost:8765/'
 const OUT = process.env.OUT || new URL('../.playwright-mcp/task12/', import.meta.url).pathname
 const STEP_M = 50
+const OVERPASS_HOSTS = /^https:\/\/(overpass-api\.de|maps\.mail\.ru|overpass\.private\.coffee)\//
 const MAX_READY = 30
 const MIN_CLIMB_M = 20
 
@@ -104,8 +105,11 @@ async function openPage(browser, errors, initScript = null) {
   const page = await ctx.newPage()
   page.on('pageerror', (e) => errors.push(String(e).slice(0, 300)))
   // The browser asks for /favicon.ico on its own and the repo has none; that 404 is not the app's.
+  // A failed request to an Overpass mirror (502/504 when the public servers are busy) is network noise, as in
+  // smoke 2 (KNOWN_NETWORK_NOISE); the app falls back to the next mirror. Page errors are never filtered.
   page.on('console', (m) => {
-    if (m.type() === 'error' && !m.location().url.endsWith('/favicon.ico')) errors.push(`${m.text().slice(0, 300)} @ ${m.location().url}`)
+    const url = m.location().url
+    if (m.type() === 'error' && !url.endsWith('/favicon.ico') && !OVERPASS_HOSTS.test(url)) errors.push(`${m.text().slice(0, 300)} @ ${url}`)
   })
   const cdp = await ctx.newCDPSession(page)
   await cdp.send('Network.clearBrowserCache')
