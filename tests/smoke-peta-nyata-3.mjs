@@ -6,7 +6,8 @@
 // Lewat titik masuk nyata: pilih "Lalu lintas" di menu, klik "Mulai Dago". Menegaskan
 //  (1) 8 mobil AI di Sedang dalam 5 s, semuanya di petak yang dimuat,
 //  (2) 30 s simulasi: mobil bergerak dan jarak pusat minimum antar AI > 2 m,
-//  (3) mobil AI di belakang pemain yang diam berhenti dengan celah > 2 m,
+//  (3) mobil AI di belakang pemain yang diam berhenti dengan celah > 2 m dan jarak pusat ≤ FOLLOW.stopGapM + 2 m
+//      (berhenti karena pemain, bukan karena simpang atau mobil AI lain di antara keduanya),
 //  (4) tidak ada mobil muncul atau hilang ≤ 250 m di dalam setengah sudut kamera,
 //  (5) y mobil AI = tanah + ASPHALT_LIFT dalam 0,1 m,
 //  (6) Mati memberi 0 mobil dan Ramai 12, (8) W1: peringatan rem tangan di 375x667 tidak menimpa #dash/#minimap,
@@ -28,6 +29,10 @@ const WALL_LIMIT_MS = 300000   // wall guard for the SIM_S run (frames are clamp
 const MIN_GAP_M = 2            // (2) centre distance between two AI cars
 const STOP_GAP_M = 2           // (3) bumper gap of the stopped car to the stationary player
 const STOP_SPEED_MS = 0.5      // (3) "at rest"
+const STOP_DIST_TOL_M = 2      // (3) centre distance at rest <= FOLLOW.stopGapM (src/map-traffic.js:47, 6.5 m, read in the page) + this
+const TRIAL_WALL_MS = 240000   // (3) wall budget for all trials, so the whole smoke ends well under the 600 s wrapper
+const MAP_WAIT_MS = 30000      // wall limit for a session's MapTraffic to appear
+const MIN_CALLS = 300          // (2b), (4): at least this many MapTraffic.update calls in the SIM_S run (frames clamp to 50 ms: ~600)
 const MOVED_M = 20             // (2) a car that "moves" covers at least this path in SIM_S
 const VIEW_M = 250             // (4) no appear/disappear within this distance inside the camera half-angle
 const LIFT_TOL_M = 0.1         // (5)
@@ -88,36 +93,91 @@ function installHelpers() {
   window.__smoke = { frame, place, startDriver, stopDriver, simWait }
 }
 
-/** In the page: wait for the session's MapTraffic, then for `n` cars (≤ limitMs after that); are they on loaded ground? */
-async function measureScatter({ n, limitMs, holdMs }) {
+/**
+ * In the page: wait (≤ waitMs) for the session's MapTraffic, then for `n` cars (≤ limitMs after that); are they on loaded
+ * ground, and had the player's tile been indexed (the scatter precondition, src/main.js updateTraffic)?
+ */
+async function measureScatter({ n, limitMs, holdMs, waitMs }) {
   const sim = window.__sim
-  while (!sim.mapTraffic) await new Promise((r) => requestAnimationFrame(() => r()))
+  const frame = () => new Promise((r) => requestAnimationFrame(() => r()))
+  const w0 = performance.now()
+  while (!sim.mapTraffic && performance.now() - w0 < waitMs) await frame()
   const mt = sim.mapTraffic
+  if (!mt) return { n, timedOut: true, reachedMs: null, count: 0, maxCars: 0, fresh: false, hasGroundAt: false, offGround: null, density: null, indexed: false }
   const t0 = performance.now()
   let reachedMs = null
   while (performance.now() - t0 < limitMs) {
     if (mt.cars.length === n) { reachedMs = Math.round(performance.now() - t0); break }
-    await new Promise((r) => requestAnimationFrame(() => r()))
+    await frame()
   }
   // n === 0: no scatter to wait for, so watch for holdMs that no car ever appears.
   let maxCars = mt.cars.length
   const h0 = performance.now()
   while (performance.now() - h0 < holdMs) {
     maxCars = Math.max(maxCars, mt.cars.length)
-    await new Promise((r) => requestAnimationFrame(() => r()))
+    await frame()
   }
   maxCars = Math.max(maxCars, mt.cars.length)
   const world = sim.world
   const hasGround = typeof world.hasGroundAt === 'function'
   const offGround = hasGround ? mt.cars.filter((c) => !world.hasGroundAt(c.x, c.z)).map((c) => ({ id: c.id, x: +c.x.toFixed(1), z: +c.z.toFixed(1) })) : null
   const fresh = mt !== window.__prevMt   // a new MapTraffic, not the previous session's
-  return { n, reachedMs, count: mt.cars.length, maxCars, fresh, hasGroundAt: hasGround, offGround, density: mt.density }
+  const indexed = mt.graph.isIndexed(sim.map.world.tileKeyAt(sim.car.x, sim.car.z))
+  return { n, timedOut: false, reachedMs, count: mt.cars.length, maxCars, fresh, hasGroundAt: hasGround, offGround, density: mt.density, indexed }
+}
+
+/** In the page: the per-call sampling helpers of the recorder, on window.__smoke (needs installHelpers). */
+function installSamplers() {
+  const sim = window.__sim
+  /** Is (x, z) within viewM of the view point and inside the camera half-angle (no margin)? */
+  function inCone(view, cam, x, z, viewM) {
+    const dx = x - view.x
+    const dz = z - view.z
+    const d = Math.hypot(dx, dz)
+    const half = Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect)
+    const ang = d === 0 ? 0 : Math.acos(Math.max(-1, Math.min(1, (dx * Math.sin(view.h) + dz * Math.cos(view.h)) / d)))
+    return { d, angDeg: ang * 180 / Math.PI, halfDeg: half * 180 / Math.PI, inside: d <= viewM && ang <= half }
+  }
+  /** Per car: path length so far, y above the ground (against ASPHALT_LIFT), samples off loaded ground. */
+  function sampleCars(rec, mt) {
+    const world = sim.world
+    const l = rec.lifts
+    for (const c of mt.cars) {
+      const p = rec.lastPos.get(c.id)
+      if (!rec.firstPos.has(c.id)) rec.firstPos.set(c.id, { x: c.x, z: c.z, t: mt.time })
+      if (p) rec.path.set(c.id, (rec.path.get(c.id) ?? 0) + Math.hypot(c.x - p.x, c.z - p.z))
+      rec.lastPos.set(c.id, { x: c.x, z: c.z, t: mt.time })
+      const above = c.y - world.heightAt(c.x, c.z)
+      const dev = above - rec.lift
+      l.samples++
+      l.min = Math.min(l.min, above)
+      l.max = Math.max(l.max, above)
+      if (typeof world.hasGroundAt === 'function' && !world.hasGroundAt(c.x, c.z)) l.offGround++
+      if (Math.abs(dev) > Math.abs(l.worstDev)) { l.worstDev = dev; l.worst = { id: c.id, x: c.x, y: c.y, z: c.z } }
+    }
+  }
+  const carAt = (c) => ({ id: c.id, x: +c.x.toFixed(2), z: +c.z.toFixed(2), v: +c.v.toFixed(2), road: c.pos.road })
+  /** Every pair: the minimum centre distance, and how many pairs stand at or below minGapM. */
+  function samplePairs(rec, mt, minGapM) {
+    for (let i = 0; i < mt.cars.length; i++) {
+      for (let k = i + 1; k < mt.cars.length; k++) {
+        const a = mt.cars[i]
+        const b = mt.cars[k]
+        const d = Math.hypot(a.x - b.x, a.z - b.z)
+        const at = { t: +(mt.time - rec.t0).toFixed(2), d: +d.toFixed(3), a: carAt(a), b: carAt(b) }
+        if (d < rec.min.d) rec.min = { d, ...at }
+        if (d <= minGapM) { rec.below++; rec.firstBelow ??= at }
+      }
+    }
+  }
+  Object.assign(window.__smoke, { inCone, sampleCars, samplePairs })
 }
 
 /** In the page: wrap the current MapTraffic.update and record the per-call statistics for checks 2, 4 and 5. */
-async function installRecorder() {
+async function installRecorder({ viewM, minGapM }) {
   const sim = window.__sim
   const mt = sim.mapTraffic
+  const { inCone, sampleCars, samplePairs } = window.__smoke
   const lift = (await import(new URL('src/road-ribbon.js', document.baseURI).href)).ASPHALT_LIFT
   const rec = {
     lift, calls: 0, t0: mt.time, firstIds: null, firstPos: new Map(), lastPos: new Map(), path: new Map(),
@@ -126,59 +186,22 @@ async function installRecorder() {
     lifts: { min: Infinity, max: -Infinity, worst: null, worstDev: 0, samples: 0, offGround: 0 },
   }
   const orig = mt.update.bind(mt)
-  const inCone = (view, cam, x, z) => {
-    const dx = x - view.x
-    const dz = z - view.z
-    const d = Math.hypot(dx, dz)
-    const half = Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect)
-    const ang = d === 0 ? 0 : Math.acos(Math.max(-1, Math.min(1, (dx * Math.sin(view.h) + dz * Math.cos(view.h)) / d)))
-    return { d, angDeg: ang * 180 / Math.PI, halfDeg: half * 180 / Math.PI, inside: d <= 250 && ang <= half }
-  }
-  const sample = (view) => {
-    const world = sim.world
-    for (const c of mt.cars) {
-      const p = rec.lastPos.get(c.id)
-      if (!rec.firstPos.has(c.id)) rec.firstPos.set(c.id, { x: c.x, z: c.z, t: mt.time })
-      if (p) rec.path.set(c.id, (rec.path.get(c.id) ?? 0) + Math.hypot(c.x - p.x, c.z - p.z))
-      rec.lastPos.set(c.id, { x: c.x, z: c.z, t: mt.time })
-      const dev = c.y - world.heightAt(c.x, c.z) - lift
-      const l = rec.lifts
-      l.samples++
-      l.min = Math.min(l.min, c.y - world.heightAt(c.x, c.z))
-      l.max = Math.max(l.max, c.y - world.heightAt(c.x, c.z))
-      if (typeof world.hasGroundAt === 'function' && !world.hasGroundAt(c.x, c.z)) l.offGround++
-      if (Math.abs(dev) > Math.abs(l.worstDev)) { l.worstDev = dev; l.worst = { id: c.id, x: c.x, y: c.y, z: c.z } }
-    }
-    for (let i = 0; i < mt.cars.length; i++) {
-      for (let k = i + 1; k < mt.cars.length; k++) {
-        const a = mt.cars[i]
-        const b = mt.cars[k]
-        const d = Math.hypot(a.x - b.x, a.z - b.z)
-        const at = { t: +(mt.time - rec.t0).toFixed(2), d: +d.toFixed(3), a: { id: a.id, x: +a.x.toFixed(2), z: +a.z.toFixed(2), v: +a.v.toFixed(2), road: a.pos.road }, b: { id: b.id, x: +b.x.toFixed(2), z: +b.z.toFixed(2), v: +b.v.toFixed(2), road: b.pos.road } }
-        if (d < rec.min.d) rec.min = { d, ...at }
-        if (d <= 2) { rec.below++; rec.firstBelow ??= at }
-      }
-    }
-    void view
+  /** A car appeared (kind 'appears') or vanished ('disappears') at (x, z): count it, and keep it if the view cone sees it. */
+  const event = (kind, id, x, z, view) => {
+    rec[kind].total++
+    const w = inCone(view, sim.view.camera, x, z, viewM)
+    if (w.inside) rec[kind].inView.push({ id, t: +(mt.time - rec.t0).toFixed(2), d: +w.d.toFixed(1), angDeg: +w.angDeg.toFixed(1), halfDeg: +w.halfDeg.toFixed(1) })
   }
   mt.update = (dt, player, view) => {
     const before = new Map(mt.cars.map((c) => [c.id, { x: c.x, z: c.z }]))
     if (!rec.firstIds) rec.firstIds = [...before.keys()]
     orig(dt, player, view)
     rec.calls++
-    const cam = sim.view.camera
     const now = new Set(mt.cars.map((c) => c.id))
-    for (const c of mt.cars) if (!before.has(c.id)) {
-      rec.appears.total++
-      const w = inCone(view, cam, c.x, c.z)
-      if (w.inside) rec.appears.inView.push({ id: c.id, t: +(mt.time - rec.t0).toFixed(2), d: +w.d.toFixed(1), angDeg: +w.angDeg.toFixed(1), halfDeg: +w.halfDeg.toFixed(1) })
-    }
-    for (const [id, p] of before) if (!now.has(id)) {
-      rec.disappears.total++
-      const w = inCone(view, cam, p.x, p.z)
-      if (w.inside) rec.disappears.inView.push({ id, t: +(mt.time - rec.t0).toFixed(2), d: +w.d.toFixed(1), angDeg: +w.angDeg.toFixed(1), halfDeg: +w.halfDeg.toFixed(1) })
-    }
-    sample(view)
+    for (const c of mt.cars) if (!before.has(c.id)) event('appears', c.id, c.x, c.z, view)
+    for (const [id, p] of before) if (!now.has(id)) event('disappears', id, p.x, p.z, view)
+    sampleCars(rec, mt)
+    samplePairs(rec, mt, minGapM)
   }
   window.__rec = rec
   return { lift, t0: rec.t0 }
@@ -223,7 +246,7 @@ function readRecorder() {
   const l = rec.lifts
   return {
     calls: rec.calls, simS: +(mt.time - rec.t0).toFixed(2), carsNow: mt.cars.length, firstIds: rec.firstIds.length,
-    minPair: rec.min, framesAtOrBelow2m: rec.below, firstBelow: rec.firstBelow,
+    minPair: rec.min, framesAtOrBelowMin: rec.below, firstBelow: rec.firstBelow,
     perCar, bothEnds: both.length,
     appears: { total: rec.appears.total, inView: rec.appears.inView },
     disappears: { total: rec.disappears.total, inView: rec.disappears.inView },
@@ -231,36 +254,43 @@ function readRecorder() {
   }
 }
 
-/**
- * In the page: put the player stopped on a lane ahead of a moving AI car, same heading, and watch that car.
- * A trial is conclusive when the car comes to rest (stopped) or reaches the player (passed). Others are retried.
- */
-async function stoppedPlayerTrials({ aheadM, simS, maxAttempts, stopSpeed }) {
+/** In the page: the trial helpers of check 3, on window.__smoke.t3 (needs installHelpers). */
+async function installTrialParts() {
   const sim = window.__sim
   const { CAR } = await import(new URL('src/car.js', document.baseURI).href)
-  const attempts = []
-  const used = new Set()
+  const { FOLLOW } = await import(new URL('src/map-traffic.js', document.baseURI).href)   // stopGapM, halfWidthM: map-traffic.js:47
   const wrapPi = (a) => { let x = a % Math.PI; if (x > Math.PI / 2) x -= Math.PI; if (x < -Math.PI / 2) x += Math.PI; return x }
-  const straight = (c) => [10, 20, 30, 40, aheadM + 5].every((m) => {
-    const q = sim.world.roadQuery(c.x + Math.sin(c.h) * m, c.z + Math.cos(c.h) * m)
-    return q.zone === 'road' && typeof q.h === 'number' && Math.abs(wrapPi(q.h - c.h)) < 12 * Math.PI / 180
+  const ahead = (c, m) => ({ x: c.x + Math.sin(c.h) * m, z: c.z + Math.cos(c.h) * m })
+  /** A straight road from the car to 5 m past the player, with no junction ring on the way (a yield there is not the player). */
+  function straight(c, aheadM) {
+    for (let m = 0; m <= aheadM + 5; m += 2) {
+      const p = ahead(c, m)
+      if (sim.world.junctionAt(p.x, p.z)) return false
+    }
+    return [10, 20, 30, 40, aheadM + 5].every((m) => {
+      const p = ahead(c, m)
+      const q = sim.world.roadQuery(p.x, p.z)
+      return q.zone === 'road' && typeof q.h === 'number' && Math.abs(wrapPi(q.h - c.h)) < 12 * Math.PI / 180
+    })
+  }
+  /** Is another AI car in the car's lane between the car and the player (along the player's heading h)? */
+  const blocked = (mt, c, h, dist) => mt.cars.some((o) => {
+    if (o.id === c.id) return false
+    const dx = o.x - c.x
+    const dz = o.z - c.z
+    const along = dx * Math.sin(h) + dz * Math.cos(h)
+    const lat = dx * Math.cos(h) - dz * Math.sin(h)
+    return along > 0 && along < dist && Math.abs(lat) < FOLLOW.halfWidthM
   })
-  for (let n = 0; n < maxAttempts; n++) {
+  /** Watch `cand` until it rests 1 s (stopped), reaches the player (passed), turns away, is blocked, vanishes, or time runs out. */
+  async function watch(trial, cand, { px, pz, h }, { simS, stopSpeed, deadline }) {
     const mt = sim.mapTraffic
-    const cand = mt.cars.filter((c) => !used.has(c.id) && c.v > 3 && straight(c)).sort((a, b) => b.v - a.v)[0]
-    if (!cand) { await window.__smoke.simWait(1, 5000); attempts.push({ outcome: 'no candidate' }); continue }
-    used.add(cand.id)
-    const px = cand.x + Math.sin(cand.h) * aheadM
-    const pz = cand.z + Math.cos(cand.h) * aheadM
-    const h = cand.h
-    const placed = await window.__smoke.place(px, pz, h)
-    window.__smoke.startDriver(() => ({ x: px, z: pz, h, v: 0 }))
-    const trial = { id: cand.id, startV: +cand.v.toFixed(2), player: { x: +px.toFixed(1), z: +pz.toFixed(1), h: +h.toFixed(3) }, placed }
     const t0 = mt.time
     let restSince = null
     let minAlong = Infinity
-    let log = []
+    const log = []
     while (sim.mapTraffic === mt && mt.time - t0 < simS) {
+      if (performance.now() > deadline) { trial.outcome = 'wall'; break }
       await window.__smoke.frame()
       const c = mt.cars.find((q) => q.id === cand.id)
       if (!c) { trial.outcome = 'gone'; break }
@@ -270,24 +300,54 @@ async function stoppedPlayerTrials({ aheadM, simS, maxAttempts, stopSpeed }) {
       const lat = dx * Math.cos(h) - dz * Math.sin(h)
       const dist = Math.hypot(dx, dz)
       minAlong = Math.min(minAlong, along)
-      if (log.length < 200 && Math.round((mt.time - t0) * 4) % 8 === 0) log.push({ t: +(mt.time - t0).toFixed(1), v: +c.v.toFixed(2), dist: +dist.toFixed(2), along: +along.toFixed(2), lat: +lat.toFixed(2) })
+      if (log.length < 100 && mt.time - t0 >= log.length * 2) log.push({ t: +(mt.time - t0).toFixed(1), v: +c.v.toFixed(2), dist: +dist.toFixed(2), along: +along.toFixed(2), lat: +lat.toFixed(2) })
       if (along < 0 || dist < CAR.length) { trial.outcome = 'passed'; trial.gap = { dist: +dist.toFixed(2), along: +along.toFixed(2) }; break }
-      if (Math.abs(lat) > 2.2 && dist < aheadM / 2) { trial.outcome = 'diverted'; break }
+      if (Math.abs(lat) > 2.2 && dist < trial.aheadM / 2) { trial.outcome = 'diverted'; break }
+      if (blocked(mt, c, h, dist)) { trial.outcome = 'blocked'; break }
       if (c.v < stopSpeed) restSince ??= mt.time
       else restSince = null
       if (restSince !== null && mt.time - restSince >= 1) {
         trial.outcome = 'stopped'
-        trial.gap = { dist: +dist.toFixed(3), bumper: +(dist - CAR.length).toFixed(3), along: +along.toFixed(3), lat: +lat.toFixed(3), v: +c.v.toFixed(3), carLength: CAR.length }
+        trial.gap = { dist: +dist.toFixed(3), bumper: +(dist - CAR.length).toFixed(3), along: +along.toFixed(3), lat: +lat.toFixed(3), v: +c.v.toFixed(3), carLength: CAR.length, stopGapM: FOLLOW.stopGapM }
         break
       }
     }
     trial.outcome ??= 'timeout'
     trial.minAlong = +minAlong.toFixed(2)
     trial.simS = +(mt.time - t0).toFixed(1)
-    trial.log = log.filter((_, i) => i % 3 === 0)
+    trial.log = log
+  }
+  window.__smoke.t3 = { straight, watch }
+}
+
+/**
+ * In the page: put the player stopped on a lane ahead of a moving AI car, same heading, and watch that car.
+ * A trial is conclusive when the car comes to rest (stopped), reaches the player (passed) or the wall budget ends.
+ * Others (no candidate, turned away, blocked by another AI car, timeout) are retried.
+ */
+async function stoppedPlayerTrials({ aheadM, simS, maxAttempts, stopSpeed, wallMs }) {
+  const sim = window.__sim
+  const { straight, watch } = window.__smoke.t3
+  const deadline = performance.now() + wallMs
+  const attempts = []
+  const used = new Set()
+  for (let n = 0; n < maxAttempts; n++) {
+    if (performance.now() > deadline) { attempts.push({ outcome: 'wall' }); break }
+    const mt = sim.mapTraffic
+    const cand = mt.cars.filter((c) => !used.has(c.id) && c.v > 3 && straight(c, aheadM)).sort((a, b) => b.v - a.v)[0]
+    if (!cand) { await window.__smoke.simWait(1, 5000); attempts.push({ outcome: 'no candidate' }); continue }
+    used.add(cand.id)
+    const h = cand.h   // the car's heading now; the car object keeps changing
+    const px = cand.x + Math.sin(h) * aheadM
+    const pz = cand.z + Math.cos(h) * aheadM
+    const startV = +cand.v.toFixed(2)
+    const placed = await window.__smoke.place(px, pz, h)
+    window.__smoke.startDriver(() => ({ x: px, z: pz, h, v: 0 }))
+    const trial = { id: cand.id, aheadM, startV, player: { x: +px.toFixed(1), z: +pz.toFixed(1), h: +h.toFixed(3) }, placed }
+    await watch(trial, cand, { px, pz, h }, { simS, stopSpeed, deadline })
     window.__smoke.stopDriver()
     attempts.push(trial)
-    if (trial.outcome === 'stopped' || trial.outcome === 'passed') break
+    if (['stopped', 'passed', 'wall'].includes(trial.outcome)) break
   }
   return attempts
 }
@@ -311,13 +371,17 @@ async function placeNearJunction() {
   window.__smoke.startDriver(() => ({ x: px, z: pz, h: c.h, v: 0 }))
   for (let k = 0; k < 5; k++) await window.__smoke.frame()
   const near = sim.mapTraffic.cars.filter((q) => Math.hypot(q.x - best.j.x, q.z - best.j.z) <= 80).length
-  return { ...best, d: +best.d.toFixed(1), placed, carsWithin80m: near }
+  const now = sim.mapTraffic.cars.find((q) => q.id === c.id)   // c is a copy of the car at pick time
+  const aheadNowM = now ? +((now.x - px) * Math.sin(c.h) + (now.z - pz) * Math.cos(c.h)).toFixed(1) : null
+  return { ...best, d: +best.d.toFixed(1), placed, carsWithin80m: near, aheadNowM }
 }
 
 /** In the page: how W1 looks now: rectangles of #warn, #dash and #minimap, intersection areas and the line count. */
 function measureWarn() {
   const warn = document.getElementById('warn')
   const rect = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, w: r.width, h: r.height } }
+  // A hidden or zero-size box overlaps nothing, so the overlap test only means something for a box that is shown.
+  const shown = (el) => { const cs = getComputedStyle(el); const r = el.getBoundingClientRect(); return cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0 && r.height > 0 }
   const area = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))
   const W = rect(warn)
   const lines = []
@@ -335,7 +399,7 @@ function measureWarn() {
   const cs = getComputedStyle(warn)
   return {
     text: warn.textContent, on: warn.classList.contains('on'), box: W, lines: lines.length,
-    dash, minimap: mini, dashOverlapPx2: +area(W, dash).toFixed(2), minimapOverlapPx2: +area(W, mini).toFixed(2),
+    dash, minimap: mini, dashShown: shown(document.getElementById('dash')), minimapShown: shown(document.getElementById('minimap')), dashOverlapPx2: +area(W, dash).toFixed(2), minimapOverlapPx2: +area(W, mini).toFixed(2),
     fontSize: cs.fontSize, lineHeight: cs.lineHeight, textWrap: cs.textWrap, viewport: [innerWidth, innerHeight],
     scrollW: document.documentElement.scrollWidth,
   }
@@ -393,38 +457,47 @@ async function checkScatter(page, results) {
   const t0 = Date.now()
   await startDago(page, 'medium')
   await page.evaluate(installHelpers)
-  const r = await page.evaluate(measureScatter, { n: MEDIUM_CARS, limitMs: SCATTER_MS, holdMs: 0 })
+  const r = await page.evaluate(measureScatter, { n: MEDIUM_CARS, limitMs: SCATTER_MS, holdMs: 0, waitMs: MAP_WAIT_MS })
   const ok = r.reachedMs !== null && r.count === MEDIUM_CARS && r.hasGroundAt && r.offGround.length === 0
   check(results, '(1) Sedang: 8 cars within 5 s of the session start, all on loaded ground', ok, { ...r, clickToCountMs: Date.now() - t0 })
 }
 
 /** (2), (4), (5) 30 simulated seconds with the player driving the route; one recorder, three verdicts. */
 async function checkSimulation(page, results) {
-  const installed = await page.evaluate(installRecorder)
+  await page.evaluate(installSamplers)
+  const installed = await page.evaluate(installRecorder, { viewM: VIEW_M, minGapM: MIN_GAP_M })
   const run = await page.evaluate(recordRun, { simS: SIM_S, speedMs: PLAYER_SPEED_MS, wallMs: WALL_LIMIT_MS })
   const rec = await page.evaluate(readRecorder)
   const moved = rec.perCar.filter((c) => c.path >= MOVED_M).length   // judged: cars seen ≥ 10 s
   const base = { installed, run, calls: rec.calls, simS: rec.simS }
+  // A run that saw too few update calls (or fewer than SIM_S simulated seconds) proves nothing for 2b and 4.
+  const sampled = rec.calls >= MIN_CALLS && run.simS >= SIM_S
   check(results, '(2a) cars move: at least half of the cars seen ≥ 10 s drove ≥ 20 m',
     run.simS >= SIM_S && rec.perCar.length > 0 && moved >= rec.perCar.length / 2, { ...base, bothEnds: rec.bothEnds, judged: rec.perCar.length, moved, perCar: rec.perCar })
-  check(results, '(2b) minimum AI centre distance, every frame, stays > 2 m',
-    rec.framesAtOrBelow2m === 0 && rec.minPair.d > MIN_GAP_M, { ...base, minPair: rec.minPair, framesAtOrBelow2m: rec.framesAtOrBelow2m, firstBelow: rec.firstBelow })
+  check(results, '(2b) minimum AI centre distance, every frame, stays > 2 m (≥ 300 update calls over 30 s sim)',
+    sampled && Number.isFinite(rec.minPair.d) && rec.framesAtOrBelowMin === 0 && rec.minPair.d > MIN_GAP_M,
+    { ...base, minPair: rec.minPair, framesAtOrBelowMin: rec.framesAtOrBelowMin, firstBelow: rec.firstBelow })
   const inView = rec.appears.inView.length + rec.disappears.inView.length
   check(results, '(4) no car appears or disappears within 250 m inside the camera half-angle',
-    inView === 0, { ...base, appearsTotal: rec.appears.total, disappearsTotal: rec.disappears.total, appearsInView: rec.appears.inView, disappearsInView: rec.disappears.inView })
+    sampled && inView === 0, { ...base, appearsTotal: rec.appears.total, disappearsTotal: rec.disappears.total, appearsInView: rec.appears.inView, disappearsInView: rec.disappears.inView })
   check(results, '(5) every AI car y is within 0.1 m of heightAt + ASPHALT_LIFT',
     rec.lift.samples > 0 && Math.abs(rec.lift.worstDev) <= LIFT_TOL_M, { ...base, lift: rec.lift, note: 'lift read from src/road-ribbon.js ASPHALT_LIFT in the page; ground from __sim.world.heightAt' })
   return rec
 }
 
-/** (3) An AI car behind the stationary player comes to rest short of it. */
+/** (3) An AI car behind the stationary player comes to rest short of it, for the player (not a junction or another car). */
 async function checkStopsBehindPlayer(page, results) {
-  const attempts = await page.evaluate(stoppedPlayerTrials, { aheadM: 45, simS: 25, maxAttempts: 8, stopSpeed: STOP_SPEED_MS })
+  await page.evaluate(installTrialParts)
+  const attempts = await page.evaluate(stoppedPlayerTrials, { aheadM: 45, simS: 25, maxAttempts: 8, stopSpeed: STOP_SPEED_MS, wallMs: TRIAL_WALL_MS })
   const last = attempts.at(-1) ?? {}
-  const ok = last.outcome === 'stopped' && last.gap.bumper > STOP_GAP_M && last.gap.v < STOP_SPEED_MS
-  check(results, '(3) AI car behind the stationary player stops (< 0.5 m/s) with a bumper gap > 2 m', ok,
-    { attempts: attempts.map((a) => ({ id: a.id, outcome: a.outcome, startV: a.startV, simS: a.simS, minAlong: a.minAlong, gap: a.gap })), conclusive: last, bumperGapDefinition: 'centre distance minus CAR.length (4.3 m)' })
+  const g = last.gap
+  const ok = last.outcome === 'stopped' && g.bumper > STOP_GAP_M && g.v < STOP_SPEED_MS && g.dist <= g.stopGapM + STOP_DIST_TOL_M
+  check(results, '(3) AI car behind the stationary player stops (< 0.5 m/s), bumper gap > 2 m and centre distance ≤ stopGapM + 2 m', ok,
+    { attempts: attempts.map((a) => ({ id: a.id, outcome: a.outcome, startV: a.startV, simS: a.simS, minAlong: a.minAlong, gap: a.gap })), conclusive: last,
+      bumperGapDefinition: 'centre distance minus CAR.length (4.3 m)', maxCentreDistM: g?.stopGapM === undefined ? null : g.stopGapM + STOP_DIST_TOL_M })
 }
+
+const fileBytes = (path) => (fs.existsSync(path) ? fs.statSync(path).size : 0)
 
 /** Screenshots: driver's seat and top view with AI cars near a junction (plan step 4). */
 async function screenshots(page, results) {
@@ -438,16 +511,21 @@ async function screenshots(page, results) {
     await page.screenshot({ path: `${OUT}/top-near-junction.png` })
     await page.evaluate(() => { window.__sim.topView(null); window.__smoke.stopDriver() })
   }
-  check(results, 'screenshots: seat and top view near a junction with AI cars', !!near && near.carsWithin80m >= 1, { out: OUT, near })
+  // The AI car picked near the junction must still be 5 to 60 m ahead of the player when the pictures are taken.
+  const bytes = { seat: fileBytes(`${OUT}/seat-near-junction.png`), top: fileBytes(`${OUT}/top-near-junction.png`) }
+  const carInFront = !!near && near.aheadNowM !== null && near.aheadNowM >= 5 && near.aheadNowM <= 60
+  check(results, 'screenshots: seat and top view near a junction, the AI car 5 to 60 m ahead of the player', carInFront && bytes.seat > 0 && bytes.top > 0, { out: OUT, bytes, near })
 }
 
 /** (6) Mati: no map cars; Ramai: 12 within 5 s. New sessions through the menu, not a reload. */
 async function checkLevels(page, results) {
   await restartDago(page, 'off')
-  const off = await page.evaluate(measureScatter, { n: 0, limitMs: 1000, holdMs: SCATTER_MS })
-  check(results, '(6a) Mati: a new session has 0 map cars for 5 s', off.fresh && off.count === 0 && off.maxCars === 0 && off.density === 0, off)
+  const off = await page.evaluate(measureScatter, { n: 0, limitMs: 1000, holdMs: SCATTER_MS, waitMs: MAP_WAIT_MS })
+  // density 0 and no cars also hold before the scatter runs, so 0 cars only counts once the player's tile is indexed.
+  check(results, '(6a) Mati: a new session has 0 map cars for 5 s, with the player\'s tile indexed',
+    off.fresh && off.indexed && off.count === 0 && off.maxCars === 0 && off.density === 0, off)
   await restartDago(page, 'busy')
-  const busy = await page.evaluate(measureScatter, { n: BUSY_CARS, limitMs: SCATTER_MS, holdMs: 2000 })
+  const busy = await page.evaluate(measureScatter, { n: BUSY_CARS, limitMs: SCATTER_MS, holdMs: 2000, waitMs: MAP_WAIT_MS })
   check(results, '(6b) Ramai: a new session has 12 cars within 5 s and keeps 12', busy.fresh && busy.reachedMs !== null && busy.count === BUSY_CARS && busy.maxCars === BUSY_CARS && busy.offGround?.length === 0, busy)
 }
 
@@ -470,8 +548,8 @@ async function checkNarrowWarning(browser, errors, results) {
   } finally {
     await page.keyboard.up('KeyW')
   }
-  check(results, '(8) 375x667 handbrake warning: no overlap with #dash or #minimap, ≤ 2 lines',
-    !!m && m.on && m.dashOverlapPx2 === 0 && m.minimapOverlapPx2 === 0 && m.lines <= MAX_WARN_LINES && m.scrollW <= m.viewport[0], { tagAtStart, ...m })
+  check(results, '(8) 375x667 handbrake warning: #dash and #minimap shown, no overlap with either, ≤ 2 lines',
+    !!m && m.on && m.dashShown && m.minimapShown && m.dashOverlapPx2 === 0 && m.minimapOverlapPx2 === 0 && m.lines <= MAX_WARN_LINES && m.scrollW <= m.viewport[0], { tagAtStart, ...m })
   await page.context().close()
 }
 
