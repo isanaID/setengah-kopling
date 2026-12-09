@@ -41,3 +41,9 @@ Fixture stress: 0 overlaps on all kinds except mergeLink (a link forbidden to AI
 - M3: R30 deviation not listed: a late car yields only to cars already inside.
 - M4: correction to this file: the two "geometry limit" pairs are a missing give-way rule for oncoming cars at sharp kinks on narrow roads, not a physical limit.
 - Seen in both rounds (not regressions): a 16.8 m loop road traps cars, 31° merges overlap, turning cars jump 1–2.6 m when crossing a tile edge.
+
+## Round 4 (owner-approved, 2026-12-09): 433dcb2, gate not met, review says keep
+- Rulings R33 (close-node cycle tie-break), R34 (speed cap for the node after the chosen one), R35 (late car stops before the rival path). npm test 1057/1057; 103/107 mutants.
+- Gate misses: replay 7 dead of 201 (round 3: 35); 3 stuck cars on seed 8 at a 3.4 m node pair; off-road mean 2.18 % against 2.14 %.
+- Independent review (task-4-rereview-4.md), 30 seeds: overlap pairs 117 → 103, cars still > 60 s 61 → 45, off-road 2.157 → 2.154 % (noise). The off-road and 12 m gates also fail for round 3 on other seeds, so they cannot separate regression from noise.
+- What remains: the 7 dead replay runs are a follow lock (two cleared cars hold each other; same in round 3), and R33 cycles where neither car's path is clear wait forever; R34 makes those more common (seeds 11–30: 42 stuck with R34, 24 without, but 65 vs 87 overlap pairs).
