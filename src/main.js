@@ -249,10 +249,10 @@ function dropMapTraffic() { driveLayer?.detach(); driveLayer = null; mapTraffic 
 /** AI traffic of the world being driven: the map's while a map session runs, else the roundabout's. */
 function activeTraffic() { return maps.session && mapTraffic ? mapTraffic : traffic; }
 
-/** One traffic step. The cockpit camera looks along the car heading; a head glance is ignored. */
 /** Horizontal half-angle of the cockpit camera plus a car's width of margin (rad), for the spawn/despawn view cone. */
 const VIEW_MARGIN_RAD = 5 * Math.PI / 180;
 function viewHalfRad() { return Math.atan(Math.tan(settings.fov * Math.PI / 360) * innerWidth / innerHeight) + VIEW_MARGIN_RAD; }
+/** One traffic step. The cockpit camera looks along the car heading; a head glance is ignored. */
 function updateTraffic(dt) {
   if (!maps.session || !mapTraffic) { traffic.update(dt, car); return; }
   const player = playerPose();

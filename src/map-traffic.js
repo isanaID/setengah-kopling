@@ -411,7 +411,7 @@ export class MapTraffic {
   /**
    * @param {number} dt
    * @param {{x: number, z: number, h: number, speed: number}} player
-   * @param {{x: number, z: number, h: number}} view pose kamera, untuk aturan muncul/hilang
+   * @param {{x: number, z: number, h: number, halfRad?: number}} view pose kamera (halfRad: setengah sudut horizontal layar), untuk aturan muncul/hilang
    */
   update(dt, player, view) {
     this.time += dt

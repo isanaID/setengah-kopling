@@ -1,7 +1,7 @@
 // Muncul dan hilang mobil AI peta (peta nyata 3, Task 5; spec §5.5). Logika murni di atas DriveGraph; MapTraffic
 // memakainya sebagai rules bawaan (spawnPoint, shouldDespawn, scatter).
 // - Titik muncul: garis tengah jalan petak terindeks, 150–300 m dari pemain, ≥ 15 m dari mobil lain, tidak terlihat
-//   (inView: ±60° dari arah kamera dan ≤ 250 m), bukan potongan terlarang (R21, R22, ai-roads.js), tidak di dalam
+//   (inView: ±max(60°, setengah sudut horizontal kamera) dari arah kamera dan ≤ 250 m), bukan potongan terlarang (R21, R22, ai-roads.js), tidak di dalam
 //   simpang ≥ 3 lengan (≤ YIELD.insideM dari pusatnya) dan tidak kurang dari clearBeforeM sebelum simpang itu, supaya
 //   mobil tidak muncul di tengah negosiasi memberi jalan (koreksi 2 brief Task 5).
 // - Dibuang: > 350 m dari pemain; petaknya tidak terindeks lagi (juga saat terlihat, spec §5.5 butir keempat); diam
@@ -38,7 +38,7 @@ const dist = (a, x, z) => Math.hypot(a.x - x, a.z - z)
 
 /**
  * Titik (x, z) terlihat dari view: ≤ hiddenM darinya dan ≤ max(coneRad, view.halfRad) dari arah pandang view.h.
- * @param {{x: number, z: number, h: number}} view
+ * @param {{x: number, z: number, h: number, halfRad?: number}} view
  */
 export function inView(view, x, z) {
   const dx = x - view.x
@@ -121,7 +121,7 @@ function randomPos(pieces, rng) {
  * SPAWN_TRIES percobaan.
  * @param {import('./drive-graph.js').DriveGraph} graph
  * @param {{x: number, z: number}} player
- * @param {{x: number, z: number, h: number}} view
+ * @param {{x: number, z: number, h: number, halfRad?: number}} view
  * @param {Array<{x: number, z: number}>} cars
  * @param {() => number} rng
  * @returns {import('./drive-graph.js').DrivePos|null}
