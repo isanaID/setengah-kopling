@@ -1,5 +1,5 @@
 import { GEO } from './world.js';
-import { roadQuery, getWorld, setWorld, ROUNDABOUT_WORLD } from './active-world.js';
+import { roadQuery, getWorld, setWorld, ROUNDABOUT_WORLD, heightAt, pitchAt, rollAt, contactLift } from './active-world.js';
 import { PlayerCar } from './car.js';
 import { Traffic } from './traffic.js';
 import { createView } from './render.js';
@@ -26,6 +26,10 @@ import { drawMinimap } from './minimap.js';
 import { createRouteHud } from './route-hud.js';
 import { createLiveTileLoader } from './live-tiles.js';
 import { edgeGuard } from './map-edge.js';
+import { DriveGraph } from './drive-graph.js';
+import { createDriveIndexLayer } from './drive-index-layer.js';
+import { MapTraffic } from './map-traffic.js';
+import { trafficCount, trafficLevel } from './map-traffic-setting.js';
 import { createSources, browserDecodeImage } from '../vendor/peta-inti/index.js';
 
 const $ = id => document.getElementById(id);
@@ -34,7 +38,7 @@ migrateKey('leftlane-g29.settings.v1', SETTINGS_KEY);
 const storedSettings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
 // Old builds saved units: 'mph' with any setting change; only a pick in the unit menu counts (Ruling 29).
 if (!storedSettings.unitsPicked) delete storedSettings.units;
-const settings = Object.assign({ ffbGain: 100, ffbInvert: false, range: 900, fov: 68, units: 'kmh' }, storedSettings);
+const settings = Object.assign({ ffbGain: 100, ffbInvert: false, range: 900, fov: 68, units: 'kmh', mapTraffic: 'medium' }, storedSettings);
 const saveSettings = () => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
 
 // ---------------------------------------------------------------- view (three.js lives in render.js) and state
@@ -157,6 +161,8 @@ $('range').value = settings.range;
 $('range').onchange = e => { settings.range = +e.target.value; saveSettings(); ffb.setRange(settings.range); };
 $('units').value = settings.units;
 $('units').onchange = e => { settings.units = e.target.value; settings.unitsPicked = true; saveSettings(); };
+$('mapTraffic').value = trafficLevel(settings.mapTraffic);   // read when a map session starts (driveMap)
+$('mapTraffic').onchange = e => { settings.mapTraffic = e.target.value; saveSettings(); };
 $('btnResetMap').onclick = () => { input.setMap(resetMapping()); $('steerInvert').checked = false; toast('Mapping dikembalikan ke default'); };
 
 // ---------------------------------------------------------------- real map (Peta nyata)
@@ -170,12 +176,14 @@ function showIdleRoundabout() {
   const p = menuPose(); car.reset(p.x, p.z, p.h);
 }
 
-/** A map session is driven: from route A, no examiner and no AI traffic. */
+/** A map session is driven: from route A, no examiner, AI traffic on the map's own roads (map-traffic.js). */
 function driveMap(session) {
+  dropMapTraffic();   // maps.start() can end the previous session without endMap
   scn = null; exam = null;
   resetCar(session.start);
   leverResync.reset();
   traffic.setDensity(0);
+  startMapTraffic(session);
   indicator = null;
   clearWarn();
   routeHud.start(session);
@@ -218,15 +226,51 @@ function mapEdge(dt) {
   return s ? edgeGuard(s.world, key => s.streamer.hudStatus(key), car, dt) : null;
 }
 
-/** Back to the roundabout world: drop any map session and its tile meshes. */
-function endMap() { maps.end(); routeHud.stop(); }
+/** Back to the roundabout world: drop any map session, its tile meshes and its AI traffic. */
+function endMap() { maps.end(); routeHud.stop(); dropMapTraffic(); }
+
+// ---------------------------------------------------------------- map AI traffic (map-traffic.js)
+// Each map session gets its own road graph, filled tile by tile by an index queue (one step per
+// frame), and its own MapTraffic. The roundabout `traffic` stays for scenarios and the idle menu.
+let mapTraffic = null, driveLayer = null, scatterPending = false;
+const ground = { heightAt, pitchAt, rollAt, contactLift };   // the player's ground (car.js)
+const playerPose = () => ({ x: car.x, z: car.z, h: car.h, speed: car.speed });
+
+function startMapTraffic(session) {
+  const graph = new DriveGraph(session.world);
+  driveLayer = createDriveIndexLayer(graph);
+  driveLayer.attach(session.streamer);
+  mapTraffic = new MapTraffic({ graph, ground });
+  scatterPending = true;   // no tile is indexed yet: updateTraffic scatters once the player's tile is
+}
+
+function dropMapTraffic() { driveLayer?.detach(); driveLayer = null; mapTraffic = null; scatterPending = false; }
+
+/** AI traffic of the world being driven: the map's while a map session runs, else the roundabout's. */
+function activeTraffic() { return maps.session && mapTraffic ? mapTraffic : traffic; }
+
+/** Horizontal half-angle of the cockpit camera plus a car's width of margin (rad), for the spawn/despawn view cone. */
+const VIEW_MARGIN_RAD = 5 * Math.PI / 180;
+function viewHalfRad() { return Math.atan(Math.tan(settings.fov * Math.PI / 360) * innerWidth / innerHeight) + VIEW_MARGIN_RAD; }
+/** One traffic step. The cockpit camera looks along the car heading; a head glance is ignored. */
+function updateTraffic(dt) {
+  if (!maps.session || !mapTraffic) { traffic.update(dt, car); return; }
+  const player = playerPose();
+  if (scatterPending && mapTraffic.graph.isIndexed(maps.session.world.tileKeyAt(car.x, car.z))) {
+    mapTraffic.setDensity(trafficCount(settings.mapTraffic), player);
+    scatterPending = false;
+  }
+  mapTraffic.update(dt, player, { x: car.x, z: car.z, h: car.h, halfRad: viewHalfRad() });
+}
 
 /** Mulai on a saved pack or a built-in sample. */
 async function startMap(id) {
+  dropMapTraffic();   // maps.start() may end the running session without endMap (review T6 #1)
   try {
     await maps.start(id);
   } catch (e) {
     console.error(e);
+    dropMapTraffic();
     toast(`Peta tidak bisa dimulai. ${e.message}`, 'alert');
   }
 }
@@ -456,7 +500,7 @@ const mm = $('minimap').getContext('2d');
 function carCircles(x, z, h) { const fx = Math.sin(h), fz = Math.cos(h); return [[x + fx * 1.25, z + fz * 1.25], [x - fx * 1.25, z - fz * 1.25], [x, z]]; }
 function checkCollision() {
   const pc = carCircles(car.x, car.z, car.h);
-  for (const c of traffic.cars) {
+  for (const c of activeTraffic().cars) {
     if (Math.hypot(c.x - car.x, c.z - car.z) > 6) continue;
     const oc = carCircles(c.x, c.z, c.h);
     for (const a of pc) for (const b of oc) if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 1.85) {
@@ -574,7 +618,7 @@ function renderHud(inp, dt, road) {
   renderDash(inp);
   routeHud.render({ instruction: exam ? exam.instruction() : null, car, road });
   warnT -= dt; if (warnT <= 0) $('warn').classList.remove('on');
-  drawMinimap(mm, { car, world: getWorld(), route: maps.session?.route, traffic, scn, tileRoads: maps.session?.roads });
+  drawMinimap(mm, { car, world: getWorld(), route: maps.session?.route, traffic: activeTraffic(), scn, tileRoads: maps.session?.roads });
 }
 
 // ---------------------------------------------------------------- main loop
@@ -624,7 +668,7 @@ function simulate(inp, dt) {
     const rx = hit.c.x - car.x, rz = hit.c.z - car.z, d = Math.hypot(rx, rz) || 1;
     car.x -= rx / d * 0.25; car.z -= rz / d * 0.25; car.sync();
   }
-  traffic.update(dt, car);
+  updateTraffic(dt);
   exam?.update(dt, car, indicator, traffic, !!hit);
 
   // Force feedback + rev LEDs
@@ -650,6 +694,7 @@ function frame(now) {
   else if (inp.actions.pause && !wizard) togglePause();   // mapped pause button, like Esc
   if (!$('menu').classList.contains('hidden')) renderDevicesMonitor();
 
+  driveLayer?.step();   // index map tiles for AI traffic, ~1 ms a frame, also while halted
   // A halt redraws the speed panel once (0 km/j); a pause leaves the HUD as it was (sim-halt.js)
   simulateOrHalt({ running, paused }, {
     simulate: () => { simulate(inp, dt); poses.remember(car); },
@@ -662,7 +707,7 @@ function frame(now) {
   down += ((input.keys.has('KeyX') ? 1 : 0) - down) * Math.min(1, dt * 8);
   const pedals = { clutch: clutchBarLevel(inp.clutch), brake: inp.brake, throttle: inp.throttle };
 
-  view.render(car, traffic, { look, down, pedals, dt });   // syncs the car, cockpit and traffic meshes, places the head, draws
+  view.render(car, activeTraffic(), { look, down, pedals, dt });   // syncs the car, cockpit and traffic meshes, places the head, draws
   requestAnimationFrame(frame);
 }
 
@@ -675,6 +720,7 @@ setInterval(() => { if (!running) traffic.update(1 / 30, car); }, 1000 / 30);
 window.__sim = {
   car, traffic, input, ffb, gate, startScenario, startMap, SCENARIOS, view,
   get exam() { return exam; }, get map() { return maps.session; }, get world() { return getWorld(); },
+  get mapTraffic() { return mapTraffic; },
   /** QA debug hook: topView(x, z, heightM) looks straight down at session point (x, z); topView(null) is the cockpit again. */
   topView: (x, z, heightM) => view.setTopView(x == null ? null : { x, z, h: heightM }, (px, pz) => getWorld().heightAt(px, pz)),
 };
