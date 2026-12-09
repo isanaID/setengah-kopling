@@ -162,7 +162,7 @@ test('R33: two cars that turn right into a 3.4 m piece and each wait for the oth
   // Di sini lintasan keduanya bebas dari kotak yang lain, jadi id terkecil (mobil 1) yang jalan lebih dulu.
   assert.ok(firsts.length > 0 && firsts.every((f) => f === 1), `mobil 1 lewat simpul jauh lebih dulu (${firsts.join('')})`)
   // Tanpa R34 keduanya memilih simpul jauh terlambat (seed 1); R34 membuat keduanya tiba di garis simpul jauh, dan
-  // siklusnya tetap ada (mutan tanpa pemutus siklus: buntu, t4r4-evidence/mutants.md).
+  // siklusnya tetap ada (mutan tanpa pemutus siklus: buntu, t4r4-evidence/mutants-battery.log).
   assert.deepEqual(bad, [], 'semua selisih awal: lewat dalam 30 s, tunggu ≤ 10 s, tanpa tumpang tindih')
 })
 

@@ -24,6 +24,7 @@ Semua verifikasi browser: serve repo dengan `bunx serve`, buka menu → Buka pet
   - **Verify:** Biarkan 30 s; tiap 1 s baca posisi mobil dan `__sim.world.roadQuery(x, z)`
   - **Expected:** `zone` 'road' (atau simpang) di ≥ 98 % sampel; di jalan dua arah `lat` > 0 (kiri) di ≥ 95 % sampel; mobil berpindah posisi
   - **Playwright:** yes
+  - **Diterima dengan batas (pemilik 2026-12-09 13:15, Task 4 opsi 1, `433dcb2`):** off-road rata-rata 2,18 % pada probe seed 1–10 (≈ 97,8 % di jalan, ambang 98 %); selisih dari garis dasar 2,14 % adalah derau (task-4-rereview-4.md). Final QA mengukur terhadap sisa ini, bukan terhadap 98 %.
 
 - [ ] `MUST` **Oneway dihormati**: Mobil AI tidak pernah melaju melawan arah jalan `oneway`
   - **Verify:** 60 s sampel; untuk mobil di jalan `oneway`, bandingkan arah mobil dengan `h` dari `roadQuery`
@@ -34,11 +35,13 @@ Semua verifikasi browser: serve repo dengan `bunx serve`, buka menu → Buka pet
   - **Verify:** 60 s sampel tiap frame-ish (100 ms)
   - **Expected:** kotak berarah tiap pasang mobil (4,3 × 1,8 m) tidak pernah beririsan; termasuk mobil yang berbelok di simpang
   - **Playwright:** yes
+  - **Diterima dengan batas (pemilik 2026-12-09 13:15, Task 4 opsi 1, `433dcb2`):** 38 pasang tumpang pada probe Dago seed 1–10 (gerbang putaran 4 ≤ 39), terutama di gabungan 31° dan kunci ikut-mobil. Final QA melaporkan pasang tumpang dengan kotak berarah (probe `t4-probes/dago-sim.mjs`) dan membandingkannya dengan sisa ini.
 
 - [ ] `MUST` **Memberi jalan di simpang**: Di simpang, mobil di jalan kelas lebih kecil berhenti untuk mobil di jalan lebih besar; sesama kelas, untuk yang dari kanan
   - **Verify:** uji Node `tests/junction-yield.test.js` + `tests/map-traffic.test.js`; di browser, `topView` di atas simpang ramai saat Ramai, tangkapan layar
   - **Expected:** uji hijau; di layar mobil menunggu lalu lewat bergantian, tidak macet selamanya > 10 s
   - **Playwright:** yes (tangkapan layar), sisanya node
+  - **Diterima dengan batas (pemilik 2026-12-09 13:15, Task 4 opsi 1, `433dcb2`):** siklus R33 tanpa pemenang dan kunci ikut-mobil menyisakan 3 mobil diam > 60 s pada seed 8 (probe tanpa despawn). Di sesi nyata Task 5 membuang mobil macet di luar pandangan (QA T5: macet 3 → 0); R26 membaca "tidak macet selamanya" sebagai lalu lintas tetap lewat.
 
 - [ ] `MUST` **Berhenti untuk pemain**: Mobil AI yang mendekati pemain dari belakang atau dari depan (pemain melawan arah) berhenti sebelum menabrak
   - **Verify:** Parkir pemain di tengah jalan yang dilalui AI; tunggu mobil datang

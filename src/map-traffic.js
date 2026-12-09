@@ -160,7 +160,7 @@ function beyondNode(graph, o) {
  * sana hanya lewat lintasan keluar car dari simpul itu. Tanpa pemutus keduanya menunggu selamanya (task-4-rereview-3.md
  * I1): pesaing di dalam zona selalu menang di mustYield, jadi pemecah deadlock 4 s tidak pernah berlaku.
  */
-const inWaitCycle = (car, st, c, cst) =>
+const inWaitCycle = (st, c, cst) =>
   cst.waitReason === 'yield' && c.next !== null && st.corner !== null && sameNode(st.corner, c.next)
 /**
  * Lintasan belok lanjutan mobil a tidak menyentuh kotak mobil b (ukuran mobil, tanpa kelonggaran konflik: di
@@ -558,7 +558,7 @@ export class MapTraffic {
    * Mobil AI c sebagai pesaing di simpul n: mendekati simpul yang sama (approaching; di dalam zona kalau sudah
    * lewat garis berhentinya; bukan pesaing kalau heldOff), atau sudah melewatinya dan masih di lintasan beloknya.
    * crosses: sisa lintasannya menyentuh lintasan belok n. R33: pesaing di lintasan keluarnya yang kalah dari car di
-   * siklus tunggu (cycleWinner) bukan pesaing. @returns {{rival, d}|null}
+   * siklus tunggu (cycleWinner) bukan pesaing. @returns {{rival, d, path}|null} path: lintasan belok c di n, atau null
    */
   #aiRival(c, n, car, st) {
     const cst = this.#state.get(c)
@@ -577,7 +577,7 @@ export class MapTraffic {
     }
     const p = cst.corner
     if (!p || !sameNode(p, n)) return null
-    if (inWaitCycle(car, st, c, cst) && cycleWinner(car, c) === car) return null
+    if (inWaitCycle(st, c, cst) && cycleWinner(car, c) === car) return null
     const crosses = crossesPath(n.corner, p)
     return { rival: { ...base, rank: p.rank, approachH: p.approachH, inside: true, arm: p.arm, crosses }, d: 0, path: p.path }
   }
