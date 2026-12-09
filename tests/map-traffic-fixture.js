@@ -105,7 +105,13 @@ export const FAR = { x: 1e6, z: 1e6, h: 0, speed: 0 }
 export const DT = 1 / 60
 export const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 
-export const trafficOn = (graph, opts = {}) => new MapTraffic({ graph, ground, rng: () => 0.5, ...opts })
+/**
+ * Aturan muncul/hilang mati: uji Task 3/4 memakai pemain FAR (1e6 m), dan aturan bawaan Task 5 (traffic-spawner.js)
+ * membuang mobil yang lebih dari 350 m dari pemain. Aturan suntikan di opts.rules tetap menang.
+ */
+export const NO_SPAWN_RULES = Object.freeze({ spawnPoint: () => null, shouldDespawn: () => false, scatter: () => [] })
+export const trafficOn = (graph, opts = {}) =>
+  new MapTraffic({ graph, ground, rng: () => 0.5, ...opts, rules: { ...NO_SPAWN_RULES, ...opts.rules } })
 
 /** Menjalankan update sampai `until` benar atau `seconds` habis; onFrame dipanggil tiap frame. */
 export const run = (traffic, seconds, { player = FAR, until = () => false, onFrame = () => {} } = {}) => {
@@ -208,4 +214,14 @@ export const runChecked = (traffic, seconds, { player = FAR, until = () => false
     if (until()) return t
   }
   return null
+}
+
+// --- Alat uji muncul/hilang (Task 5) ---------------------------------------------------
+
+/** rng berbenih (mulberry32), salinan tests/map-traffic-junction.test.js, untuk pilihan acak yang bisa diulang. */
+export const seeded = (seed) => () => {
+  seed = (seed + 0x6d2b79f5) | 0
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296
 }

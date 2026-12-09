@@ -27,7 +27,8 @@
 //   mobil di dalam zona beserta apakah lintasan beloknya memotong lintasan kita, dan pemain ≤ nearM dari pusat
 //   simpul. Mobil yang diam karena kerucut atau menunggu ruang keluar bukan pesaing: ia tidak akan masuk.
 //   Simpul dicocokkan lewat posisi sesi (≤ SAME_NODE_M), bukan nodeId yang per petak.
-// Aturan memberi jalan dan muncul/hilang (Task 5) disuntikkan lewat `rules`.
+// Aturan memberi jalan dan muncul/hilang (Task 5) disuntikkan lewat `rules`. car.deadEnd (untuk rules.shouldDespawn):
+// simpul dalam CHOOSE_M tanpa lanjutan (#choose null), atau #endPlan berhenti sebelum ujung jalan.
 // Arah: maju = (sin h, cos h), kiri = (cos h, −sin h); turn + = belok kiri (drive-graph.js).
 import { aiForbidden, aiOptions } from './ai-roads.js'
 import { CAR } from './car.js'
@@ -36,6 +37,7 @@ import { CONFLICT_HL, CONFLICT_HW, buildCorner, lanePoint, pointOn } from './lan
 import { lateStopM } from './late-stop.js'
 import { END_STOP_M, closedStopM, stopLine } from './stop-line.js'
 import { SEGMENTS, pathsTouch, poseAlong, poseTouchesPath, sampleIndex } from './turn-path.js'
+import { scatter, shouldDespawn, spawnPoint } from './traffic-spawner.js'
 
 /** Kecepatan jelajah per kelas jalan (m/s, usulan spec §5.2); kelas lain memakai default. */
 export const CRUISE_MS = Object.freeze({
@@ -46,12 +48,12 @@ export const FOLLOW = Object.freeze({ aheadM: 25, halfWidthM: 2.2, stopGapM: 6.5
 
 /** Percepatan, pengereman, dan gain jaga jarak, salinan traffic.js:89-93. */
 const ACCEL_MS2 = 2.2
-const BRAKE_MS2 = -6.5
+export const BRAKE_MS2 = -6.5
 const FOLLOW_GAIN = 0.7
 /** traffic.js:94: v menempel ke target kalau selisihnya di bawah ini (m/s). */
 const SNAP_MS = 0.1
 /** Target di bawah ini berarti berhenti; juga batas "diam" untuk stillS dan lampu rem (m/s). */
-const STOP_MS = 0.05
+export const STOP_MS = 0.05
 /** Lampu rem menyala saat mengerem di atas kecepatan ini (traffic.js:95). */
 const BRAKE_LAMP_MS = 0.2
 /** Lanjutan di simpul dipilih saat simpul sedekat ini (m). */
@@ -97,16 +99,12 @@ const PLAYER_ID = -1
 /** R21/R22 untuk spawner Task 5: potongan jalan yang tidak boleh dilalui mobil AI. */
 export { aiForbidden } from './ai-roads.js'
 
-const DEFAULT_RULES = Object.freeze({
-  mustYield,
-  spawnPoint: () => null,
-  shouldDespawn: () => false,
-  scatter: () => [],
-})
+/** Bawaan: memberi jalan (Task 4) dan muncul/hilang (Task 5, traffic-spawner.js). */
+const DEFAULT_RULES = Object.freeze({ mustYield, spawnPoint, shouldDespawn, scatter })
 
 const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi)
-const cruiseFor = (rec) => (Object.hasOwn(CRUISE_MS, rec.info.kind) ? CRUISE_MS[rec.info.kind] : CRUISE_MS.default)
+export const cruiseFor = (rec) => (Object.hasOwn(CRUISE_MS, rec.info.kind) ? CRUISE_MS[rec.info.kind] : CRUISE_MS.default)
 const turnSpeed = (turn, cruise) => Math.max(MIN_TURN_MS, cruise * (1 - Math.abs(turn) / Math.PI))
 /** Kecepatan tertinggi yang masih bisa turun ke vAt dalam d meter dengan PLAN_DECEL_MS2. */
 const approachSpeed = (vAt, d) => Math.sqrt(vAt * vAt + 2 * PLAN_DECEL_MS2 * Math.max(0, d))
@@ -356,7 +354,7 @@ function cornerFollowLimit(car, { corner, f }, obstacles) {
  *   jumlah lengan, arah datang menuju simpul, garis berhenti memberi jalan, lengan, dan lintasan belok.
  * @typedef {{id: number, pos: DrivePos, x: number, z: number, h: number, y: number, pitch: number,
  *   roll: number, v: number, cruise: number, lamps: {braking: boolean, left: boolean, right: boolean},
- *   next: MapNext|null, stillS: number, waitedS: number}} MapCar
+ *   next: MapNext|null, stillS: number, waitedS: number, deadEnd: boolean}} MapCar
  * @typedef {{heightAt: Function, pitchAt: Function, rollAt: Function, contactLift: Function}} Ground
  */
 
@@ -374,7 +372,7 @@ export class MapTraffic {
 
   /**
    * @param {{graph: import('./drive-graph.js').DriveGraph, ground: Ground, rules?: object, rng?: () => number}} opts
-   *   rules: {mustYield, spawnPoint, shouldDespawn, scatter} (Task 4, Task 5); bawaan tidak memunculkan apa pun.
+   *   rules: {mustYield, spawnPoint, shouldDespawn, scatter} (Task 4, Task 5); bawaan dari junction-yield.js dan traffic-spawner.js.
    */
   constructor({ graph, ground, rules = {}, rng = Math.random }) {
     if (!graph || !ground) throw new TypeError('MapTraffic: graph dan ground wajib')
@@ -402,7 +400,7 @@ export class MapTraffic {
     const car = {
       id: this.#nextId++, pos: { ...pos, s: clamp(pos.s, 0, road.length) },
       x: 0, z: 0, h: 0, y: 0, pitch: 0, roll: 0, v: 0, cruise: cruiseFor(road),
-      lamps: { braking: false, left: false, right: false }, next: null, stillS: 0, waitedS: 0,
+      lamps: { braking: false, left: false, right: false }, next: null, stillS: 0, waitedS: 0, deadEnd: false,
     }
     this.#state.set(car, { road, corner: null, waitReason: null, followHeld: false, goAt: null, lateStop: null })
     this.#place(car)
@@ -484,6 +482,7 @@ export class MapTraffic {
   #nodePlan(car, st, node) {
     const d = (node.s - car.pos.s) * car.pos.dir
     if (car.next?.nodeId !== node.nodeId) car.next = d <= CHOOSE_M ? this.#choose(car, st, node) : null
+    car.deadEnd = d <= CHOOSE_M && car.next === null
     const reason = this.#mustWait(car, st, d)
     st.waitReason = reason === 'go' ? null : reason
     const wait = reason === null ? null : reason !== 'go'
@@ -619,7 +618,8 @@ export class MapTraffic {
   #endPlan(car, st, live) {
     const end = car.pos.dir === 1 ? st.road.length : 0
     const d = (end - car.pos.s) * car.pos.dir
-    if (d > CHOOSE_M || (live && this.#continuesPast(car, end))) return { target: car.cruise, d: Infinity }
+    car.deadEnd = d <= CHOOSE_M && !(live && this.#continuesPast(car, end))
+    if (!car.deadEnd) return { target: car.cruise, d: Infinity }
     return { target: Math.min(car.cruise, approachSpeed(0, d - END_STOP_M)), d: Infinity }
   }
 

@@ -4,9 +4,9 @@ import assert from 'node:assert/strict'
 import { MapTraffic, CRUISE_MS, FOLLOW } from '../src/map-traffic.js'
 import { CAR } from '../src/car.js'
 import {
-  DT, FAR, ID_A, ID_B, KEY_A, KEY_B, NARROW_A, ONE_WAY_A, PRIMARY_A, PRIMARY_B, TWO_WAY_A, graph0Width,
-  ground, indexedGraph, laneXZ, near, posOnA, rngPicking, roadIndex, run, trafficOn, travelH, way,
-  wrap,
+  CROSS, DT, FAR, ID_A, ID_B, KEY_A, KEY_B, NARROW_A, ONE_WAY_A, PRIMARY_A, PRIMARY_B, TWO_WAY_A, TWO_WAY_B,
+  graph0Width, ground, indexedGraph, laneXZ, near, posOnA, rngPicking, roadIndex, run, seeded, trafficOn,
+  travelH, way, wrap,
 } from './map-traffic-fixture.js'
 
 // --- Lajur ---------------------------------------------------------------------------
@@ -343,4 +343,92 @@ test('addCar refuses a road that is not indexed', () => {
   const { graph } = indexedGraph(TWO_WAY_A)
   const traffic = trafficOn(graph)
   assert.throws(() => traffic.addCar({ tileKey: KEY_B, road: 0, dir: 1, s: 0 }), TypeError)
+})
+
+// --- Muncul dan hilang dengan aturan bawaan (Task 5) ------------------------------------
+
+/** Pemain 200 m dari CROSS ke arah +z, menghadap +z (menjauhi semua jalan fixture). */
+const playerNearCross = (world) => {
+  const [x, z] = world.toSession(CROSS)
+  return { x, z: z + 200, h: 0, speed: 0 }
+}
+
+test('density 8 is reached and held with at most one spawn per frame', () => {
+  const { world, graph } = indexedGraph(TWO_WAY_A)
+  const player = playerNearCross(world)
+  const traffic = new MapTraffic({ graph, ground, rng: seeded(8) })
+  traffic.setDensity(8)
+  assert.equal(traffic.cars.length, 0, 'tanpa pemain: scatter tidak menyebar')
+  const seen = new Set()
+  let reachedAt = null
+  let held = 0
+  let below = 0
+  let despawned = 0
+  for (let f = 0; f < 60 * 60; f++) {
+    const before = new Set(traffic.cars.map((c) => c.id))
+    traffic.update(DT, player, player)
+    const fresh = traffic.cars.filter((c) => !seen.has(c.id))
+    for (const c of fresh) seen.add(c.id)
+    despawned += [...before].filter((id) => !traffic.cars.some((c) => c.id === id)).length
+    assert.ok(fresh.length <= 1, `frame ${f}: ${fresh.length} mobil muncul`)
+    assert.ok(traffic.cars.length <= 8, `frame ${f}: ${traffic.cars.length} mobil`)
+    if (reachedAt === null) {
+      if (traffic.cars.length === 8) reachedAt = f
+      continue
+    }
+    held++
+    if (traffic.cars.length < 8) below++
+  }
+  assert.ok(reachedAt !== null && reachedAt <= 15, `8 mobil tercapai pada frame ${reachedAt}`)
+  assert.ok(despawned > 0, 'premis: ada mobil yang dibuang selama 60 s, jadi target diisi ulang')
+  assert.ok(below / held < 0.05, `di bawah target ${below} dari ${held} frame`)
+})
+
+test('setDensity(n, player) scatters n cars at once with the default rules', () => {
+  const { world, graph } = indexedGraph(TWO_WAY_A)
+  const traffic = new MapTraffic({ graph, ground, rng: seeded(3) })
+  traffic.setDensity(8, playerNearCross(world))
+  assert.ok(traffic.cars.length >= 6 && traffic.cars.length <= 8, `${traffic.cars.length} mobil disebar`)
+})
+
+test('a car at a dead end gets deadEnd, a car far from its next node does not', () => {
+  const { world, graph } = indexedGraph(TWO_WAY_A)
+  // Ujung barat jalan A (fx 0.1) buntu: #choose tidak punya lanjutan (R5).
+  const t1 = trafficOn(graph)
+  const west = t1.addCar(posOnA(world, graph, 0.15, -1))
+  assert.equal(west.deadEnd, false, 'addCar: false')
+  run(t1, 60, { until: () => west.v === 0 })
+  assert.equal(west.v, 0, 'premis: berhenti sebelum ujung buntu')
+  assert.equal(west.deadEnd, true, 'simpul buntu dalam CHOOSE_M')
+  // CROSS 245 m di depan: next null, tapi bukan buntu.
+  const t2 = trafficOn(graph)
+  const far = t2.addCar(posOnA(world, graph, 0.3, 1))
+  t2.update(DT, FAR, FAR)
+  assert.equal(far.next, null, 'premis: simpul depan lebih jauh dari CHOOSE_M')
+  assert.equal(far.deadEnd, false, 'simpul jauh bukan buntu')
+  // Ujung potong margin tanpa petak tetangga (#endPlan berhenti).
+  const t3 = trafficOn(graph)
+  const edge = t3.addCar(posOnA(world, graph, 0.85, 1))
+  run(t3, 60, { until: () => edge.v === 0 })
+  assert.equal(edge.deadEnd, true, 'ujung margin tanpa lanjutan')
+  // Ujung margin yang berlanjut di petak B terindeks: bukan buntu, juga dalam CHOOSE_M.
+  const both = indexedGraph(TWO_WAY_A, TWO_WAY_B)
+  const t4 = trafficOn(both.graph)
+  const through = t4.addCar(posOnA(both.world, both.graph, 0.97, 1))
+  t4.update(DT, FAR, FAR)
+  assert.equal(through.pos.tileKey, KEY_A, 'premis: masih di petak A, dekat ujungnya')
+  assert.equal(through.deadEnd, false, 'jalan berlanjut di petak B')
+})
+
+test('update survives a dropped tile under a car and removes that car the same frame', () => {
+  const { world, graph } = indexedGraph(TWO_WAY_A)
+  const traffic = new MapTraffic({ graph, ground, rng: seeded(4) })
+  const car = traffic.addCar(posOnA(world, graph, 0.3, 1))
+  // Pemain 50 m di belakang mobil, menghadap timur: mobil terlihat.
+  const player = { x: car.x - 50, z: car.z, h: Math.PI / 2, speed: 0 }
+  traffic.update(DT, player, player)
+  assert.deepEqual(traffic.cars, [car], 'premis: mobil terlihat dan dekat tetap ada')
+  graph.dropTile(KEY_A)
+  assert.doesNotThrow(() => traffic.update(DT, player, player))
+  assert.equal(traffic.cars.length, 0, 'dibuang di frame yang sama, walau terlihat')
 })

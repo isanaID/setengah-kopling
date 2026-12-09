@@ -234,6 +234,11 @@ export class DriveGraph {
     return this.#tiles.has(tileKey)
   }
 
+  /** @returns {string[]} kunci petak yang terindeks (spawner Task 5) */
+  indexedTiles() {
+    return [...this.#tiles.keys()]
+  }
+
   /** @returns {DriveRoad|null} jalan ke-`road` petak itu di frame sesi; null kalau belum terindeks */
   road(tileKey, road) {
     return this.#tiles.get(tileKey)?.roads[road] ?? null
