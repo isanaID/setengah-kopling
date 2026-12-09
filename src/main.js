@@ -250,6 +250,9 @@ function dropMapTraffic() { driveLayer?.detach(); driveLayer = null; mapTraffic 
 function activeTraffic() { return maps.session && mapTraffic ? mapTraffic : traffic; }
 
 /** One traffic step. The cockpit camera looks along the car heading; a head glance is ignored. */
+/** Horizontal half-angle of the cockpit camera plus a car's width of margin (rad), for the spawn/despawn view cone. */
+const VIEW_MARGIN_RAD = 5 * Math.PI / 180;
+function viewHalfRad() { return Math.atan(Math.tan(settings.fov * Math.PI / 360) * innerWidth / innerHeight) + VIEW_MARGIN_RAD; }
 function updateTraffic(dt) {
   if (!maps.session || !mapTraffic) { traffic.update(dt, car); return; }
   const player = playerPose();
@@ -257,11 +260,12 @@ function updateTraffic(dt) {
     mapTraffic.setDensity(trafficCount(settings.mapTraffic), player);
     scatterPending = false;
   }
-  mapTraffic.update(dt, player, { x: car.x, z: car.z, h: car.h });
+  mapTraffic.update(dt, player, { x: car.x, z: car.z, h: car.h, halfRad: viewHalfRad() });
 }
 
 /** Mulai on a saved pack or a built-in sample. */
 async function startMap(id) {
+  dropMapTraffic();   // maps.start() may end the running session without endMap (review T6 #1)
   try {
     await maps.start(id);
   } catch (e) {

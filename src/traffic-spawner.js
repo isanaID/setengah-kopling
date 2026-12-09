@@ -37,7 +37,7 @@ const NODE_BACKOFF_M = 1
 const dist = (a, x, z) => Math.hypot(a.x - x, a.z - z)
 
 /**
- * Titik (x, z) terlihat dari view: ≤ hiddenM darinya dan ≤ coneRad dari arah pandang view.h.
+ * Titik (x, z) terlihat dari view: ≤ hiddenM darinya dan ≤ max(coneRad, view.halfRad) dari arah pandang view.h.
  * @param {{x: number, z: number, h: number}} view
  */
 export function inView(view, x, z) {
@@ -46,7 +46,9 @@ export function inView(view, x, z) {
   const d = Math.hypot(dx, dz)
   if (d > SPAWN.hiddenM) return false
   if (d === 0) return true
-  return (dx * Math.sin(view.h) + dz * Math.cos(view.h)) / d >= Math.cos(SPAWN.coneRad)
+  // Kerucut paling sempit coneRad; kamera dengan FOV tinggi atau layar lebar memberi halfRad lebih lebar (QA T6 W1).
+  const cone = Math.max(SPAWN.coneRad, view.halfRad ?? 0)
+  return (dx * Math.sin(view.h) + dz * Math.cos(view.h)) / d >= Math.cos(cone)
 }
 
 /**

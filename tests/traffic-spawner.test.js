@@ -262,3 +262,13 @@ test('spawnPoint checks the view at the lane point where the car is placed, not 
   }
   assert.ok(n > 50, `titik muncul ${n}`)
 })
+
+test('inView widens the cone to the camera half-angle when the view carries one (high FOV, wide screens)', () => {
+  const view = { x: 0, z: 0, h: 0.4 }
+  const at = (deg) => ahead(view, view.h + (deg * Math.PI) / 180, 100)
+  const p = at(65)
+  assert.equal(inView(view, p.x, p.z), false, 'zonder halfRad: 65° di luar ±60°')
+  assert.equal(inView({ ...view, halfRad: (70 * Math.PI) / 180 }, p.x, p.z), true, 'halfRad 70°: 65° terlihat')
+  const q = at(40)
+  assert.equal(inView({ ...view, halfRad: (30 * Math.PI) / 180 }, q.x, q.z), true, 'halfRad kecil tidak mempersempit ±60°')
+})
