@@ -13,7 +13,7 @@
 // - Pindah petak lewat graph.handover; sesudahnya pilihan simpul ditanya ulang di petak pemiliknya.
 // - Petak yang kehilangan indeksnya: mobil terus di data jalan yang dipegangnya lalu berhenti sebelum
 //   ujungnya; tidak pernah galat.
-// - Jaga jarak: kerucut traffic.js (FOLLOW) dengan pemain (arah apa pun) dan AI lain sebagai penghalang,
+// - Jaga jarak (follow-limit.js): kerucut traffic.js (FOLLOW) dengan pemain (arah apa pun) dan AI lain sebagai penghalang,
 //   kecuali AI yang berpapasan di lajur seberang (R6). Di lintasan belok jaraknya diukur sepanjang rute; di lajur
 //   lurus AI di jalan sekarang atau jalan lanjutan juga, dengan lateral dari pose lajur di s-nya (R28).
 // - Memberi jalan (Task 4, spec §5.3): di simpul ≥ 3 lengan (R13) mobil bertanya rules.mustYield (bawaan
@@ -36,20 +36,20 @@ import { YIELD, mustYield, yieldRank } from './junction-yield.js'
 import { CONFLICT_HL, CONFLICT_HW, buildCorner, lanePoint, pointOn } from './lane-geometry.js'
 import { lateStopM } from './late-stop.js'
 import { END_STOP_M, closedStopM, stopLine } from './stop-line.js'
-import { SEGMENTS, pathsTouch, poseAlong, poseTouchesPath, sampleIndex } from './turn-path.js'
+import { FOLLOW, cornerFollowLimit, followLimit, isOncomingOnRight } from './follow-limit.js'
+import { pathsTouch, poseAlong, poseTouchesPath } from './turn-path.js'
 import { scatter, shouldDespawn, spawnPoint } from './traffic-spawner.js'
 
 /** Kecepatan jelajah per kelas jalan (m/s, usulan spec §5.2); kelas lain memakai default. */
 export const CRUISE_MS = Object.freeze({
   primary: 13, secondary: 13, tertiary: 11, unclassified: 8, residential: 8, service: 5, living_street: 5, default: 8,
 })
-/** Kerucut jaga jarak, salinan nilai traffic.js:89: sejauh aheadM ke depan, |lateral| < halfWidthM. */
-export const FOLLOW = Object.freeze({ aheadM: 25, halfWidthM: 2.2, stopGapM: 6.5 })
+/** Kerucut jaga jarak (follow-limit.js), diekspor ulang untuk pemanggil lama. */
+export { FOLLOW, playerLaneAhead } from './follow-limit.js'
 
-/** Percepatan, pengereman, dan gain jaga jarak, salinan traffic.js:89-93. */
+/** Percepatan dan pengereman, salinan traffic.js:89-93. */
 const ACCEL_MS2 = 2.2
 export const BRAKE_MS2 = -6.5
-const FOLLOW_GAIN = 0.7
 /** traffic.js:94: v menempel ke target kalau selisihnya di bawah ini (m/s). */
 const SNAP_MS = 0.1
 /** Target di bawah ini berarti berhenti; juga batas "diam" untuk stillS dan lampu rem (m/s). */
@@ -67,8 +67,6 @@ const SIGNAL_M = 30
 const BLINK_HZ = 2.5
 /** Perlambatan nyaman untuk merencanakan kecepatan menjelang simpul atau ujung (m/s²). */
 const PLAN_DECEL_MS2 = 3
-/** R6: AI yang arahnya berbeda lebih dari π − ini (rad, 30°) dan ada di kanan dianggap berpapasan. */
-const ONCOMING_RAD = Math.PI / 6
 /**
  * Kelonggaran garis berhenti (m) dalam aturan berkomitmen (committed, R24): mobil yang diam baru berkomitmen
  * sesudah lewat garis lebih dari ini, jadi yang berhenti di garis (bisa melewatinya beberapa mm) tetap di luar.
@@ -231,119 +229,6 @@ function exitBlocked(corner, obstacles, self) {
 }
 
 /**
- * R6: AI yang berpapasan di lajur seberang: menghadap kira-kira berlawanan (lebih dari 150° beda arah)
- * dan berada di kanan mobil (lalu lintas kiri). Di jalan dua arah yang setengah lebarnya < halfWidthM ia
- * masuk kerucut, padahal tidak menghalangi. AI lain (juga yang melintas 90–150°) tetap penghalang.
- */
-function isOncomingOnRight(car, o, rx, rz) {
-  const left = rx * Math.cos(car.h) - rz * Math.sin(car.h)
-  return o.isAi && Math.cos(o.h - car.h) < -Math.cos(ONCOMING_RAD) && left < 0
-}
-
-/**
- * R6 diukur dari garis lajur kita di s-nya (R28): AI yang berpapasan dan pusatnya lebih dari setengah lebar mobil
- * di kanan garis itu. Di lajur seberang ia 2·laneOffset ≥ CAR.width di kanan (R21: jalan dua arah ≥ 2 lebar mobil);
- * yang pusatnya di garis lajur kita berhadapan di lajur kita. Tanpa ambang ini tandanya ditentukan pembulatan.
- */
-function isOncomingInOtherLane(lane, o, rx, rz) {
-  const left = rx * Math.cos(lane.h) - rz * Math.sin(lane.h)
-  return o.isAi && Math.cos(o.h - lane.h) < -Math.cos(ONCOMING_RAD) && left < -CAR.width / 2
-}
-
-/** Kerucut lurus traffic.js:84-90: jarak ke o sepanjang moncong; Infinity kalau di luar kerucut atau R6. */
-function coneAhead(car, o) {
-  const rx = o.x - car.x
-  const rz = o.z - car.z
-  const along = rx * Math.sin(car.h) + rz * Math.cos(car.h)
-  const lat = Math.abs(rx * Math.cos(car.h) - rz * Math.sin(car.h))
-  return along <= 0 || lat >= FOLLOW.halfWidthM || isOncomingOnRight(car, o, rx, rz) ? Infinity : along
-}
-
-/**
- * R28: jarak sepanjang jalan ke AI o yang berada di potongan rute kita: jalan sekarang di depan kita sampai simpul
- * lanjutan (span), lalu jalan lanjutan dari simpul. Lateral diukur dari pose lajur kita di s-nya, jadi tikungan dan
- * titik patah tidak membelokkan ukurannya. Jaraknya tidak lebih dari jarak lurus antar pusat mobil: di lajur sisi
- * dalam tikungan 78° jalan 6,5 m jarak s garis tengah 6,7 m hanya ±4 m di lajur, dan kotaknya bersentuhan; pusat
- * yang ≥ stopGapM terpisah tidak bisa bersentuhan (jumlah jari-jari luar kedua kotak 4,66 m).
- * Infinity kalau o di belakang kita di jalan ini, di luar lajur kita, atau berpapasan (R6); undefined kalau o
- * tidak di potongan rute (kerucut lurus yang menilai).
- * @param {Array<{own: boolean, rec: object, tileKey: string, road: number, dir: 1|-1, s: number, from: number,
- *   span: number}>} legs jalan sekarang (own, dari s mobil) lalu jalan lanjutan (dari s simpul, from m di depan)
- */
-function laneRouteAhead(car, legs, o) {
-  const p = o.pos
-  for (const leg of legs) {
-    if (p.tileKey !== leg.tileKey || p.road !== leg.road) continue
-    const past = (p.s - leg.s) * leg.dir
-    if (past > leg.span) continue
-    if (past <= 0) {
-      if (leg.own) return Infinity
-      continue
-    }
-    const lp = lanePoint(leg.rec, p.s, leg.dir)
-    const rx = o.x - lp.x
-    const rz = o.z - lp.z
-    const lat = Math.abs(rx * Math.cos(lp.h) - rz * Math.sin(lp.h))
-    if (lat >= FOLLOW.halfWidthM || isOncomingInOtherLane(lp, o, rx, rz)) return Infinity
-    return Math.min(leg.from + past, Math.hypot(o.x - car.x, o.z - car.z))
-  }
-  return undefined
-}
-
-/**
- * Batas kecepatan jaga jarak (traffic.js:84-90). Pemain selalu penghalang, juga saat melawan arah (spec §5.2);
- * AI juga, kecuali yang berpapasan di lajur seberang (R6). AI di potongan rute diukur sepanjang jalan (R28),
- * sisanya (mobil melintas, pemain, AI di luar rute) dengan kerucut lurus.
- */
-function followLimit(car, obstacles, legs) {
-  let limit = Infinity
-  for (const o of obstacles) {
-    if (o.ref === car) continue
-    const onRoute = o.isAi ? laneRouteAhead(car, legs, o) : undefined
-    const ahead = onRoute === undefined ? coneAhead(car, o) : onRoute
-    if (ahead >= FOLLOW.aheadM) continue
-    limit = Math.min(limit, Math.max(0, (ahead - FOLLOW.stopGapM) * FOLLOW_GAIN))
-  }
-  return limit
-}
-
-/**
- * Jarak di rute depan (sisa lintasan belok dari panjang busur done, lalu lurus dari ujungnya) sampai penghalang o
- * berada ≤ halfWidthM dari rute; null kalau tidak di rute atau berpapasan di lajur seberang (R6).
- */
-function routeAhead(path, done, end, o) {
-  for (let j = sampleIndex(path, done / path.length) + 1; j <= SEGMENTS; j++) {
-    const rx = o.x - path.xz[2 * j]
-    const rz = o.z - path.xz[2 * j + 1]
-    const near = Math.hypot(rx, rz) < FOLLOW.halfWidthM
-    if (near) return isOncomingOnRight({ h: path.hs[j] }, o, rx, rz) ? null : path.cum[j] - done
-  }
-  const rx = o.x - end.x
-  const rz = o.z - end.z
-  const along = rx * Math.sin(end.h) + rz * Math.cos(end.h)
-  const lat = Math.abs(rx * Math.cos(end.h) - rz * Math.sin(end.h))
-  if (along < 0 || lat >= FOLLOW.halfWidthM || isOncomingOnRight(end, o, rx, rz)) return null
-  return path.length - done + along
-}
-
-/**
- * Jaga jarak di lintasan belok: kerucut lurus menunjuk ke luar tikungan dan menangkap mobil yang menunggu di
- * garis lengan lain (C1), jadi jaraknya diukur sepanjang rute, bukan sepanjang arah moncong.
- */
-function cornerFollowLimit(car, { corner, f }, obstacles) {
-  const done = f * corner.path.length
-  const end = poseAlong(corner.path, 1)
-  let limit = Infinity
-  for (const o of obstacles) {
-    if (o.ref === car) continue
-    const ahead = routeAhead(corner.path, done, end, o)
-    if (ahead === null || ahead >= FOLLOW.aheadM) continue
-    limit = Math.min(limit, Math.max(0, (ahead - FOLLOW.stopGapM) * FOLLOW_GAIN))
-  }
-  return limit
-}
-
-/**
  * @typedef {{tileKey: string, road: number, dir: 1|-1, s: number}} DrivePos
  * @typedef {{path: import('./turn-path.js').TurnPath, rIn: number, rOut: number,
  *   exitStart: {x: number, z: number, h: number}}} Corner lintasan belok: rIn m sebelum simpul di jalan masuk
@@ -430,7 +315,9 @@ export class MapTraffic {
     const st = this.#state.get(car)
     const plan = this.#plan(car, st, this.#refreshRoad(car, st))
     const active = this.#activeCorner(car, st)
-    const follow = active ? cornerFollowLimit(car, active, obstacles) : followLimit(car, obstacles, this.#routeLegs(car, st, plan.d))
+    const follow = active
+      ? cornerFollowLimit(car, active, obstacles, this.#exitLegs(car, st, active.corner))
+      : followLimit(car, obstacles, this.#routeLegs(car, st, plan.d))
     st.followHeld = follow < FOLLOW_HELD_MS
     const acc = this.#accelerate(car, Math.min(plan.target, follow), dt)
     this.#advance(car, st, car.v * dt)
@@ -450,6 +337,20 @@ export class MapTraffic {
     const rec = n && this.graph.road(n.tileKey, n.road)
     if (!rec) return [own]
     return [own, { own: false, rec, tileKey: n.tileKey, road: n.road, dir: n.dir, s: n.s, from: dNode, span: Infinity }]
+  }
+
+  /**
+   * T10: lajur jalan keluar lintasan belok corner, dari ujungnya (rOut m sesudah simpul): jalan lanjutan sebelum
+   * simpul, jalan sekarang sesudahnya.
+   */
+  #exitLegs(car, st, corner) {
+    const n = car.next
+    if (n && corner === n.corner) {
+      const rec = this.graph.road(n.tileKey, n.road)
+      return rec ? [{ rec, dir: n.dir, s: n.s + n.dir * corner.rOut, span: Infinity }] : []
+    }
+    const { pos } = car
+    return [{ rec: st.road, dir: pos.dir, s: pos.s + pos.dir * (corner.rOut - corner.past), span: Infinity }]
   }
 
   /** Mengambil DriveRoad terbaru dari indeks; false kalau petaknya tak terindeks atau jalannya lain. */

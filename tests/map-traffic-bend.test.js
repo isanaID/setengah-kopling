@@ -6,6 +6,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { CAR } from '../src/car.js'
 import { lanePoint, laneOffset, pointOn } from '../src/lane-geometry.js'
+import * as mt from '../src/map-traffic.js'
+import { tileFrame } from '../vendor/peta-inti/index.js'
 import { FAR, KEY_A, STEP, boxesOverlap, indexedGraph, lonLatIn, tileOf, trafficOn, way, wrap } from './map-traffic-fixture.js'
 
 const ID_K = 1006
@@ -180,4 +182,130 @@ test('R28: before a 78° bend at a 2-arm join a car already slows by road distan
     }
   }
   assert.deepEqual(bad, [], 'X melambat menurut jarak jalan sebelum lintasan beloknya, lalu berhenti tanpa tumpang tindih')
+})
+
+// --- T10 (final QA F1): pemain diam di lajur mobil sesudah tikungan ---------------------------------------
+
+/** Pose pemain diam di lajur (rec, s, dir); flip π = menghadap mobil (melawan arus). */
+const parkedPlayer = (rec, s, dir, flip) => {
+  const p = lanePoint(rec, s, dir)
+  return { x: p.x, z: p.z, h: wrap(p.h + flip), speed: 0 }
+}
+
+/**
+ * Mobil X datang dari 40 m sebelum titik ukur menuju pemain yang diam; 30 s langkah STEP.
+ * @returns {{overlapAt: number|null, minD: number, endD: number, xv: number, cornered: boolean}} cornered: X pernah
+ *   di lintasan belok simpul (aturan #activeCorner dari field publik car.next)
+ */
+const approachPlayer = (graph, start, player) => {
+  const traffic = trafficOn(graph)
+  const x = traffic.addCar(start)
+  let overlapAt = null
+  let minD = Infinity
+  let cornered = false
+  for (let t = 0; t < 30; t += STEP) {
+    traffic.update(STEP, player, player)
+    const c = x.next?.corner
+    if (c && (x.next.at - x.pos.s) * x.pos.dir <= c.rIn) cornered = true
+    minD = Math.min(minD, Math.hypot(x.x - player.x, x.z - player.z))
+    if (overlapAt === null && boxesOverlap(x, player)) overlapAt = +t.toFixed(2)
+  }
+  const endD = Math.hypot(x.x - player.x, x.z - player.z)
+  return { overlapAt, minD: +minD.toFixed(2), endD: +endD.toFixed(2), xv: x.v, cornered }
+}
+
+/** Kontrak "Berhenti untuk pemain": diam, pusat ≥ 4 m dari pusat pemain, kotak tidak pernah bersentuhan. */
+const PLAYER_STOP_M = 4
+const stoppedForPlayer = (r) => r.overlapAt === null && r.minD >= PLAYER_STOP_M && r.xv === 0
+
+test('T10: a car coming round a 60° or 78° bend stops ≥ 4 m from the player parked in its lane past the bend', () => {
+  const bad = []
+  for (const deg of [60, 78]) {
+    for (const sign of [1, -1]) {
+      for (const dir of [1, -1]) {
+        for (const e of [2, 4, 6, 10]) {
+          for (const flip of [0, Math.PI]) {
+            const { graph, rec, sV } = kinkRoad(deg, 'residential', sign)
+            const player = parkedPlayer(rec, sV + dir * e, dir, flip)
+            const r = approachPlayer(graph, { tileKey: KEY_A, road: 0, dir, s: sV - dir * 40 }, player)
+            if (!stoppedForPlayer(r)) bad.push({ deg, sign, dir, e, flip: flip ? 'front' : 'behind', ...r })
+          }
+        }
+      }
+    }
+  }
+  assert.deepEqual(bad, [], 'X berhenti ≥ 4 m dari pusat pemain, tanpa tumpang tindih')
+})
+
+// Lajur seberang di jalan dua arah 6,5 m: pusatnya width/2 = 3,25 m dari garis lajur kita (lane-geometry.js:28),
+// di luar halfWidthM 2,2 m. Di level helper saja: kerucut lurus masih bisa menangkap pemain di lajur seberang di
+// tikungan (pengecualian berpapasan hanya untuk AI), dan itu perilaku yang sengaja tidak diubah.
+test('T10: playerLaneAhead measures the player along the lane: finite in our lane past the bend, Infinity in the other lane or behind', () => {
+  const fn = mt.playerLaneAhead
+  assert.equal(typeof fn, 'function', 'map-traffic.js mengekspor playerLaneAhead')
+  const bad = []
+  for (const deg of [30, 60, 78]) {
+    for (const sign of [1, -1]) {
+      for (const dir of [1, -1]) {
+        const { rec, sV } = kinkRoad(deg, 'residential', sign)
+        const s0 = sV - dir * 12
+        const car = lanePoint(rec, s0, dir)
+        const legs = [{ own: true, rec, tileKey: KEY_A, road: 0, dir, s: s0, from: 0, span: Infinity }]
+        for (const e of [2, 6, 10]) {
+          const mine = lanePoint(rec, sV + dir * e, dir)
+          const d = fn(car, legs, mine.x, mine.z)
+          // jarak sepanjang lajur: tidak lebih pendek dari jarak lurus (kelonggaran sapuan 0,25 m), tidak lebih
+          // panjang dari jarak s garis tengah 12 + e m ditambah selisih busur lajur sisi luar dan satu langkah
+          const chord = Math.hypot(mine.x - car.x, mine.z - car.z)
+          if (!(d >= chord - 0.25 && d <= 12 + e + 3)) bad.push({ deg, sign, dir, e, lane: 'mine', d, chord })
+          const other = lanePoint(rec, sV + dir * e, -dir)
+          const dOther = fn(car, legs, other.x, other.z)
+          if (dOther !== Infinity) bad.push({ deg, sign, dir, e, lane: 'other', d: dOther })
+        }
+        const behind = lanePoint(rec, s0 - dir * 3, dir)
+        const dBehind = fn(car, legs, behind.x, behind.z)
+        if (dBehind !== Infinity) bad.push({ deg, sign, dir, lane: 'behind', d: dBehind })
+        const far = lanePoint(rec, sV + dir * 30, dir)
+        const dFar = fn(car, legs, far.x, far.z)
+        if (dFar !== Infinity) bad.push({ deg, sign, dir, lane: 'beyond aheadM', d: dFar })
+      }
+    }
+  }
+  assert.deepEqual(bad, [])
+})
+
+// Koreksi 2 brief T10: pemain diam tepat sesudah belokan simpul, di jalan keluar yang patah `deg2` derajat W m
+// sesudah simpul. Selama X di lintasan beloknya cornerFollowLimit yang menilai (bukan followLimit).
+const ID_M = 1008
+const joinKinkTile = (deg, sign, wM, deg2) => {
+  const th = (deg * Math.PI) / 180
+  const th2 = ((deg + deg2) * Math.PI) / 180
+  const f = 1 / tileFrame(KEY_A).w
+  const w = [V[0] + wM * f * Math.cos(th), V[1] + sign * wM * f * Math.sin(th)]
+  const end = [w[0] + 0.2 * Math.cos(th2), w[1] + sign * 0.2 * Math.sin(th2)]
+  const k = way(ID_K, { highway: 'residential' }, [lonLatIn(KEY_A, 0.2, V[1]), lonLatIn(KEY_A, ...V)])
+  return tileOf(KEY_A, [k, way(ID_M, { highway: 'residential' }, [lonLatIn(KEY_A, ...V), lonLatIn(KEY_A, ...w), lonLatIn(KEY_A, ...end)])])
+}
+
+test('T10: a car on its corner path at a 2-arm join stops ≥ 4 m from the player parked past a bend in the exit road', () => {
+  const bad = []
+  let cornered = 0
+  for (const sign of [1, -1]) {
+    for (const wM of [6, 10]) {
+      for (const e of [1, 3, 6]) {
+        for (const flip of [0, Math.PI]) {
+          const { graph } = indexedGraph(joinKinkTile(60, sign, wM, 60))
+          const recK = graph.road(KEY_A, 0)
+          const recM = graph.road(KEY_A, 1)
+          const sW = vertexS(recM)
+          const player = parkedPlayer(recM, sW + e, 1, flip)
+          const r = approachPlayer(graph, { tileKey: KEY_A, road: 0, dir: 1, s: recK.length - 40 }, player)
+          if (r.cornered) cornered++
+          if (!stoppedForPlayer(r)) bad.push({ sign, wM, e, flip: flip ? 'front' : 'behind', ...r })
+        }
+      }
+    }
+  }
+  assert.ok(cornered > 0, 'fixture: X pernah di lintasan belok simpul')
+  assert.deepEqual(bad, [], 'X berhenti ≥ 4 m dari pusat pemain, tanpa tumpang tindih')
 })
