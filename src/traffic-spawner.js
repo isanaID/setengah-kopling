@@ -15,6 +15,7 @@
 import { aiForbidden } from './ai-roads.js'
 import { YIELD } from './junction-yield.js'
 import { BRAKE_MS2, STOP_MS, cruiseFor } from './map-traffic.js'
+import { lanePoint } from './lane-geometry.js'
 import { closedStopM } from './stop-line.js'
 
 /**
@@ -129,7 +130,8 @@ export function spawnPoint(graph, player, view, cars, rng) {
   if (pieces.list.length === 0) return null
   for (let i = 0; i < SPAWN_TRIES; i++) {
     const pos = randomPos(pieces, rng)
-    const { x, z } = graph.pointAt(pos.tileKey, pos.road, pos.s)
+    // Diperiksa di titik lajur tempat mobil benar-benar diletakkan (map-traffic.js #place), bukan di garis tengah.
+    const { x, z } = lanePoint(graph.road(pos.tileKey, pos.road), pos.s, pos.dir)
     const d = dist(player, x, z)
     if (d < SPAWN.minM || d > SPAWN.maxM || inView(view, x, z)) continue
     if (cars.some((c) => dist(c, x, z) < SPAWN.clearM)) continue

@@ -6,6 +6,7 @@ import { SPAWN, inView, scatter, shouldDespawn, spawnPoint } from '../src/traffi
 import { BRAKE_MS2, aiForbidden, cruiseFor } from '../src/map-traffic.js'
 import { closedStopM } from '../src/stop-line.js'
 import { YIELD } from '../src/junction-yield.js'
+import { lanePoint } from '../src/lane-geometry.js'
 import { CROSS, ID_A, ID_B, KEY_A, NARROW_A, ONE_WAY_A, TWO_WAY_A, indexedGraph, roadIndex, seeded } from './map-traffic-fixture.js'
 
 const TRIES = 200
@@ -13,6 +14,8 @@ const TRIES = 200
 const ahead = (view, h, d) => ({ x: view.x + Math.sin(h) * d, z: view.z + Math.cos(h) * d })
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 const centre = (graph, pos) => graph.pointAt(pos.tileKey, pos.road, pos.s)
+/** Titik lajur tempat MapTraffic meletakkan mobil di pos (map-traffic.js #place). */
+const placed = (graph, pos) => lanePoint(graph.road(pos.tileKey, pos.road), pos.s, pos.dir)
 /** Sudut antara arah pandang view.h dan arah ke titik p (rad), dari vektor maju (sin h, cos h). */
 const offAxis = (view, p) => {
   const dx = p.x - view.x
@@ -69,7 +72,7 @@ test('spawnPoint is never inside the view cone within 250 m', () => {
   const got = spawnMany(graph, player, view, [], 11)
   assert.ok(got.length > TRIES / 4, `cukup banyak titik muncul (${got.length})`)
   for (const pos of got) {
-    const p = centre(graph, pos)
+    const p = placed(graph, pos)
     const hidden = dist(view, p) > 250 || offAxis(view, p) > Math.PI / 3
     assert.ok(hidden, `titik ${p.x.toFixed(1)}, ${p.z.toFixed(1)} terlihat: ${dist(view, p).toFixed(1)} m, ${offAxis(view, p).toFixed(3)} rad`)
   }
@@ -87,7 +90,7 @@ test('spawnPoint respects 150–300 m and 15 m from other cars', () => {
   assert.ok(got.length > TRIES / 4, `cukup banyak titik muncul (${got.length})`)
   assert.ok(got.some((pos) => pos.road === roadA), 'premis: ada yang muncul di jalan A, di antara mobil')
   for (const pos of got) {
-    const p = centre(graph, pos)
+    const p = placed(graph, pos)
     const d = dist(player, p)
     assert.ok(d >= 150 && d <= 300, `jarak ke pemain ${d}`)
     for (const c of cars) assert.ok(dist(c, p) >= 15, `${dist(c, p)} m dari mobil lain`)
@@ -242,4 +245,20 @@ test('spawnPoint and scatter face the legal direction on a oneway road', () => {
 test('scatter refuses a non-finite count instead of looping', () => {
   const { world, graph } = indexedGraph(TWO_WAY_A)
   assert.throws(() => scatter(graph, playerNearCross(world), Infinity, seeded(1)), TypeError)
+})
+
+test('spawnPoint checks the view at the lane point where the car is placed, not the centre line', () => {
+  const { world, graph } = indexedGraph(TWO_WAY_A)
+  const player = playerNearCross(world)
+  let n = 0
+  // Pemain menghadap simpang dari beberapa arah dan jarak: tepi kerucut (sudut dan 250 m) memotong jalan fixture.
+  for (const [dz, h] of [[0, Math.PI], [50, Math.PI], [-50, Math.PI], [0, Math.PI * 0.75], [0, Math.PI * 1.25], [30, Math.PI * 0.8]]) {
+    const view = { x: player.x, z: player.z + dz, h }
+    for (const pos of spawnMany(graph, view, view, [], 60 + dz)) {
+      const lane = placed(graph, pos)
+      n++
+      assert.equal(inView(view, lane.x, lane.z), false, `lajur di dalam pandang: jalan ${pos.road} s ${pos.s.toFixed(1)} dir ${pos.dir}`)
+    }
+  }
+  assert.ok(n > 50, `titik muncul ${n}`)
 })
